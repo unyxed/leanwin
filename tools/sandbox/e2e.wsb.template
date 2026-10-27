@@ -1,0 +1,29 @@
+<!--
+  Template used by `cargo xtask sandbox` (docs/TESTING.md §4).
+  xtask replaces {{DIST}} and {{RESULTS}} with absolute host paths and writes e2e.wsb.generated.
+  With the `wsb` CLI (Windows 11 24H2+), xtask passes this XML to `wsb start --config`.
+  Without it, xtask launches `WindowsSandbox.exe e2e.wsb.generated`.
+-->
+<Configuration>
+  <Networking>Disable</Networking>
+  <vGPU>Disable</vGPU>
+  <ClipboardRedirection>Disable</ClipboardRedirection>
+  <AudioInput>Disable</AudioInput>
+  <VideoInput>Disable</VideoInput>
+  <MemoryInMB>4096</MemoryInMB>
+  <MappedFolders>
+    <MappedFolder>
+      <HostFolder>{{DIST}}</HostFolder>
+      <SandboxFolder>C:\lw\dist</SandboxFolder>
+      <ReadOnly>true</ReadOnly>
+    </MappedFolder>
+    <MappedFolder>
+      <HostFolder>{{RESULTS}}</HostFolder>
+      <SandboxFolder>C:\lw\results</SandboxFolder>
+      <ReadOnly>false</ReadOnly>
+    </MappedFolder>
+  </MappedFolders>
+  <LogonCommand>
+    <Command>powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\lw\dist\e2e.ps1</Command>
+  </LogonCommand>
+</Configuration>

@@ -1,0 +1,6 @@
+/target
+**/*.rs.bk
+/tests/fixtures/tools/raw/
+/tests/fixtures/vhdx/*.vhdx
+*.wsb.generated
+.claude/settings.local.json

@@ -1,0 +1,131 @@
+# Roadmap
+
+Build in this order. **One milestone at a time.** A milestone is finished only when every "Done
+when" line is true and its report (with acceptance checklist, `TESTING.md` §6) is written to
+`docs/reports/M<n>.md`. Then stop and wait for the owner's go-ahead before starting the next one.
+
+Safety comes before features on purpose: the Guard and Executor exist and are fully tested
+before any rule can delete anything.
+
+---
+
+## M0: Foundation
+Workspace skeleton, toolchain, CI, xtask, empty binary.
+
+- [ ] Cargo workspace with all crates from `ARCHITECTURE.md` §2 (empty where not needed yet), shared lints
+      (`unsafe_code = forbid` except lw-win, `unwrap_used`/`expect_used` = deny), `rust-toolchain.toml`.
+- [ ] `lw-cli` builds `leanwin.exe` with embedded manifest (`asInvoker`, longPathAware, UTF-8 code page)
+      and version resource. `leanwin --version` works.
+- [ ] `cargo xtask check` (fmt, clippy, test, forbidden-API scan, dep-graph rule, cargo-deny, and
+      the host-guard hook self-test: `powershell -File .claude/hooks/guard-host.ps1 -SelfTest`).
+- [ ] Confirm the hook is actually active in this Claude Code session: run one harmless command that
+      matches a block rule (e.g. `leanwin auto` when no binary exists) and check that it's blocked.
+      If it isn't, stop and tell the owner.
+- [ ] GitHub Actions workflow on `windows-latest` running `cargo xtask check`.
+- [ ] `cargo xtask sandbox` skeleton: starts a sandbox, runs a hello-world e2e script, collects
+      `DONE`, stops the sandbox.
+
+**Done when:** `cargo xtask check` passes locally and in CI. `cargo xtask sandbox` round-trips a result
+file from inside Windows Sandbox. The forbidden-API scan demonstrably fails on a planted
+`std::fs::remove_file` in `lw-scan` (test included, then removed).
+
+## M1: Safety core
+`lw-safety` + `lw-win` path/identity primitives + `lw-exec` (Executor, journal, quarantine, restore).
+No rules yet.
+
+- [ ] `canonicalize()`, `CanonicalPath`, protected list (`SAFETY.md` §3) with Known Folder + target-user resolution.
+- [ ] `Guard::authorize` with all checks (`ARCHITECTURE.md` §5), `Refusal` reasons.
+- [ ] Confinement mode (S16).
+- [ ] Executor: Delete (handle-based), Quarantine, Recycle, journal, restore, expiry purge, quotas.
+- [ ] `lw-testkit` harness.
+- [ ] All layer-2 tests (`TESTING.md` §2), integration tests for quarantine/restore/journal recovery.
+
+**Done when:** 100% branch coverage on `lw-safety`; the adversarial corpus (≥ 200 entries) and property
+tests pass; link-trap and TOCTOU tests pass; the sandbox e2e plants traps and runs a test-only rule
+against them, with the protection manifest unchanged.
+
+## M2: Catalog + Clean (user-level rules) + CLI
+- [ ] Rule schema + validation (`CATALOG.md` §1), embedded catalog, seed fixtures generated from it.
+- [ ] `paths` and `tool` rule kinds. Rules from `CATALOG.md` §2.1 (user-level), §2.2 (`crash.user`),
+      §2.3, §2.4, §2.5. Each one verified (evidence recorded) or shipped disabled.
+- [ ] `apps_closed` detection, locked-file skips, age filters.
+- [ ] CLI: `scan`, `clean` (dry run by default), `history`, `restore`, `quarantine purge`, `doctor`, `--json`.
+- [ ] Config file with modes per rule (Auto validation S9).
+
+**Done when:** sandbox e2e seeds and cleans every M2 rule and passes. A read-only `leanwin scan --json` on
+the owner's machine produces plausible numbers (recorded in the report). Acceptance checklist uses the CLI.
+
+## M3: TUI shell + Clean + Plan/Run/Results + History
+- [ ] App framework, navigation, theme, help, mouse, resize, too-small handling.
+- [ ] Home (without analyzer/system cards), Clean, Plan, Run, Results, History & Quarantine, Settings (modes, quarantine days, exclusions).
+- [ ] Snapshot tests for every screen.
+
+**Done when:** the owner can do a full "scan → review → clean → undo" cycle in the TUI (acceptance
+checklist). All snapshots pass at both sizes and in 16-color mode.
+
+## M4: Analyzer
+- [ ] Walker with file-ID hard-link dedupe, index, tree / largest files / by type / treemap views, analyzer delete via Guard.
+- [ ] MFT reader (admin, NTFS) with cross-validation against the walker on VHDX fixtures.
+
+**Done when:** on the owner's C: drive (read-only), totals are within 1% of used space reported by
+Windows, and the MFT scan meets the `PRODUCT.md` §4.2 targets (measured numbers in the report).
+WinSxS shows its real (deduplicated) size with an explanation.
+
+## M5: Windows system (admin)
+- [ ] Elevation handoff (`SAFETY.md` §6) with the different-admin-account case tested.
+- [ ] Restore point creation.
+- [ ] Rules `windows.temp`, `windows.wer` (ProgramData), `windows.delivery-optimization`,
+      `windows.update-download`, `windows.cbs-old-logs`, `crash.kernel/minidump/livekernel`, and all of `CATALOG.md` §2.8.
+- [ ] Parsers with recorded fixtures (incl. non-English) for DISM, pnputil, vssadmin, powercfg.
+- [ ] System screen.
+
+**Done when:** parsers pass all fixtures and fail closed on garbage; the sandbox e2e verifies command
+construction and safe handling of unsupported operations; the read-only reports on the owner's
+machine match what DISM/pnputil show directly. The acceptance checklist has the owner run component
+store cleanup and driver-store cleanup for real, with a restore point, and confirm Windows still
+works after a reboot.
+
+## M6: Leftovers
+- [ ] Inventory (all sources), never-candidate list, leftovers map, matching, confidence, reasons.
+- [ ] Leftovers screen with ignore-forever.
+
+**Done when:** sandbox e2e simulates 3 installed apps (Uninstall registry entries + Program Files /
+AppData / ProgramData folders + a shortcut), "uninstalls" them by removing only their Uninstall
+entries and executables, and LeanWin finds the remaining folders at High/Medium. It also finds
+*nothing* for a 4th simulated app that is still installed, and nothing for one whose exe is
+referenced by a scheduled task. On the
+owner's machine (read-only), the report lists every finding with reasons, and the owner confirms
+there are no false positives at High confidence (acceptance step). Any false positive becomes a test
+case + map/ignore entry before the milestone closes.
+
+## M7: Old app versions + Projects + Duplicates
+- [ ] `app-versions` engine + rules (`CATALOG.md` §2.7).
+- [ ] `projects` kind (§2.6).
+- [ ] Duplicates (§3.2) with disk-aware parallelism and keep-rules. Hard-link replace (advanced).
+
+**Done when:** e2e covers each. A duplicate scan of a 100k-file fixture tree finds every planted
+duplicate and no false ones (hard links not reported). Acceptance on the owner's machine.
+
+## M8: Schedule + "since you last looked"
+- [ ] `schedule install/remove/status`, `leanwin auto`, pending report, Home summary card.
+
+**Done when:** in the sandbox, a scheduled task runs `auto`, Auto rules above threshold are cleaned,
+Ask rules are only reported, and the next TUI launch shows the summary.
+
+## M9: Release 1.0
+- [ ] README for users (screenshots/GIF via a recorded TUI session, safety explanation, SmartScreen note, uninstall steps).
+- [ ] Release workflow, `SHA256SUMS`, changelog.
+- [ ] Final full sandbox run + a fresh-profile run (new local user on the owner's machine is *not* required, sandbox is enough).
+- [ ] Independent review: a separate Claude Code subagent that hasn't seen the implementation
+      audits `lw-safety` and `lw-exec` against `SAFETY.md` invariant by invariant and reports findings.
+      All findings fixed or explicitly accepted by the owner.
+
+**Done when:** a tagged release exists with a working zip, and the audit report is in `docs/reports/audit-1.0.md`.
+
+---
+
+## Later (post-1.0, not committed)
+Windows toast notifications · winget/Scoop · code signing · ARM64 build · VHDX compaction for WSL/Docker
+(with `wsl --shutdown` + `Optimize-VHD` on Pro) · `docker system prune` as an action · registry orphan
+removal with `.reg` backup · Store app debloat (with reinstall path) · translations · per-folder
+"watch" (alert when a folder grows past a size) · non-system-drive quarantine policies.

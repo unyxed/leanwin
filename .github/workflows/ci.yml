@@ -1,0 +1,36 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # rust-toolchain.toml pins the compiler; rustup installs it on first use.
+      - name: Cache cargo tools and registry
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/bin/cargo-deny.exe
+            ~/.cargo/bin/cargo-llvm-cov.exe
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+          restore-keys: ${{ runner.os }}-cargo-
+
+      - name: Install cargo-deny and cargo-llvm-cov (if not cached)
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "$HOME/.cargo/bin/cargo-deny.exe")) { cargo install --locked cargo-deny --version 0.20.2 }
+          if (-not (Test-Path "$HOME/.cargo/bin/cargo-llvm-cov.exe")) { cargo install --locked cargo-llvm-cov --version 0.9.1 }
+
+      - name: cargo xtask check
+        run: cargo xtask check

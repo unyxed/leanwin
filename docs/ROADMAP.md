@@ -12,18 +12,23 @@ before any rule can delete anything.
 ## M0: Foundation
 Workspace skeleton, toolchain, CI, xtask, empty binary.
 
-- [ ] Cargo workspace with all crates from `ARCHITECTURE.md` §2 (empty where not needed yet), shared lints
+- [x] Cargo workspace with all crates from `ARCHITECTURE.md` §2 (empty where not needed yet), shared lints
       (`unsafe_code = forbid` except lw-win, `unwrap_used`/`expect_used` = deny), `rust-toolchain.toml`.
-- [ ] `lw-cli` builds `leanwin.exe` with embedded manifest (`asInvoker`, longPathAware, UTF-8 code page)
+- [x] `lw-cli` builds `leanwin.exe` with embedded manifest (`asInvoker`, longPathAware, UTF-8 code page)
       and version resource. `leanwin --version` works.
 - [ ] `cargo xtask check` (fmt, clippy, test, forbidden-API scan, dep-graph rule, cargo-deny, and
       the host-guard hook self-test: `powershell -File .claude/hooks/guard-host.ps1 -SelfTest`).
-- [ ] Confirm the hook is actually active in this Claude Code session: run one harmless command that
+      *Everything passes except the hook self-test step, which has not been run yet (waiting for the
+      owner to run it once and allow it). Unticked until it has run.*
+- [x] Confirm the hook is actually active in this Claude Code session: run one harmless command that
       matches a block rule (e.g. `leanwin auto` when no binary exists) and check that it's blocked.
       If it isn't, stop and tell the owner.
 - [ ] GitHub Actions workflow on `windows-latest` running `cargo xtask check`.
+      *Written (`.github/workflows/ci.yml`) but never run: there is no GitHub repo yet.*
 - [ ] `cargo xtask sandbox` skeleton: starts a sandbox, runs a hello-world e2e script, collects
       `DONE`, stops the sandbox.
+      *Written and the launch works, but the round trip is unproven: the sandbox ignored the mapped
+      folders. One real bug found and fixed (invalid XML comment); still not working after it.*
 
 **Done when:** `cargo xtask check` passes locally and in CI. `cargo xtask sandbox` round-trips a result
 file from inside Windows Sandbox. The forbidden-API scan demonstrably fails on a planted

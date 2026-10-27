@@ -4,6 +4,14 @@
 
 $ErrorActionPreference = 'Stop'
 $results = 'C:\lw\results'
+
+# First thing: prove the script started, and log every step, so a silent failure can be read
+# from the host in target\sandbox-results\e2e.log.
+function Write-Log([string]$msg) {
+    Add-Content -LiteralPath "$results\e2e.log" -Value "$(Get-Date -Format o) $msg"
+}
+Write-Log "e2e.ps1 started as $env:USERNAME, PowerShell $($PSVersionTable.PSVersion)"
+Write-Log "dist contents: $((Get-ChildItem C:\lw\dist -ErrorAction SilentlyContinue | % Name) -join ', ')"
 $checks = New-Object System.Collections.Generic.List[object]
 
 function Add-Check([string]$name, [bool]$ok, [string]$detail) {
@@ -24,8 +32,10 @@ try {
     Add-Check 'dist folder is read-only' (-not $wrote) ''
 }
 catch {
+    Write-Log "ERROR: $($_ | Out-String)"
     Add-Check 'script ran without error' $false $_.Exception.Message
 }
+Write-Log "checks finished: $($checks.Count)"
 
 $passed = -not ($checks | Where-Object { -not $_.ok })
 $json = [pscustomobject]@{ schema = 1; passed = [bool]$passed; checks = $checks } | ConvertTo-Json -Depth 4

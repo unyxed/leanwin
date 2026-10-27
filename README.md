@@ -8,17 +8,17 @@ exactly what's safe to remove, asks before anything risky, and keeps an undo cop
 
 ## What's in here
 
-| File | For | What it is |
-|------|-----|------------|
-| `CLAUDE.md` | Claude Code | Rules of the project, workflow, commands |
-| `docs/SAFETY.md` | both | The promises: what LeanWin can never do. The most important file |
-| `docs/PRODUCT.md` | both | Every screen and feature |
-| `docs/CATALOG.md` | Claude Code | Everything it knows how to clean, and how |
-| `docs/ARCHITECTURE.md` | Claude Code | How the code is organized |
-| `docs/TESTING.md` | Claude Code | How it proves things work (Windows Sandbox, etc.) |
-| `docs/ROADMAP.md` | both | Milestones M0–M9, each with "done when" |
-| `docs/DECISIONS.md` | both | What we decided and why |
-| `.claude/` | Claude Code | Permissions + a hook that blocks cleanup commands on your real PC |
+| File                   | For         | What it is                                                        |
+| ---------------------- | ----------- | ----------------------------------------------------------------- |
+| `CLAUDE.md`            | Claude Code | Rules of the project, workflow, commands                          |
+| `docs/SAFETY.md`       | both        | The promises: what LeanWin can never do. The most important file  |
+| `docs/PRODUCT.md`      | both        | Every screen and feature                                          |
+| `docs/CATALOG.md`      | Claude Code | Everything it knows how to clean, and how                         |
+| `docs/ARCHITECTURE.md` | Claude Code | How the code is organized                                         |
+| `docs/TESTING.md`      | Claude Code | How it proves things work (Windows Sandbox, etc.)                 |
+| `docs/ROADMAP.md`      | both        | Milestones M0–M9, each with "done when"                           |
+| `docs/DECISIONS.md`    | both        | What we decided and why                                           |
+| `.claude/`             | Claude Code | Permissions + a hook that blocks cleanup commands on your real PC |
 
 ---
 
@@ -27,34 +27,41 @@ exactly what's safe to remove, asks before anything risky, and keeps an undo cop
 Run these in **PowerShell** (normal, not admin, unless noted).
 
 1. **Install the build tools**
-   ```powershell
-   winget install Git.Git
-   winget install Rustlang.Rustup
-   winget install Microsoft.VisualStudio.2022.BuildTools --override "--add Microsoft.VisualStudio.Workload.VCTools --includeRecommended --passive --wait"
-   ```
-   (A newer Build Tools version is fine too. What matters is the "Desktop development with C++" /
-   VCTools workload.) Then close and reopen PowerShell and run:
-   ```powershell
-   rustup default stable-x86_64-pc-windows-msvc
-   cargo --version
-   ```
 
-2. **Check Windows Sandbox works.** You already enabled it. Open Start → *Windows Sandbox*, and a
+    ```powershell
+    winget install Git.Git
+    winget install Rustlang.Rustup
+    winget install Microsoft.VisualStudio.2022.BuildTools --override "--add Microsoft.VisualStudio.Workload.VCTools --includeRecommended --passive --wait"
+    ```
+
+    (A newer Build Tools version is fine too. What matters is the "Desktop development with C++" /
+    VCTools workload.) Then close and reopen PowerShell and run:
+
+    ```powershell
+    rustup default stable-x86_64-pc-windows-msvc
+    cargo --version
+    ```
+
+2. **Check Windows Sandbox works.** You already enabled it. Open Start → _Windows Sandbox_, and a
    clean Windows desktop should appear. Close it. Then check the command-line tool:
-   ```powershell
-   wsb --help
-   ```
-   If `wsb` isn't found, that's OK. Claude Code falls back to the older method.
+
+    ```powershell
+    wsb --help
+    ```
+
+    If `wsb` isn't found, that's OK. Claude Code falls back to the older method.
 
 3. **Put the project somewhere permanent** (not Downloads), e.g. `C:\dev\leanwin`, then:
-   ```powershell
-   cd C:\dev\leanwin
-   git init -b main
-   git add .
-   git commit -m "docs: initial LeanWin spec"
-   ```
-   Optional: create an empty **private** GitHub repo (`leanwin`) and push to it, so CI can run.
-   Make it public when you're ready to share (M9).
+
+    ```powershell
+    cd C:\dev\leanwin
+    git init -b main
+    git add .
+    git commit -m "docs: initial LeanWin spec"
+    ```
+
+    Optional: create an empty **private** GitHub repo (`leanwin`) and push to it, so CI can run.
+    Make it public when you're ready to share (M9).
 
 4. **Start Claude Code in that folder** and paste the kickoff prompt below.
 
@@ -80,6 +87,7 @@ docs; (3) start milestone M0. Stop at the end of M0 with the report and acceptan
 ## What you'll be asked to do
 
 Only three kinds of things:
+
 1. **Answer product questions** when the docs don't cover something.
 2. **Run an admin command** now and then (read-only reports like DISM's component-store analysis),
    because Claude Code itself runs without admin.
@@ -89,4 +97,4 @@ Only three kinds of things:
 
 The full plan is large (analyzer with an NTFS MFT reader, safety core, dozens of rules, leftovers,
 duplicates, system cleanup). Plan for many sessions spread over weeks. Each milestone leaves you
-with something working, and M3 is the first one you'll actually *use* in the TUI.
+with something working, and M3 is the first one you'll actually _use_ in the TUI.

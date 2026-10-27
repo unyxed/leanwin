@@ -170,6 +170,26 @@ mod tests {
         assert_eq!(out, "<A>C:\\no\\such\\dist</A><B>C:\\no\\such\\results</B>");
     }
 
+    /// XML forbids `--` inside comments. Windows Sandbox answers a malformed file by silently
+    /// starting with defaults (nothing mapped, nothing run), so catch it here.
+    #[test]
+    fn the_template_comments_are_valid_xml() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        let t = fs::read_to_string(root.join("tools/sandbox/e2e.wsb.template")).unwrap();
+        let mut rest = t.as_str();
+        let mut comments = 0;
+        while let Some(start) = rest.find("<!--") {
+            let after = &rest[start + 4..];
+            let end = after.find("-->").expect("unterminated comment");
+            let body = &after[..end];
+            assert!(!body.contains("--"), "`--` inside an XML comment: {body}");
+            assert!(!body.ends_with('-'), "comment ends with `-`: {body}");
+            comments += 1;
+            rest = &after[end + 3..];
+        }
+        assert!(comments > 0);
+    }
+
     #[test]
     fn the_real_template_has_exactly_the_expected_placeholders() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();

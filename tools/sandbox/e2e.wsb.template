@@ -1,10 +1,3 @@
-<!--
-  Template used by "cargo xtask sandbox" (docs/TESTING.md, section 4).
-  xtask fills in the two HostFolder paths below with absolute host paths and writes
-  e2e.wsb.generated, then launches WindowsSandbox.exe with that file.
-  NOTE: an XML comment must never contain two hyphens in a row. Windows Sandbox then silently
-  ignores the whole file and starts with defaults (no folders mapped, no script run).
--->
 <Configuration>
   <Networking>Disable</Networking>
   <vGPU>Disable</vGPU>

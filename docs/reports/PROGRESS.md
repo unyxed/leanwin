@@ -13,15 +13,13 @@ M0: Foundation (branch `m0-foundation`, NOT merged to main yet). Report: `docs/r
 - Hook confirmed active. Planted-violation demo done.
 
 ## In progress / blocked
-- **Sandbox round trip fails**: Windows Sandbox starts but ignores the .wsb (no `C:\lw` inside, script
-  never runs). One bug fixed (`--` in an XML comment). Next: diagnose with the owner (e.g. does a
-  hand-written minimal .wsb with one mapped folder work? Is the "Update failed, Classic Windows
-  Sandbox" dialog related?). `tools/sandbox/e2e.ps1` now logs to `e2e.log` in the results folder.
+- Sandbox round trip now WORKS (4/4 checks). Cause of the earlier failures: the generated config was
+  named `*.wsb.generated`; Windows Sandbox only reads files ending in `.wsb` (decision T9, unit test).
 - Hook self-test step not run (owner to run once and allow it).
 - CI workflow written, never run (no GitHub repo).
 
 ## Next concrete step
-Owner decides on the sandbox, hook test and GitHub repo; then close M0 (tick the 3 roadmap boxes,
+Owner runs the hook self-test and creates the GitHub repo; then close M0 (tick the 3 roadmap boxes,
 merge `m0-foundation` to `main`). Do not start M1 before the owner says so.
 
 ## Shell notes
@@ -32,4 +30,4 @@ merge `m0-foundation` to `main`). Do not start M1 before the owner says so.
 ## Open questions for the owner
 - Run the hook self-test once and allow it for xtask.
 - Create a private GitHub repo so CI can be proven (push needs OK).
-- When to revisit the sandbox.
+- Optional: allow a CI runner as a second disposable Windows for admin-level e2e (changes T5; owner decides).

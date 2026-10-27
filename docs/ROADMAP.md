@@ -25,10 +25,10 @@ Workspace skeleton, toolchain, CI, xtask, empty binary.
       If it isn't, stop and tell the owner.
 - [ ] GitHub Actions workflow on `windows-latest` running `cargo xtask check`.
       *Written (`.github/workflows/ci.yml`) but never run: there is no GitHub repo yet.*
-- [ ] `cargo xtask sandbox` skeleton: starts a sandbox, runs a hello-world e2e script, collects
+- [x] `cargo xtask sandbox` skeleton: starts a sandbox, runs a hello-world e2e script, collects
       `DONE`, stops the sandbox.
-      *Written and the launch works, but the round trip is unproven: the sandbox ignored the mapped
-      folders. One real bug found and fixed (invalid XML comment); still not working after it.*
+      *Proven: 4 of 4 checks passed and the sandbox shut itself down. The early failures were a
+      wrongly named config file (decision T9).*
 
 **Done when:** `cargo xtask check` passes locally and in CI. `cargo xtask sandbox` round-trips a result
 file from inside Windows Sandbox. The forbidden-API scan demonstrably fails on a planted

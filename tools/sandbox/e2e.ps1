@@ -22,7 +22,8 @@ try {
     Add-Check 'runs as the sandbox user' ($env:USERNAME -eq 'WDAGUtilityAccount') "user=$env:USERNAME"
 
     $principal = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
-    Add-Check 'has administrator rights' $principal.IsInRole('Administrator') ''
+    $isAdmin = $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+    Add-Check 'has administrator rights' $isAdmin ''
 
     $out = (& 'C:\lw\dist\leanwin.exe' --version) -join ''
     Add-Check 'leanwin.exe --version works' (($LASTEXITCODE -eq 0) -and ($out -match '^leanwin \d+\.\d+\.\d+')) $out

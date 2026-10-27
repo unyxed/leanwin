@@ -5,8 +5,10 @@
 //! (build, hand the exe to the sandbox read-only, get a result file back) with a hello-world
 //! script. Later milestones grow `tools/sandbox/e2e.ps1`.
 //!
-//! Launch method: `WindowsSandbox.exe <file>.wsb`, the documented fallback. The `wsb` CLI is not
-//! used (decision T9). The sandbox shuts itself down at the end of the script, so this program
+//! Launch method: open the `.wsb` via the file association (`cmd /C start`). The `wsb` CLI is
+//! not used (decision T9). The generated config MUST end in `.wsb`: Windows Sandbox silently
+//! ignores a config file with any other extension and starts with defaults (nothing mapped,
+//! nothing run). An earlier name, `e2e.wsb.generated`, failed exactly that way. The sandbox shuts itself down at the end of the script, so this program
 //! never kills a host process.
 
 use std::fs;
@@ -19,9 +21,11 @@ use serde_json::Value;
 
 const TIMEOUT: Duration = Duration::from_mins(20);
 const POLL: Duration = Duration::from_secs(2);
+/// File name of the rendered config under `target/`. Must end in `.wsb` (see module docs).
+const GENERATED_CONFIG: &str = "e2e.generated.wsb";
 
 pub fn run(root: &Path) -> Result<ExitCode> {
-    let launcher = sandbox_launcher()?;
+    sandbox_launcher()?;
     if let Some(name) = running_sandbox_process()? {
         bail!(
             "Windows Sandbox seems to be running already ({name}). Only one can run at a time: \
@@ -56,15 +60,16 @@ pub fn run(root: &Path) -> Result<ExitCode> {
         &dist,
         &results,
     );
-    let config_path = target.join("e2e.wsb.generated");
+    let config_path = target.join(GENERATED_CONFIG);
     fs::write(&config_path, config)?;
 
     println!("== starting Windows Sandbox (no network; a window will open) ==");
-    let mut child = Command::new(launcher)
+    // Open the .wsb through the Windows file association, like a double-click.
+    Command::new("cmd.exe")
+        .args(["/C", "start", ""])
         .arg(&config_path)
-        .spawn()
-        .context("could not start WindowsSandbox.exe")?;
-    std::thread::spawn(move || child.wait());
+        .status()
+        .context("could not open the .wsb file")?;
 
     let done = results.join("DONE");
     let started = Instant::now();
@@ -170,24 +175,26 @@ mod tests {
         assert_eq!(out, "<A>C:\\no\\such\\dist</A><B>C:\\no\\such\\results</B>");
     }
 
-    /// XML forbids `--` inside comments. Windows Sandbox answers a malformed file by silently
-    /// starting with defaults (nothing mapped, nothing run), so catch it here.
+    /// Windows Sandbox only reads a config whose file name ends in `.wsb`; anything else starts
+    /// a default sandbox silently. This is what broke the first M0 runs.
     #[test]
-    fn the_template_comments_are_valid_xml() {
+    fn the_generated_config_has_the_wsb_extension() {
+        assert_eq!(
+            Path::new(GENERATED_CONFIG)
+                .extension()
+                .and_then(|e| e.to_str()),
+            Some("wsb")
+        );
+    }
+
+    /// Keep the template a plain `<Configuration>` document with no comments, so there is no
+    /// XML-comment pitfall (`--` inside a comment). Keep notes here instead.
+    #[test]
+    fn the_template_has_no_comments() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
         let t = fs::read_to_string(root.join("tools/sandbox/e2e.wsb.template")).unwrap();
-        let mut rest = t.as_str();
-        let mut comments = 0;
-        while let Some(start) = rest.find("<!--") {
-            let after = &rest[start + 4..];
-            let end = after.find("-->").expect("unterminated comment");
-            let body = &after[..end];
-            assert!(!body.contains("--"), "`--` inside an XML comment: {body}");
-            assert!(!body.ends_with('-'), "comment ends with `-`: {body}");
-            comments += 1;
-            rest = &after[end + 3..];
-        }
-        assert!(comments > 0);
+        assert!(t.starts_with("<Configuration>"));
+        assert!(!t.contains("<!--"));
     }
 
     #[test]

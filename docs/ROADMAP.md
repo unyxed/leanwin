@@ -22,8 +22,8 @@ Workspace skeleton, toolchain, CI, xtask, empty binary.
 - [x] Confirm the hook is actually active in this Claude Code session: run one harmless command that
       matches a block rule (e.g. `leanwin auto` when no binary exists) and check that it's blocked.
       If it isn't, stop and tell the owner.
-- [ ] GitHub Actions workflow on `windows-latest` running `cargo xtask check`.
-      *Written (`.github/workflows/ci.yml`) but never run: there is no GitHub repo yet.*
+- [x] GitHub Actions workflow on `windows-latest` running `cargo xtask check`.
+      *Passed on GitHub (run 40568240123, 9m24s, branch `m0-foundation`).*
 - [x] `cargo xtask sandbox` skeleton: starts a sandbox, runs a hello-world e2e script, collects
       `DONE`, stops the sandbox.
       *Proven: 4 of 4 checks passed and the sandbox shut itself down. The early failures were a

@@ -1,0 +1,29 @@
+// Windows resources for leanwin.exe: the manifest (RT_MANIFEST = 24, id 1) and the version info.
+// build.rs passes VER_MAJOR, VER_MINOR, VER_PATCH and VER_STR (a quoted string) from Cargo.toml.
+
+1 24 "leanwin.manifest"
+
+1 VERSIONINFO
+FILEVERSION VER_MAJOR, VER_MINOR, VER_PATCH, 0
+PRODUCTVERSION VER_MAJOR, VER_MINOR, VER_PATCH, 0
+FILEOS 0x40004
+FILETYPE 0x1
+{
+    BLOCK "StringFileInfo"
+    {
+        BLOCK "040904B0"
+        {
+            VALUE "CompanyName", "LeanWin"
+            VALUE "FileDescription", "LeanWin: keep Windows lean without breaking it"
+            VALUE "FileVersion", VER_STR
+            VALUE "InternalName", "leanwin"
+            VALUE "OriginalFilename", "leanwin.exe"
+            VALUE "ProductName", "LeanWin"
+            VALUE "ProductVersion", VER_STR
+        }
+    }
+    BLOCK "VarFileInfo"
+    {
+        VALUE "Translation", 0x0409, 1200
+    }
+}

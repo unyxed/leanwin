@@ -1,0 +1,15 @@
+[package]
+name = "lw-exec"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+lw-core = { workspace = true }
+lw-win = { workspace = true }
+lw-safety = { workspace = true }
+
+[lints]
+workspace = true

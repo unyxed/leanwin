@@ -1,0 +1,28 @@
+[package]
+name = "lw-cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "LeanWin: keep Windows lean without breaking it."
+
+[[bin]]
+name = "leanwin"
+path = "src/main.rs"
+
+# lw-engine is the crate that drives everything; the binary will use it from M2 on.
+[dependencies]
+clap = { version = "4.6.7", features = ["derive"] }
+lw-engine = { workspace = true }
+lw-tui = { workspace = true }
+
+[lints]
+workspace = true
+
+[build-dependencies]
+embed-resource = "3.0.12"
+
+[dev-dependencies]
+assert_cmd = "2.2.2"
+predicates = "3.1.4"

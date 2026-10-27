@@ -1,0 +1,14 @@
+[package]
+name = "lw-tui"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+lw-core = { workspace = true }
+lw-engine = { workspace = true }
+
+[lints]
+workspace = true

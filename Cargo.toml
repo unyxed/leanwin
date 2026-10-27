@@ -1,0 +1,46 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "xtask"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+license = "MIT"
+publish = false
+
+# Shared lints (docs/ARCHITECTURE.md §2, §10). `lw-win` is the only crate allowed `unsafe`, so it
+# carries its own copy of this table without `unsafe_code = "forbid"` (lint tables can't be
+# partially inherited). Keep the two in sync.
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+undocumented_unsafe_blocks = "deny"
+module_name_repetitions = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+
+# Internal crates, so members can write `lw-core = { workspace = true }`.
+[workspace.dependencies]
+lw-core = { path = "crates/lw-core" }
+lw-win = { path = "crates/lw-win" }
+lw-safety = { path = "crates/lw-safety" }
+lw-catalog = { path = "crates/lw-catalog" }
+lw-scan = { path = "crates/lw-scan" }
+lw-features = { path = "crates/lw-features" }
+lw-exec = { path = "crates/lw-exec" }
+lw-config = { path = "crates/lw-config" }
+lw-sched = { path = "crates/lw-sched" }
+lw-engine = { path = "crates/lw-engine" }
+lw-tui = { path = "crates/lw-tui" }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "symbols"

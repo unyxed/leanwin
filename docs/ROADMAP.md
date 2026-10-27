@@ -16,10 +16,9 @@ Workspace skeleton, toolchain, CI, xtask, empty binary.
       (`unsafe_code = forbid` except lw-win, `unwrap_used`/`expect_used` = deny), `rust-toolchain.toml`.
 - [x] `lw-cli` builds `leanwin.exe` with embedded manifest (`asInvoker`, longPathAware, UTF-8 code page)
       and version resource. `leanwin --version` works.
-- [ ] `cargo xtask check` (fmt, clippy, test, forbidden-API scan, dep-graph rule, cargo-deny, and
+- [x] `cargo xtask check` (fmt, clippy, test, forbidden-API scan, dep-graph rule, cargo-deny, and
       the host-guard hook self-test: `powershell -File .claude/hooks/guard-host.ps1 -SelfTest`).
-      *Everything passes except the hook self-test step, which has not been run yet (waiting for the
-      owner to run it once and allow it). Unticked until it has run.*
+      *All pass locally, hook self-test 61/61. Not yet proven in CI (see the CI item).*
 - [x] Confirm the hook is actually active in this Claude Code session: run one harmless command that
       matches a block rule (e.g. `leanwin auto` when no binary exists) and check that it's blocked.
       If it isn't, stop and tell the owner.

@@ -282,7 +282,10 @@ mod tests {
         let f = h.facts().unwrap();
         assert!(!f.is_dir);
         assert!(f.size > 100_000);
-        assert!(f.allocated >= f.size);
+        // Space on disk is NOT necessarily at least the file size: Windows can store system
+        // files compressed (CompactOS), and a clean GitHub runner does. Any size accounting must
+        // use the allocated figure as reported and never assume this relation.
+        let _ = f.allocated;
         assert_ne!(f.file_id, 0);
         assert!(f.links >= 1);
     }

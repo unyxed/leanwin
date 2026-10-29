@@ -8,6 +8,7 @@ pub mod action;
 pub mod canonical;
 pub mod confine;
 pub mod guard;
+pub mod layout;
 pub mod path;
 pub mod protected;
 
@@ -23,4 +24,5 @@ pub use guard::{
     Authorized, GuardContext, Limits, Refusal, Requester, RuleMeta, TargetFacts, Usage, authorize,
     authorize_purge, authorize_quarantine_destination, authorize_restore,
 };
+pub use layout::detect_user_data_folders;
 pub use protected::{ExtraProtected, Origin, ProtectedHit, ProtectedList, SystemLayout};

@@ -7,6 +7,7 @@
 
 pub mod error;
 pub mod fs;
+pub mod known;
 pub mod mutate;
 pub mod text;
 

@@ -44,6 +44,13 @@ fn s16_only_the_sandbox_account_gets_sandbox_mode() {
 }
 
 #[test]
+fn s16_this_development_pc_is_not_the_sandbox() {
+    // The account name comes from Windows. On a developer PC it is never the sandbox account,
+    // so there is no way to get sandbox (unconfined) mode here.
+    assert_eq!(Confinement::detect_sandbox(), None);
+}
+
+#[test]
 fn s16_off_permits_everything() {
     assert!(Confinement::off_for_test().permits(&path("C:\\anything")));
 }

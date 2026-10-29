@@ -91,6 +91,16 @@ impl Confinement {
             })
     }
 
+    /// Sandbox mode, if (and only if) Windows itself says this process runs as the Windows
+    /// Sandbox account. The name comes from the operating system, never from the caller. Used by
+    /// the sandbox end-to-end run, which executes on a disposable Windows.
+    #[must_use]
+    pub fn detect_sandbox() -> Option<Confinement> {
+        lw_win::known::current_user_name()
+            .ok()
+            .and_then(|name| Confinement::sandbox(&name))
+    }
+
     /// Registers `root` as a test root after checking its marker file exists on disk.
     pub fn with_test_root(self, root: CanonicalPath) -> Result<Confinement, ConfineError> {
         let Mode::TestRoots(mut roots) = self.mode else {

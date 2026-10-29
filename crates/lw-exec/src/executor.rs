@@ -34,6 +34,13 @@ pub enum Done {
         /// Where it is now.
         destination: PathBuf,
     },
+    /// The item was moved back out of the undo store.
+    Restored {
+        /// Where it is now (its original place, or a "(restored)" name next to it).
+        destination: PathBuf,
+    },
+    /// An expired item was removed from the undo store for good.
+    Purged,
 }
 
 /// The result of one action. Every variant is journaled.
@@ -69,6 +76,8 @@ impl Outcome {
             Outcome::Done(Done::Deleted) => "deleted".to_string(),
             Outcome::Done(Done::LinkRemoved) => "link_removed".to_string(),
             Outcome::Done(Done::Quarantined { .. }) => "quarantined".to_string(),
+            Outcome::Done(Done::Restored { .. }) => "restored".to_string(),
+            Outcome::Done(Done::Purged) => "purged".to_string(),
             Outcome::Skipped(code) => (*code).to_string(),
             Outcome::Refused(refusal) => refusal.code().to_string(),
             Outcome::Failed(error) => {
@@ -81,10 +90,10 @@ impl Outcome {
 /// Runs actions for one session.
 #[derive(Debug)]
 pub struct Executor<'a> {
-    ctx: &'a GuardContext,
+    pub(crate) ctx: &'a GuardContext,
     usage: Usage,
-    journal: Journal,
-    quarantine: QuarantineRoots,
+    pub(crate) journal: Journal,
+    pub(crate) quarantine: QuarantineRoots,
     session: String,
     next_item: u64,
 }
@@ -143,15 +152,17 @@ impl<'a> Executor<'a> {
             who,
             plan.as_ref().ok().map(|p| &p.destination),
         ))?;
+        abort_for_crash_test("LEANWIN_TEST_ABORT_AFTER_INTENT");
         let outcome = self.perform(action, identity, who, plan);
+        abort_for_crash_test("LEANWIN_TEST_ABORT_AFTER_ACT");
         self.finish(seq, &outcome)?;
         Ok(outcome)
     }
 
-    fn finish(&mut self, seq: u64, outcome: &Outcome) -> io::Result<()> {
+    pub(crate) fn finish(&mut self, seq: u64, outcome: &Outcome) -> io::Result<()> {
         let detail = match outcome {
             Outcome::Refused(refusal) => Some(refusal.to_string()),
-            Outcome::Done(Done::Quarantined { destination }) => {
+            Outcome::Done(Done::Quarantined { destination } | Done::Restored { destination }) => {
                 Some(destination.display().to_string())
             }
             Outcome::Failed(error) => Some(error.to_string()),
@@ -219,7 +230,9 @@ impl<'a> Executor<'a> {
 
         match approved.kind() {
             ActionKind::Delete => delete_item(&handle, &approved),
-            ActionKind::Quarantine => self.quarantine_item(&handle, &approved, plan),
+            ActionKind::Quarantine => {
+                self.quarantine_item(&handle, &approved, plan, &requester_name(who))
+            }
             kind => Outcome::Refused(Refusal::NotInThisBuild(kind)),
         }
     }
@@ -229,6 +242,7 @@ impl<'a> Executor<'a> {
         handle: &Handle,
         approved: &Authorized,
         plan: Result<QuarantinePlan, &'static str>,
+        requester: &str,
     ) -> Outcome {
         let plan = match plan {
             Ok(plan) => plan,
@@ -252,6 +266,8 @@ impl<'a> Executor<'a> {
             "last_write": identity.last_write,
             "file_id": identity.file_id.to_string(),
             "volume": identity.volume_serial,
+            "requester": requester,
+            "at": self.ctx.now,
         });
         if append_manifest(&plan.root, &self.session, &manifest).is_err() {
             return Outcome::Skipped("manifest_unwritable");
@@ -275,7 +291,7 @@ fn delete_item(handle: &Handle, approved: &Authorized) -> Outcome {
     }
 }
 
-fn open_failure(e: WinError) -> Outcome {
+pub(crate) fn open_failure(e: WinError) -> Outcome {
     if e.is_not_found() {
         Outcome::Skipped("gone")
     } else if e.hresult == WinError::SHARING_VIOLATION {
@@ -285,7 +301,7 @@ fn open_failure(e: WinError) -> Outcome {
     }
 }
 
-fn move_failure(e: WinError) -> Outcome {
+pub(crate) fn move_failure(e: WinError) -> Outcome {
     match e.hresult {
         h if h == WinError::NOT_SAME_DEVICE => Outcome::Skipped("cross_volume"),
         h if h == WinError::ALREADY_EXISTS || h == WinError::FILE_EXISTS => {
@@ -293,6 +309,23 @@ fn move_failure(e: WinError) -> Outcome {
         }
         h if h == WinError::SHARING_VIOLATION => Outcome::Skipped("in_use"),
         _ => Outcome::Failed(e),
+    }
+}
+
+/// Crash-recovery tests re-run the test program as a child with one of these variables set, and
+/// the child dies here exactly as a power cut would: no destructors, no flushing. The check is
+/// compiled only into debug builds, which are confined to test roots anyway (S16).
+fn abort_for_crash_test(variable: &str) {
+    if cfg!(debug_assertions) && std::env::var_os(variable).is_some() {
+        std::process::abort();
+    }
+}
+
+/// Who asked, as written in the journal and the manifest.
+pub(crate) fn requester_name(who: Requester<'_>) -> String {
+    match who {
+        Requester::Rule(meta) => meta.id.to_string(),
+        Requester::UserReview => "user-review".to_string(),
     }
 }
 
@@ -312,10 +345,7 @@ fn intent_details(
     who: Requester<'_>,
     destination: Option<&PathBuf>,
 ) -> Value {
-    let requester = match who {
-        Requester::Rule(meta) => meta.id.to_string(),
-        Requester::UserReview => "user-review".to_string(),
-    };
+    let requester = requester_name(who);
     json!({
         "action": kind_name(kind),
         "path": identity.path.to_string(),

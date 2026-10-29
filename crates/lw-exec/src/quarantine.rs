@@ -41,6 +41,12 @@ impl QuarantineRoots {
             .map(PathBuf::as_path)
     }
 
+    /// Every configured root.
+    #[must_use]
+    pub fn all(&self) -> Vec<PathBuf> {
+        self.roots.values().cloned().collect()
+    }
+
     /// The production location on a volume: `X:\.leanwin\quarantine`.
     #[must_use]
     pub fn standard_root(drive: char) -> PathBuf {
@@ -76,10 +82,63 @@ pub fn append_manifest(root: &Path, session: &str, entry: &Value) -> io::Result<
     file.sync_all()
 }
 
+/// Reads a session's manifest (every quarantined item and every later restore/purge event).
+pub fn read_manifest(root: &Path, session: &str) -> io::Result<Vec<Value>> {
+    crate::journal::read(&manifest_path(root, session))
+}
+
+/// What became of item `n` according to the manifest: `None` while it is still waiting in the
+/// undo store, otherwise `"restored"` or `"purged"`.
+#[must_use]
+pub fn fate(entries: &[Value], n: u64) -> Option<&str> {
+    entries
+        .iter()
+        .filter(|e| e["n"].as_u64() == Some(n))
+        .find_map(|e| e["event"].as_str())
+}
+
+/// The items still waiting in the undo store: quarantined and neither restored nor purged.
+#[must_use]
+pub fn pending(entries: &[Value]) -> Vec<&Value> {
+    entries
+        .iter()
+        .filter(|e| e.get("original").is_some())
+        .filter(|e| e["n"].as_u64().is_some_and(|n| fate(entries, n).is_none()))
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn items_are_pending_until_a_restore_or_purge_event_names_them() {
+        let entries = vec![
+            json!({"n": 1, "original": "C:\\a"}),
+            json!({"n": 2, "original": "C:\\b"}),
+            json!({"n": 3, "original": "C:\\c"}),
+            json!({"n": 1, "event": "restored"}),
+            json!({"n": 3, "event": "purged"}),
+        ];
+        let waiting = pending(&entries);
+        assert_eq!(waiting.len(), 1);
+        assert_eq!(waiting[0]["original"], "C:\\b");
+        assert_eq!(fate(&entries, 1), Some("restored"));
+        assert_eq!(fate(&entries, 3), Some("purged"));
+        assert_eq!(fate(&entries, 2), None);
+    }
+
+    #[test]
+    fn all_roots_are_listed() {
+        let roots = QuarantineRoots::new()
+            .with_root('D', PathBuf::from("D:\\q"))
+            .with_root('E', PathBuf::from("E:\\q"));
+        assert_eq!(
+            roots.all(),
+            vec![PathBuf::from("D:\\q"), PathBuf::from("E:\\q")]
+        );
+    }
 
     #[test]
     fn roots_are_looked_up_by_drive_letter_in_any_case() {

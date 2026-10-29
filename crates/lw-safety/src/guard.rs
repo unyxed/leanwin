@@ -186,6 +186,8 @@ pub enum Refusal {
     OutsideConfinement,
     /// A quarantine destination is on another volume, so a rename cannot be instant (S10).
     CrossVolume,
+    /// A restore or purge named something that is not inside the undo store (S2).
+    NotInQuarantine,
     /// The path read from the open handle is not the path that was approved (S5).
     PathChanged,
     /// The path is on the protected list (S2).
@@ -230,6 +232,7 @@ impl Refusal {
         "not_in_this_build",
         "outside_confinement",
         "cross_volume",
+        "not_in_quarantine",
         "path_changed",
         "protected",
         "not_claimed",
@@ -257,6 +260,7 @@ impl Refusal {
             Refusal::NotInThisBuild(_) => "not_in_this_build",
             Refusal::OutsideConfinement => "outside_confinement",
             Refusal::CrossVolume => "cross_volume",
+            Refusal::NotInQuarantine => "not_in_quarantine",
             Refusal::PathChanged => "path_changed",
             Refusal::Protected(_) => "protected",
             Refusal::NotClaimed => "not_claimed",
@@ -289,6 +293,7 @@ impl fmt::Display for Refusal {
             Refusal::CrossVolume => {
                 "The undo folder is on a different drive, so the item cannot be moved there instantly."
             }
+            Refusal::NotInQuarantine => "That item is not in the undo folder.",
             Refusal::PathChanged => "The item is not at the place that was approved.",
             Refusal::Protected(_) => "This location is protected and is never cleaned.",
             Refusal::NotClaimed => "No cleaning rule covers this item.",
@@ -399,6 +404,57 @@ pub fn authorize_quarantine_destination(
         return Err(Refusal::CrossVolume);
     }
     Ok(())
+}
+
+/// Checks a restore: moving `stored` (inside the undo store at `quarantine_root`) back to
+/// `destination`, where it came from. The undo store is protected from being a *target*, so this
+/// is its own narrow door: the source must be strictly inside the store, the destination must
+/// pass confinement and the protected list for whoever put the item there (so a restore can never
+/// put something back into a place that has since become protected), and both must be on one
+/// drive because the move is a rename.
+pub fn authorize_restore(
+    ctx: &GuardContext,
+    quarantine_root: &CanonicalPath,
+    stored: &CanonicalPath,
+    destination: &CanonicalPath,
+    who: Requester<'_>,
+) -> Result<(), Refusal> {
+    if !ctx.confinement.permits(stored) || !ctx.confinement.permits(destination) {
+        return Err(Refusal::OutsideConfinement);
+    }
+    if !is_strictly_inside(stored, quarantine_root) {
+        return Err(Refusal::NotInQuarantine);
+    }
+    if stored.drive() != destination.drive() {
+        return Err(Refusal::CrossVolume);
+    }
+    let origin = match who {
+        Requester::Rule(meta) => Origin::Rule(&meta.id),
+        Requester::UserReview => Origin::UserReview,
+    };
+    ctx.protected
+        .check(destination, origin)
+        .map_err(Refusal::Protected)
+}
+
+/// Checks removing an expired item from the undo store: it must be strictly inside the store
+/// (never the store's root, never anything outside it) and inside the confinement.
+pub fn authorize_purge(
+    ctx: &GuardContext,
+    quarantine_root: &CanonicalPath,
+    stored: &CanonicalPath,
+) -> Result<(), Refusal> {
+    if !ctx.confinement.permits(stored) {
+        return Err(Refusal::OutsideConfinement);
+    }
+    if !is_strictly_inside(stored, quarantine_root) {
+        return Err(Refusal::NotInQuarantine);
+    }
+    Ok(())
+}
+
+fn is_strictly_inside(path: &CanonicalPath, root: &CanonicalPath) -> bool {
+    path.starts_with(root) && path.depth() > root.depth()
 }
 
 /// Claim, mode and tier checks for a catalog rule.

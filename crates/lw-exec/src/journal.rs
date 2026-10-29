@@ -50,6 +50,23 @@ impl Journal {
         })
     }
 
+    /// Reopens an existing journal **only** to record how a crash was recovered. It continues the
+    /// sequence numbers and never rewrites what is already there.
+    pub fn reopen(path: &Path) -> io::Result<Journal> {
+        let records = read(path)?;
+        let last = records
+            .iter()
+            .filter_map(|r| r["seq"].as_u64())
+            .max()
+            .unwrap_or(0);
+        let file = OpenOptions::new().append(true).open(path)?;
+        Ok(Journal {
+            file,
+            path: path.to_path_buf(),
+            next_seq: last + 1,
+        })
+    }
+
     /// Where this journal lives.
     #[must_use]
     pub fn path(&self) -> &Path {

@@ -7,6 +7,8 @@
 pub mod executor;
 pub mod journal;
 pub mod quarantine;
+pub mod recovery;
+mod restore;
 
 pub use executor::{Done, Executor, Outcome};
 pub use journal::Journal;

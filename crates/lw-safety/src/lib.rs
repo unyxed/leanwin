@@ -19,6 +19,6 @@ pub use canonical::{CanonError, CanonicalPath, canonicalize};
 pub use confine::{ConfineError, Confinement, TEST_ROOT_MARKER};
 pub use guard::{
     Authorized, GuardContext, Limits, Refusal, Requester, RuleMeta, TargetFacts, Usage, authorize,
-    authorize_quarantine_destination,
+    authorize_purge, authorize_quarantine_destination, authorize_restore,
 };
 pub use protected::{ExtraProtected, Origin, ProtectedHit, ProtectedList, SystemLayout};

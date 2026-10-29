@@ -6,124 +6,19 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use std::collections::HashSet;
+mod common;
+
 use std::fs;
 use std::os::windows::fs::OpenOptionsExt;
-use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::path::PathBuf;
 
-use lw_core::{Mode, RuleId, Tier};
-use lw_exec::journal::{self, unfinished};
+use common::{canon, fixture, identity, make_junction, records, refusal_code, set_attrib};
+use lw_core::Tier;
+use lw_exec::journal::unfinished;
 use lw_exec::{Done, Executor, Outcome, QuarantineRoots};
-use lw_safety::{
-    Action, CanonicalPath, Confinement, ExtraProtected, GuardContext, ItemIdentity, Limits,
-    ProtectedList, Refusal, Requester, RuleMeta, SystemLayout, canonicalize,
-};
+use lw_safety::{Action, Refusal, Requester};
 use lw_testkit::{TestRoot, Traps, snapshot};
 use serde_json::Value;
-
-struct Fixture {
-    root: TestRoot,
-    ctx: GuardContext,
-    meta: RuleMeta,
-    cache: PathBuf,
-    journal_dir: PathBuf,
-    quarantine_dir: PathBuf,
-    drive: char,
-}
-
-fn canon(path: &Path) -> CanonicalPath {
-    canonicalize(path.to_str().expect("utf-8 path")).expect("canonical path")
-}
-
-fn fixture() -> Fixture {
-    let root = TestRoot::new().unwrap();
-    let cache = root.mkdir("cache").unwrap();
-    let journal_dir = root.mkdir("journal").unwrap();
-    let quarantine_dir = root.mkdir("quarantine").unwrap();
-    let system = SystemLayout {
-        system_root: canon(Path::new("C:\\Windows")),
-        program_files: vec![canon(Path::new("C:\\Program Files"))],
-        program_data: canon(Path::new("C:\\ProgramData")),
-        users_root: canon(Path::new("C:\\Users")),
-    };
-    let extra = ExtraProtected {
-        leanwin_roots: vec![canon(&journal_dir), canon(&quarantine_dir)],
-        ..ExtraProtected::default()
-    };
-    let ctx = GuardContext {
-        protected: ProtectedList::new(&system, &extra).unwrap(),
-        confinement: Confinement::for_this_build(false)
-            .with_test_root(canon(root.path()))
-            .unwrap(),
-        elevated: false,
-        now: 0,
-        limits: Limits::standard(),
-        large_run_confirmed: HashSet::new(),
-    };
-    let meta = RuleMeta {
-        id: RuleId::new("test.cache"),
-        tier: Tier::Safe,
-        mode: Mode::Ask,
-        max_mode: Mode::Auto,
-        roots: vec![canon(&cache)],
-        needs_admin: false,
-        min_age_ticks: None,
-        quarantine_optout: false,
-        allow_link_target: false,
-    };
-    let drive = canon(root.path()).drive();
-    Fixture {
-        root,
-        ctx,
-        meta,
-        cache,
-        journal_dir,
-        quarantine_dir,
-        drive,
-    }
-}
-
-impl Fixture {
-    fn executor(&self, session: &str) -> Executor<'_> {
-        let roots = QuarantineRoots::new().with_root(self.drive, self.quarantine_dir.clone());
-        Executor::new(&self.ctx, &self.journal_dir, roots, session).unwrap()
-    }
-}
-
-/// What the scanner would have recorded for `path` (links are looked at, not followed).
-fn identity(path: &Path) -> ItemIdentity {
-    let handle = lw_win::fs::open_query(path.to_str().unwrap()).unwrap();
-    let facts = handle.facts().unwrap();
-    let canonical = CanonicalPath::from_final_path(&handle.final_path().unwrap()).unwrap();
-    ItemIdentity::from_facts(canonical, &facts)
-}
-
-fn records(exec: &Executor<'_>) -> Vec<Value> {
-    journal::read(exec.journal_path()).unwrap()
-}
-
-fn set_attrib(flag: &str, path: &Path) {
-    let status = Command::new("attrib").arg(flag).arg(path).status().unwrap();
-    assert!(status.success());
-}
-
-fn make_junction(link: &Path, target: &Path) {
-    let status = Command::new("cmd.exe")
-        .args(["/C", "mklink", "/J"])
-        .arg(link)
-        .arg(target)
-        .status()
-        .unwrap();
-    assert!(status.success());
-}
-
-fn refusal_code(outcome: &Outcome) -> &'static str {
-    match outcome {
-        Outcome::Refused(r) => r.code(),
-        other => panic!("expected a refusal, got {other:?}"),
-    }
-}
 
 #[test]
 fn a_claimed_file_is_deleted_and_journaled_before_and_after() {

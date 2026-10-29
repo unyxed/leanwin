@@ -10,7 +10,7 @@ use crate::canonical::CanonicalPath;
 use crate::confine::Confinement;
 use crate::guard::{
     Authorized, GuardContext, Limits, Refusal, Requester, RuleMeta, TargetFacts, Usage, authorize,
-    authorize_quarantine_destination,
+    authorize_purge, authorize_quarantine_destination, authorize_restore,
 };
 use crate::path::LexicalPath;
 use crate::protected::{ExtraProtected, ProtectedList, SystemLayout};
@@ -365,6 +365,8 @@ fn every_refusal_reason_is_provoked_by_some_scenario() {
         "E:\\leanwin-it-1\\q\\a.tmp",
         Action::Quarantine,
     ));
+    // `not_in_quarantine` can only come from the restore and purge checks, tested below.
+    provoked.insert(purge_code("D:\\leanwin-it-1\\cache\\a.tmp"));
     let all: BTreeSet<&str> = Refusal::ALL_CODES.iter().copied().collect();
     assert_eq!(provoked, all);
     assert_eq!(
@@ -380,6 +382,7 @@ fn every_refusal_has_a_plain_message_and_a_listed_code() {
         Refusal::NotInThisBuild(crate::action::ActionKind::RunTool),
         Refusal::OutsideConfinement,
         Refusal::CrossVolume,
+        Refusal::NotInQuarantine,
         Refusal::PathChanged,
         Refusal::NotClaimed,
         Refusal::ReviewCannotDeleteDirectly,
@@ -649,6 +652,114 @@ fn a_quarantine_destination_must_be_confined_on_the_same_drive_and_for_a_quarant
     assert_eq!(
         destination_code("D:\\leanwin-it-1\\q\\a.tmp", Action::Delete),
         "not_in_this_build"
+    );
+}
+
+const STORE: &str = "D:\\leanwin-it-1\\quarantine";
+const STORED: &str = "D:\\leanwin-it-1\\quarantine\\s1\\1\\a.tmp";
+
+/// A Guard context whose confinement allows D: and E: test roots and whose protected list also
+/// has a user exclusion at `D:\leanwin-it-1\keep`.
+fn restore_ctx() -> GuardContext {
+    let mut ctx = Case::new().ctx;
+    ctx.confinement = Confinement::roots_for_test(vec![p(ROOT), p("E:\\leanwin-it-1")]);
+    let system = SystemLayout {
+        system_root: p("C:\\Windows"),
+        program_files: vec![p("C:\\Program Files")],
+        program_data: p("C:\\ProgramData"),
+        users_root: p("C:\\Users"),
+    };
+    let extra = ExtraProtected {
+        exclusions: vec![p("D:\\leanwin-it-1\\keep")],
+        ..ExtraProtected::default()
+    };
+    ctx.protected = ProtectedList::new(&system, &extra).unwrap();
+    ctx
+}
+
+fn restore_code(stored: &str, destination: &str) -> &'static str {
+    let ctx = restore_ctx();
+    let meta = Case::new().meta;
+    match authorize_restore(
+        &ctx,
+        &p(STORE),
+        &p(stored),
+        &p(destination),
+        Requester::Rule(&meta),
+    ) {
+        Ok(()) => "ok",
+        Err(refusal) => refusal.code(),
+    }
+}
+
+fn purge_code(stored: &str) -> &'static str {
+    match authorize_purge(&restore_ctx(), &p(STORE), &p(stored)) {
+        Ok(()) => "ok",
+        Err(refusal) => refusal.code(),
+    }
+}
+
+#[test]
+fn a_restore_needs_a_stored_item_a_confined_unprotected_destination_on_the_same_drive() {
+    let home = "D:\\leanwin-it-1\\cache\\a.tmp";
+    assert_eq!(restore_code(STORED, home), "ok");
+    assert_eq!(
+        restore_code(STORED, "D:\\elsewhere\\a.tmp"),
+        "outside_confinement"
+    );
+    assert_eq!(
+        restore_code("D:\\elsewhere\\s1\\1\\a.tmp", home),
+        "outside_confinement"
+    );
+    // The source must be strictly inside the undo store, not the store itself or a neighbor.
+    assert_eq!(restore_code(STORE, home), "not_in_quarantine");
+    assert_eq!(
+        restore_code("D:\\leanwin-it-1\\cache\\b.tmp", home),
+        "not_in_quarantine"
+    );
+    assert_eq!(
+        restore_code("D:\\leanwin-it-1\\quarantine2\\s1\\a.tmp", home),
+        "not_in_quarantine"
+    );
+    assert_eq!(
+        restore_code(STORED, "E:\\leanwin-it-1\\a.tmp"),
+        "cross_volume"
+    );
+}
+
+#[test]
+fn s2_a_restore_cannot_put_an_item_back_into_a_place_that_is_protected_now() {
+    assert_eq!(
+        restore_code(STORED, "D:\\leanwin-it-1\\keep\\a.tmp"),
+        "protected"
+    );
+    // The same destination is reachable by neither requester kind.
+    let ctx = restore_ctx();
+    let got = authorize_restore(
+        &ctx,
+        &p(STORE),
+        &p(STORED),
+        &p("D:\\leanwin-it-1\\keep\\a.tmp"),
+        Requester::UserReview,
+    );
+    assert!(matches!(got, Err(Refusal::Protected(_))));
+}
+
+#[test]
+fn a_purge_may_only_remove_things_strictly_inside_the_undo_store() {
+    assert_eq!(purge_code(STORED), "ok");
+    assert_eq!(purge_code(STORE), "not_in_quarantine");
+    assert_eq!(
+        purge_code("D:\\leanwin-it-1\\cache\\a.tmp"),
+        "not_in_quarantine"
+    );
+    assert_eq!(
+        purge_code("D:\\leanwin-it-1\\quarantine-evil\\a.tmp"),
+        "not_in_quarantine"
+    );
+    assert_eq!(
+        purge_code("D:\\elsewhere\\quarantine\\a.tmp"),
+        "outside_confinement"
     );
 }
 

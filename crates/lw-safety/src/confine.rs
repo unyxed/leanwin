@@ -4,7 +4,17 @@
 //! `debug_assertions`, and any build run with `LEANWIN_DEV=1`, is *confined*: the Guard refuses
 //! every action unless its target is inside a test root (a folder holding a
 //! `.leanwin-test-root` marker file made by the test harness) or the program runs inside Windows
-//! Sandbox. In a debug build there is no way to build an unconfined [`Confinement`].
+//! Sandbox.
+//!
+//! [`Confinement`] is an opaque struct on purpose. Outside this crate the only ways to get one are
+//! [`Confinement::for_this_build`] (confined in a debug build, with no roots), registering a test
+//! root that really has the marker file, and [`Confinement::unconfined`], which returns `None` in
+//! every debug build. There is no way to name an unconfined value.
+//!
+//! ```compile_fail
+//! // The modes are private, so no other crate can build an unconfined Guard in a debug build.
+//! let _ = lw_safety::Confinement::Off;
+//! ```
 
 use lw_win::fs::open_query;
 
@@ -17,7 +27,12 @@ const SANDBOX_USER: &str = "WDAGUtilityAccount";
 
 /// Where actions are allowed to happen.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Confinement {
+pub struct Confinement {
+    mode: Mode,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Mode {
     /// Release build on a real machine: no confinement.
     Off,
     /// Only inside these test roots.
@@ -50,32 +65,35 @@ impl Confinement {
     }
 
     pub(crate) fn unconfined_for(debug_build: bool, dev_flag: bool) -> Option<Confinement> {
-        match Confinement::for_build(debug_build, dev_flag) {
-            Confinement::Off => Some(Confinement::Off),
-            _ => None,
-        }
+        let c = Confinement::for_build(debug_build, dev_flag);
+        (c.mode == Mode::Off).then_some(c)
     }
 
     /// The decision itself, with the build kind passed in so every case can be tested.
     pub(crate) fn for_build(debug_build: bool, dev_flag: bool) -> Confinement {
-        if debug_build || dev_flag {
-            Confinement::TestRoots(Vec::new())
+        let mode = if debug_build || dev_flag {
+            Mode::TestRoots(Vec::new())
         } else {
-            Confinement::Off
-        }
+            Mode::Off
+        };
+        Confinement { mode }
     }
 
-    /// Sandbox mode, only for the sandbox's own account name.
-    #[must_use]
-    pub fn sandbox(user_name: &str) -> Option<Confinement> {
+    /// Sandbox mode, only for the sandbox's own account name. Not public: a caller-supplied
+    /// string must never switch confinement off. The sandbox end-to-end step adds a constructor
+    /// that reads the real user name from the operating system.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub(crate) fn sandbox(user_name: &str) -> Option<Confinement> {
         user_name
             .eq_ignore_ascii_case(SANDBOX_USER)
-            .then_some(Confinement::Sandbox)
+            .then_some(Confinement {
+                mode: Mode::Sandbox,
+            })
     }
 
     /// Registers `root` as a test root after checking its marker file exists on disk.
     pub fn with_test_root(self, root: CanonicalPath) -> Result<Confinement, ConfineError> {
-        let Confinement::TestRoots(mut roots) = self else {
+        let Mode::TestRoots(mut roots) = self.mode else {
             return Err(ConfineError::NotConfined);
         };
         let marker = format!("{root}\\{TEST_ROOT_MARKER}");
@@ -87,15 +105,38 @@ impl Confinement {
             return Err(ConfineError::MissingMarker);
         }
         roots.push(root);
-        Ok(Confinement::TestRoots(roots))
+        Ok(Confinement {
+            mode: Mode::TestRoots(roots),
+        })
     }
 
     /// True when an action on `target` is allowed to happen.
     #[must_use]
     pub fn permits(&self, target: &CanonicalPath) -> bool {
-        match self {
-            Confinement::Off | Confinement::Sandbox => true,
-            Confinement::TestRoots(roots) => roots.iter().any(|r| target.starts_with(r)),
+        match &self.mode {
+            Mode::Off | Mode::Sandbox => true,
+            Mode::TestRoots(roots) => roots.iter().any(|r| target.starts_with(r)),
+        }
+    }
+}
+
+/// Constructors for this crate's own tests, which need unconfined and fixed-root values without
+/// touching the disk. They do not exist outside `cfg(test)`.
+#[cfg(test)]
+impl Confinement {
+    pub(crate) fn off_for_test() -> Confinement {
+        Confinement { mode: Mode::Off }
+    }
+
+    pub(crate) fn roots_for_test(roots: Vec<CanonicalPath>) -> Confinement {
+        Confinement {
+            mode: Mode::TestRoots(roots),
+        }
+    }
+
+    pub(crate) fn sandbox_for_test() -> Confinement {
+        Confinement {
+            mode: Mode::Sandbox,
         }
     }
 }

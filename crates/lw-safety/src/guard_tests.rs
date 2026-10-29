@@ -57,7 +57,7 @@ impl Case {
         };
         let ctx = GuardContext {
             protected: ProtectedList::new(&system, &ExtraProtected::default()).unwrap(),
-            confinement: Confinement::TestRoots(vec![p(ROOT)]),
+            confinement: Confinement::roots_for_test(vec![p(ROOT)]),
             elevated: false,
             now: NOW,
             limits: Limits::standard(),
@@ -137,12 +137,12 @@ const SCENARIOS: &[Scenario] = &[
     ),
     (
         "outside the test roots",
-        |c| c.ctx.confinement = Confinement::TestRoots(vec![p("D:\\other-root")]),
+        |c| c.ctx.confinement = Confinement::roots_for_test(vec![p("D:\\other-root")]),
         "outside_confinement",
     ),
     (
         "confined with no roots",
-        |c| c.ctx.confinement = Confinement::TestRoots(vec![]),
+        |c| c.ctx.confinement = Confinement::roots_for_test(vec![]),
         "outside_confinement",
     ),
     (
@@ -153,7 +153,7 @@ const SCENARIOS: &[Scenario] = &[
     (
         "a protected system path",
         |c| {
-            c.ctx.confinement = Confinement::Off;
+            c.ctx.confinement = Confinement::off_for_test();
             c.at("C:\\Windows\\System32\\kernel32.dll");
         },
         "protected",
@@ -161,7 +161,7 @@ const SCENARIOS: &[Scenario] = &[
     (
         "a protected path even when the rule claims it",
         |c| {
-            c.ctx.confinement = Confinement::Off;
+            c.ctx.confinement = Confinement::off_for_test();
             c.meta.roots = vec![p("C:\\Windows")];
             c.at("C:\\Windows\\System32\\drivers\\x.sys");
         },
@@ -170,7 +170,7 @@ const SCENARIOS: &[Scenario] = &[
     (
         "a user document is protected from rules",
         |c| {
-            c.ctx.confinement = Confinement::Off;
+            c.ctx.confinement = Confinement::off_for_test();
             c.meta.roots = vec![p("C:\\Users")];
             c.at("C:\\Users\\testuser\\Documents\\a.docx");
         },
@@ -396,7 +396,7 @@ fn every_refusal_has_a_plain_message_and_a_listed_code() {
         assert!(r.to_string().ends_with('.'), "{r:?}");
     }
     let mut case = Case::new();
-    case.ctx.confinement = Confinement::Off;
+    case.ctx.confinement = Confinement::off_for_test();
     case.at("C:\\Windows\\System32\\x.dll");
     let hit = case.run().unwrap_err();
     assert!(matches!(hit, Refusal::Protected(_)));
@@ -464,7 +464,7 @@ fn user_approved_review_items_may_be_quarantined_or_recycled() {
 fn s13_user_review_can_reach_user_data_but_never_system_paths() {
     let mut case = Case::new();
     case.review = true;
-    case.ctx.confinement = Confinement::Off;
+    case.ctx.confinement = Confinement::off_for_test();
     case.make(Action::Recycle);
     case.at("C:\\Users\\testuser\\Documents\\old.docx");
     case.action = Action::Recycle(ItemIdentity::from_facts(
@@ -475,7 +475,7 @@ fn s13_user_review_can_reach_user_data_but_never_system_paths() {
 
     let mut case = Case::new();
     case.review = true;
-    case.ctx.confinement = Confinement::Off;
+    case.ctx.confinement = Confinement::off_for_test();
     case.action = Action::Recycle(ItemIdentity::from_facts(
         p("C:\\Windows\\System32\\x.dll"),
         &case.facts.file,
@@ -552,7 +552,7 @@ fn s16_confinement_is_checked_before_the_protected_list() {
 #[test]
 fn s2_the_protected_list_is_checked_before_the_claim() {
     let mut case = Case::new();
-    case.ctx.confinement = Confinement::Off;
+    case.ctx.confinement = Confinement::off_for_test();
     case.meta.roots = vec![];
     case.at("C:\\Windows\\System32\\kernel32.dll");
     assert_eq!(code(&mut case), "protected");

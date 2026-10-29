@@ -140,7 +140,9 @@ mod tests {
             .into_owned();
         assert!(name.starts_with("leanwin-it-"), "{name}");
         assert!(root.path().join(MARKER_FILE).is_file());
-        assert!(root.path().starts_with(std::env::temp_dir()));
+        // Compare real paths on both sides: %TEMP% may be spelled with 8.3 short names.
+        let temp = std::fs::canonicalize(std::env::temp_dir()).unwrap();
+        assert!(std::fs::canonicalize(root.path()).unwrap().starts_with(temp));
     }
 
     #[test]

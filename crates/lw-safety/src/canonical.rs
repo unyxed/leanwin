@@ -167,26 +167,44 @@ impl fmt::Display for CanonicalPath {
 /// resolved. A missing path keeps its tail as written, after resolving its deepest existing
 /// ancestor. Anything Windows cannot answer is an error, never a guess (S7).
 pub fn canonicalize(input: &str) -> Result<CanonicalPath, CanonError> {
+    canonicalize_with(&RealDisk, input)
+}
+
+/// What the canonicalizer needs to ask the disk. A trait so tests can provoke answers a healthy
+/// disk never gives (access denied, odd final paths).
+pub(crate) trait DiskView {
+    /// The real final path of an existing `X:\...` path, without the `\\?\` prefix.
+    fn real_path(&self, path: &str) -> Result<String, WinError>;
+}
+
+/// The real disk, through an open handle.
+struct RealDisk;
+
+impl DiskView for RealDisk {
+    fn real_path(&self, path: &str) -> Result<String, WinError> {
+        open_query(path)?.final_path()
+    }
+}
+
+pub(crate) fn canonicalize_with(
+    disk: &dyn DiskView,
+    input: &str,
+) -> Result<CanonicalPath, CanonError> {
     let lexical = LexicalPath::parse(input)?;
 
     // Walk up from the full path to the deepest ancestor that exists.
     let all = lexical.components();
     for keep in (0..=all.len()).rev() {
-        let candidate = join(lexical.drive(), &all[..keep]);
-        match open_query(&candidate) {
-            Ok(handle) => {
-                let real = handle.final_path()?;
+        match disk.real_path(&join(lexical.drive(), &all[..keep])) {
+            Ok(real) => {
                 let resolved = LexicalPath::parse(&real)?;
-                let mut parts = resolved.components().to_vec();
                 let rest = &all[keep..];
                 if rest.iter().any(|p| looks_like_short_name(p)) {
                     return Err(CanonError::Unresolvable);
                 }
+                let mut parts = resolved.components().to_vec();
                 parts.extend(rest.iter().cloned());
-                let mut text = join(resolved.drive(), &parts);
-                if parts.is_empty() {
-                    text = format!("{}:\\", resolved.drive());
-                }
+                let text = join(resolved.drive(), &parts);
                 return CanonicalPath::from_lexical(&LexicalPath::parse(&text)?);
             }
             Err(e) if e.is_not_found() => {}
@@ -206,123 +224,8 @@ fn join(drive: char, parts: &[String]) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn s5_real_casing_and_long_names_come_from_the_disk() {
-        let p = canonicalize("c:\\WINDOWS\\system32").unwrap();
-        assert_eq!(p.to_string(), "C:\\Windows\\System32");
-        let p = canonicalize("C:\\PROGRA~1").unwrap();
-        assert_eq!(p.to_string(), "C:\\Program Files");
-    }
-
-    #[test]
-    fn s5_dot_dot_and_trailing_junk_are_cleaned() {
-        let p = canonicalize("C:/Windows/./System32/../System32/").unwrap();
-        assert_eq!(p.to_string(), "C:\\Windows\\System32");
-    }
-
-    #[test]
-    fn s5_the_volume_root_is_canonical() {
-        let p = canonicalize("c:\\").unwrap();
-        assert_eq!(p.to_string(), "C:\\");
-        assert!(p.is_root());
-        assert_eq!(p.parent(), None);
-        assert_eq!(p.file_name(), None);
-    }
-
-    #[test]
-    fn s5_a_missing_tail_is_kept_after_the_existing_ancestor_is_resolved() {
-        let p = canonicalize("c:\\windows\\nope-9f2a\\inner").unwrap();
-        assert_eq!(p.to_string(), "C:\\Windows\\nope-9f2a\\inner");
-    }
-
-    #[test]
-    fn s5_a_missing_8_3_name_cannot_be_trusted() {
-        assert_eq!(
-            canonicalize("C:\\PROGRA~1\\NOSUCH~1"),
-            Err(CanonError::Unresolvable)
-        );
-        assert_eq!(
-            canonicalize("C:\\Windows\\NOSUCH~7"),
-            Err(CanonError::Unresolvable)
-        );
-    }
-
-    #[test]
-    fn s5_an_unmounted_drive_is_an_error_not_a_guess() {
-        // Drive letters from the end of the alphabet are very unlikely to be mounted; skip the
-        // test if this machine really has one.
-        let letter = ('Q'..='Z')
-            .rev()
-            .find(|l| open_query(&format!("{l}:\\")).is_err());
-        if let Some(l) = letter {
-            assert!(matches!(
-                canonicalize(&format!("{l}:\\x")),
-                Err(CanonError::Os(_))
-            ));
-        }
-    }
-
-    #[test]
-    fn s5_text_that_is_not_a_path_is_refused_with_the_lexical_reason() {
-        assert_eq!(
-            canonicalize("\\\\.\\C:\\Windows"),
-            Err(CanonError::Path(PathError::DevicePath))
-        );
-        assert_eq!(
-            canonicalize("C:\\a:b"),
-            Err(CanonError::Path(PathError::IllegalCharacter))
-        );
-    }
-
-    #[test]
-    fn comparison_ignores_case_and_prefix_tests_work_per_name() {
-        let a = canonicalize("C:\\Windows").unwrap();
-        let b = canonicalize("c:\\WINDOWS\\system32").unwrap();
-        let c = canonicalize("C:\\WindowsX").unwrap();
-        assert!(b.starts_with(&a));
-        assert!(a.starts_with(&a));
-        assert!(!a.starts_with(&b));
-        // "Windows" must not be treated as a prefix of "WindowsX": compare whole names.
-        assert!(!c.starts_with(&a));
-        assert_eq!(a, canonicalize("c:\\windows").unwrap());
-        assert_eq!(b.parent().unwrap(), canonicalize("C:\\Windows").unwrap());
-        assert_eq!(b.file_name(), Some("System32"));
-        assert_eq!(b.depth(), 2);
-    }
-
-    #[test]
-    fn paths_on_different_drives_are_never_prefixes() {
-        let c = LexicalPath::parse("C:\\a").unwrap();
-        let d = LexicalPath::parse("D:\\a").unwrap();
-        let c = CanonicalPath::from_lexical(&c).unwrap();
-        let d = CanonicalPath::from_lexical(&d).unwrap();
-        assert!(!c.starts_with(&d));
-        assert_ne!(c, d);
-    }
-
-    #[test]
-    fn equal_paths_hash_equally() {
-        use std::collections::HashSet;
-        let mut set = HashSet::new();
-        set.insert(canonicalize("C:\\Windows").unwrap());
-        assert!(set.contains(&canonicalize("c:\\WINDOWS").unwrap()));
-    }
-
-    #[test]
-    fn errors_read_as_plain_words() {
-        assert!(CanonError::Unresolvable.to_string().contains("short"));
-        assert!(
-            CanonError::Path(PathError::Empty)
-                .to_string()
-                .contains("empty")
-        );
-        let os = CanonError::Os(WinError {
-            api: "X",
-            hresult: 0,
-        });
-        assert!(os.to_string().contains("Windows could not"));
-    }
-}
+#[path = "canonical_disk_tests.rs"]
+mod disk_tests;
+#[cfg(test)]
+#[path = "canonical_tests.rs"]
+mod tests;

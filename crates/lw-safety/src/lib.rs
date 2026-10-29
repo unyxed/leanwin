@@ -4,8 +4,20 @@
 //! happen. It must reach 100% line coverage and provoke every refusal reason (decision T14).
 //! Built up piece by piece during milestone M1.
 
+pub mod action;
 pub mod canonical;
+pub mod confine;
+pub mod guard;
 pub mod path;
 pub mod protected;
 
+#[cfg(test)]
+mod guard_tests;
+
+pub use action::{Action, ActionKind, ItemIdentity};
 pub use canonical::{CanonError, CanonicalPath, canonicalize};
+pub use confine::{ConfineError, Confinement, TEST_ROOT_MARKER};
+pub use guard::{
+    Authorized, GuardContext, Limits, Refusal, Requester, RuleMeta, TargetFacts, Usage, authorize,
+};
+pub use protected::{ExtraProtected, Origin, ProtectedHit, ProtectedList, SystemLayout};

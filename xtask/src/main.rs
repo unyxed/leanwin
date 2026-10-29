@@ -4,6 +4,7 @@
 //! same thing locally and on GitHub. See docs/ARCHITECTURE.md §12 and docs/TESTING.md.
 
 mod check;
+mod coverage;
 mod deps;
 mod forbidden;
 mod sandbox;

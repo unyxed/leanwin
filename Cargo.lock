@@ -353,6 +353,7 @@ version = "0.1.0"
 dependencies = [
  "lw-core",
  "lw-win",
+ "tempfile",
 ]
 
 [[package]]

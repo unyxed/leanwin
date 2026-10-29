@@ -36,8 +36,8 @@ See "M1 sub-steps" below.
 2. [~] `lw-core` path-free types DONE; `lw-safety` path-bearing types (`CanonicalPath`, `ItemIdentity`, `Item`, `Finding`, `Action`, `Plan`) still to do (T11).
 3. [x] `canonicalize()` + `CanonicalPath` (OS-folded names, handle final path, ancestor resolution) DONE. Lexical stage `LexicalPath::parse` + 236-entry corpus (`tests/fixtures/paths/adversarial.txt`, `<SP>` = space) done. Next: OS-assisted stage (8.3 expansion, final path by handle, OS case folding).
 4. [~] `lw-win`: OS case compare, open-by-handle, final path, file ID, attributes, reparse tag DONE (14 tests on the real disk). Still to do: Known Folders, user profile/SID.
-5. [~] Protected list DONE (`protected.rs`, 32 lw-safety tests incl. one case per entry and every carve-out). Still to do: `GuardContext` + `Guard::authorize` as pure decisions over facts from `lw-win`; `Refusal` enum; real `SystemLayout` detection (Known Folders).
-6. [ ] Confinement (S16), quotas, exclusions.
+5. [x] Protected list + Guard (`authorize`, 20 typed refusals, `Authorized` token) DONE. 100% line coverage gate live in `cargo xtask check` (T14). Still open from step 4: real `SystemLayout` detection via Known Folders (lw-win) so the Guard can be built for this PC.
+6. [x] Confinement (S16, real-marker integration test), quotas (per rule, session) and exclusions (protected list) DONE.
 7. [ ] `lw-testkit` (T13) with the link-trap / sentinel helpers.
 8. [ ] `lw-exec`: journal, quarantine, restore, Delete / Quarantine / Recycle, expiry purge (inject all roots, T15).
 9. [ ] Property tests, TOCTOU, link traps, crash recovery; 100% line coverage gate on `lw-safety` (T14).

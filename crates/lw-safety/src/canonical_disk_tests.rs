@@ -130,6 +130,14 @@ fn errors_convert_from_their_sources() {
 }
 
 #[test]
+fn s5_a_handles_final_path_becomes_a_canonical_path_without_a_second_open() {
+    let handle = lw_win::fs::open_query("C:\\PROGRA~1").unwrap();
+    let from_handle = CanonicalPath::from_final_path(&handle.final_path().unwrap()).unwrap();
+    assert_eq!(from_handle.to_string(), "C:\\Program Files");
+    assert_eq!(from_handle, canonicalize("c:\\program files").unwrap());
+}
+
+#[test]
 fn accessors_describe_the_path() {
     let p = canonicalize("C:\\Windows\\System32").unwrap();
     assert_eq!(p.drive(), 'C');

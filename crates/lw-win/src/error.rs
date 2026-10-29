@@ -24,6 +24,15 @@ impl WinError {
     /// `ERROR_SHARING_VIOLATION` as an `HRESULT` (another program has the file open).
     pub const SHARING_VIOLATION: i32 = 0x8007_0020_u32.cast_signed();
 
+    /// `ERROR_NOT_SAME_DEVICE` as an `HRESULT` (a rename tried to cross volumes).
+    pub const NOT_SAME_DEVICE: i32 = 0x8007_0011_u32.cast_signed();
+    /// `ERROR_FILE_EXISTS` as an `HRESULT`.
+    pub const FILE_EXISTS: i32 = 0x8007_0050_u32.cast_signed();
+    /// `ERROR_DIR_NOT_EMPTY` as an `HRESULT`.
+    pub const DIR_NOT_EMPTY: i32 = 0x8007_0091_u32.cast_signed();
+    /// `ERROR_ALREADY_EXISTS` as an `HRESULT`.
+    pub const ALREADY_EXISTS: i32 = 0x8007_00B7_u32.cast_signed();
+
     /// True when the failure means "this path does not exist".
     #[must_use]
     pub fn is_not_found(&self) -> bool {

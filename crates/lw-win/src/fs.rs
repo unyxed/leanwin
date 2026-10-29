@@ -100,6 +100,25 @@ impl FileFacts {
     }
 }
 
+/// The real path of an open handle, as Windows reports it (no `\\?\` prefix). Only this crate can
+/// make one, so a `FinalPath` is proof the text came from a handle and not from a caller.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FinalPath(String);
+
+impl FinalPath {
+    /// The path text.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+
+    /// The path text, by value.
+    #[must_use]
+    pub fn into_string(self) -> String {
+        self.0
+    }
+}
+
 /// An open handle to a file or folder, closed when dropped.
 #[derive(Debug)]
 pub struct Handle(HANDLE);
@@ -117,6 +136,14 @@ impl Drop for Handle {
 /// produced by the lexical stage (`X:\a\b`, no `.` or `..`): Windows does not clean up a
 /// verbatim path (the `\\?\` form used here), so a raw `..` is refused by the OS.
 pub fn open_query(path: &str) -> Result<Handle, WinError> {
+    open_existing(path, FILE_READ_ATTRIBUTES)
+}
+
+/// Opens an existing file or folder without following a link, with the given access rights and
+/// full sharing (so other programs keep working). Links are opened as links, never followed.
+/// `pub(crate)`: callers outside this crate get the two fixed forms, [`open_query`] and
+/// `mutate::open_for_action`, never an arbitrary access mask.
+pub(crate) fn open_existing(path: &str, access: u32) -> Result<Handle, WinError> {
     let verbatim = if path.starts_with("\\\\?\\") {
         path.to_string()
     } else {
@@ -124,11 +151,11 @@ pub fn open_query(path: &str) -> Result<Handle, WinError> {
     };
     let wide: Vec<u16> = verbatim.encode_utf16().chain(std::iter::once(0)).collect();
     // SAFETY: `wide` is NUL-terminated and outlives the call. No security attributes or template
-    // handle are passed. The access mask is "read attributes" only.
+    // handle are passed. The caller chooses only the access mask, from this crate's fixed set.
     let handle = unsafe {
         CreateFileW(
             PCWSTR(wide.as_ptr()),
-            FILE_READ_ATTRIBUTES,
+            access,
             FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
             None,
             OPEN_EXISTING,
@@ -158,9 +185,14 @@ fn query<T>(handle: &Handle, class: FILE_INFO_BY_HANDLE_CLASS) -> Result<T, WinE
 }
 
 impl Handle {
+    /// The raw handle, for this crate's mutating calls only.
+    pub(crate) fn raw(&self) -> HANDLE {
+        self.0
+    }
+
     /// The real, normalized path of what this handle points to, without the `\\?\` prefix.
     /// For a link opened by [`open_query`], this is the link's own path, not its target's.
-    pub fn final_path(&self) -> Result<String, WinError> {
+    pub fn final_path(&self) -> Result<FinalPath, WinError> {
         let flags = GETFINALPATHNAMEBYHANDLE_FLAGS(0); // FILE_NAME_NORMALIZED | VOLUME_NAME_DOS
         let mut buffer = vec![0u16; 1024];
         loop {
@@ -174,9 +206,10 @@ impl Handle {
             }
             if needed < buffer.len() {
                 let text = String::from_utf16_lossy(&buffer[..needed]);
-                return Ok(text
-                    .strip_prefix("\\\\?\\")
-                    .map_or_else(|| text.clone(), str::to_string));
+                return Ok(FinalPath(
+                    text.strip_prefix("\\\\?\\")
+                        .map_or_else(|| text.clone(), str::to_string),
+                ));
             }
             buffer = vec![0u16; needed + 1];
         }
@@ -221,20 +254,20 @@ mod tests {
     #[test]
     fn the_final_path_has_the_real_spelling() {
         let h = open_query("c:\\WINDOWS\\system32").unwrap();
-        assert_eq!(h.final_path().unwrap(), "C:\\Windows\\System32");
+        assert_eq!(h.final_path().unwrap().as_str(), "C:\\Windows\\System32");
     }
 
     #[test]
     fn short_names_are_expanded() {
         let h = open_query("C:\\PROGRA~1").unwrap();
-        assert_eq!(h.final_path().unwrap(), "C:\\Program Files");
+        assert_eq!(h.final_path().unwrap().as_str(), "C:\\Program Files");
     }
 
     #[test]
     fn raw_dot_dot_is_refused_by_the_os_so_the_lexical_stage_must_run_first() {
         assert!(open_query("C:\\Windows\\System32\\..\\System32").is_err());
         let h = open_query("C:\\Windows\\System32").unwrap();
-        assert_eq!(h.final_path().unwrap(), "C:\\Windows\\System32");
+        assert_eq!(h.final_path().unwrap().as_str(), "C:\\Windows\\System32");
     }
 
     #[test]

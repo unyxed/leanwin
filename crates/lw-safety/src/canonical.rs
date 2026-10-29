@@ -15,7 +15,7 @@ use std::fmt;
 use std::hash::{Hash, Hasher};
 
 use lw_win::WinError;
-use lw_win::fs::open_query;
+use lw_win::fs::{FinalPath, open_query};
 use lw_win::text::fold_upper;
 
 use crate::path::{LexicalPath, PathError, looks_like_short_name};
@@ -79,6 +79,13 @@ impl CanonicalPath {
             parts,
             key,
         })
+    }
+
+    /// Builds a canonical path from the real path of an **open handle**, without opening the file
+    /// again (a second open would be a race). [`FinalPath`] can only come from a handle, so this
+    /// does not let a caller invent a path. The Executor uses it to re-check what it really holds.
+    pub fn from_final_path(path: &FinalPath) -> Result<CanonicalPath, CanonError> {
+        CanonicalPath::from_lexical(&LexicalPath::parse(path.as_str())?)
     }
 
     /// The drive letter, upper case.
@@ -182,7 +189,7 @@ struct RealDisk;
 
 impl DiskView for RealDisk {
     fn real_path(&self, path: &str) -> Result<String, WinError> {
-        open_query(path)?.final_path()
+        open_query(path)?.final_path().map(FinalPath::into_string)
     }
 }
 

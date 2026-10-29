@@ -7,6 +7,7 @@
 
 pub mod error;
 pub mod fs;
+pub mod mutate;
 pub mod text;
 
 pub use error::WinError;

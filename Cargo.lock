@@ -333,7 +333,10 @@ version = "0.1.0"
 dependencies = [
  "lw-core",
  "lw-safety",
+ "lw-testkit",
  "lw-win",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]

@@ -184,6 +184,8 @@ pub enum Refusal {
     NotInThisBuild(ActionKind),
     /// A development build only acts inside test roots (S16).
     OutsideConfinement,
+    /// A quarantine destination is on another volume, so a rename cannot be instant (S10).
+    CrossVolume,
     /// The path read from the open handle is not the path that was approved (S5).
     PathChanged,
     /// The path is on the protected list (S2).
@@ -227,6 +229,7 @@ impl Refusal {
     pub const ALL_CODES: &'static [&'static str] = &[
         "not_in_this_build",
         "outside_confinement",
+        "cross_volume",
         "path_changed",
         "protected",
         "not_claimed",
@@ -253,6 +256,7 @@ impl Refusal {
         match self {
             Refusal::NotInThisBuild(_) => "not_in_this_build",
             Refusal::OutsideConfinement => "outside_confinement",
+            Refusal::CrossVolume => "cross_volume",
             Refusal::PathChanged => "path_changed",
             Refusal::Protected(_) => "protected",
             Refusal::NotClaimed => "not_claimed",
@@ -281,6 +285,9 @@ impl fmt::Display for Refusal {
             Refusal::NotInThisBuild(_) => "This kind of action is not available yet.",
             Refusal::OutsideConfinement => {
                 "This is a development build, which only works inside test folders."
+            }
+            Refusal::CrossVolume => {
+                "The undo folder is on a different drive, so the item cannot be moved there instantly."
             }
             Refusal::PathChanged => "The item is not at the place that was approved.",
             Refusal::Protected(_) => "This location is protected and is never cleaned.",
@@ -370,6 +377,28 @@ pub fn authorize(
         identity: identity.clone(),
         link_only: facts.file.is_reparse_point(),
     })
+}
+
+/// Checks where a quarantined item is about to go. The source was already approved by
+/// [`authorize`]; this adds the checks that only the destination can fail: it must be inside the
+/// confinement (S16) and on the same drive, because the move is a rename, not a copy (S10).
+/// The destination is deliberately *not* run through the protected list: the undo folder is
+/// LeanWin's own protected folder, and moving things into it is its whole purpose.
+pub fn authorize_quarantine_destination(
+    ctx: &GuardContext,
+    approved: &Authorized,
+    destination: &CanonicalPath,
+) -> Result<(), Refusal> {
+    if approved.kind != ActionKind::Quarantine {
+        return Err(Refusal::NotInThisBuild(approved.kind));
+    }
+    if !ctx.confinement.permits(destination) {
+        return Err(Refusal::OutsideConfinement);
+    }
+    if destination.drive() != approved.identity.path.drive() {
+        return Err(Refusal::CrossVolume);
+    }
+    Ok(())
 }
 
 /// Claim, mode and tier checks for a catalog rule.

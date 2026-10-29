@@ -10,6 +10,7 @@ use crate::canonical::CanonicalPath;
 use crate::confine::Confinement;
 use crate::guard::{
     Authorized, GuardContext, Limits, Refusal, Requester, RuleMeta, TargetFacts, Usage, authorize,
+    authorize_quarantine_destination,
 };
 use crate::path::LexicalPath;
 use crate::protected::{ExtraProtected, ProtectedList, SystemLayout};
@@ -354,11 +355,16 @@ fn every_scenario_gives_the_expected_answer() {
 
 #[test]
 fn every_refusal_reason_is_provoked_by_some_scenario() {
-    let provoked: BTreeSet<&str> = SCENARIOS
+    let mut provoked: BTreeSet<&str> = SCENARIOS
         .iter()
         .map(|(_, _, expected)| *expected)
         .filter(|c| *c != "ok")
         .collect();
+    // `cross_volume` can only come from the destination check, tested separately below.
+    provoked.insert(destination_code(
+        "E:\\leanwin-it-1\\q\\a.tmp",
+        Action::Quarantine,
+    ));
     let all: BTreeSet<&str> = Refusal::ALL_CODES.iter().copied().collect();
     assert_eq!(provoked, all);
     assert_eq!(
@@ -373,6 +379,7 @@ fn every_refusal_has_a_plain_message_and_a_listed_code() {
     let samples = [
         Refusal::NotInThisBuild(crate::action::ActionKind::RunTool),
         Refusal::OutsideConfinement,
+        Refusal::CrossVolume,
         Refusal::PathChanged,
         Refusal::NotClaimed,
         Refusal::ReviewCannotDeleteDirectly,
@@ -609,6 +616,40 @@ fn review_items_share_one_quota_key() {
     assert!(case.run().is_ok());
     assert_eq!(code(&mut case), "quota_items");
     assert_eq!(case.usage.of("<review>"), (1, 100));
+}
+
+/// Authorizes a quarantine/delete of the standard item, then checks `dest` as its destination.
+/// Confinement allows a root on D: and one on E:, so only the drive check can say no to E:.
+fn destination_code(dest: &str, make: fn(ItemIdentity) -> Action) -> &'static str {
+    let mut case = Case::new();
+    case.ctx.confinement = Confinement::roots_for_test(vec![p(ROOT), p("E:\\leanwin-it-1")]);
+    case.make(make);
+    let approved = case.run().unwrap();
+    match authorize_quarantine_destination(&case.ctx, &approved, &p(dest)) {
+        Ok(()) => "ok",
+        Err(refusal) => refusal.code(),
+    }
+}
+
+#[test]
+fn a_quarantine_destination_must_be_confined_on_the_same_drive_and_for_a_quarantine() {
+    assert_eq!(
+        destination_code("D:\\leanwin-it-1\\q\\s1\\1\\a.tmp", Action::Quarantine),
+        "ok"
+    );
+    assert_eq!(
+        destination_code("E:\\leanwin-it-1\\q\\s1\\1\\a.tmp", Action::Quarantine),
+        "cross_volume"
+    );
+    assert_eq!(
+        destination_code("D:\\elsewhere\\a.tmp", Action::Quarantine),
+        "outside_confinement"
+    );
+    // The Guard approved a delete, not a quarantine, so a destination makes no sense.
+    assert_eq!(
+        destination_code("D:\\leanwin-it-1\\q\\a.tmp", Action::Delete),
+        "not_in_this_build"
+    );
 }
 
 #[test]

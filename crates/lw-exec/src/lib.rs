@@ -1,5 +1,13 @@
-//! The Executor: the only crate allowed to change files or system state (invariant S3).
+//! The Executor: the only crate allowed to change the filesystem (invariant S3).
 //!
-//! Why it exists: one choke point can be tested exhaustively. Every action is re-authorized by
-//! `lw-safety::Guard` right before it runs, and is journaled. Also owns quarantine, restore and
-//! the fixed tool allowlist. Empty until milestone M1.
+//! Why it exists: one choke point can be tested completely. Every action is authorized by the
+//! Guard immediately before it runs, works through a single open handle, and is journaled before
+//! and after (S5, S11). See `docs/ARCHITECTURE.md` section 7.
+
+pub mod executor;
+pub mod journal;
+pub mod quarantine;
+
+pub use executor::{Done, Executor, Outcome};
+pub use journal::Journal;
+pub use quarantine::QuarantineRoots;

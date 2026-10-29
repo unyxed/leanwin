@@ -39,9 +39,15 @@ See "M1 sub-steps" below.
 5. [x] Protected list + Guard (`authorize`, 20 typed refusals, `Authorized` token) DONE. 100% line coverage gate live in `cargo xtask check` (T14). Still open from step 4: real `SystemLayout` detection via Known Folders (lw-win) so the Guard can be built for this PC.
 6. [x] Confinement (S16, real-marker integration test), quotas (per rule, session) and exclusions (protected list) DONE.
 7. [x] `lw-testkit` (T13) DONE: TestRoot (marker, leanwin-it-* only, refuses paths that leave the root), fake profile, junction/hard-link traps (symlinks need admin, marked ignored), sentinel snapshot. xtask: testkit exempt from the scan; dev-dependency-only rule; `lw_win::mutate` forbidden outside lw-exec (T12).
-8. [ ] `lw-exec`: journal, quarantine, restore, Delete / Quarantine / Recycle, expiry purge (inject all roots, T15).
-9. [ ] Property tests, TOCTOU, link traps, crash recovery; 100% line coverage gate on `lw-safety` (T14).
+8. [~] `lw-exec`: DONE: Executor (Delete + file Quarantine through one handle), journal (intent/result, fsync), quarantine manifest, destination Guard check (`cross_volume`), 20 real-NTFS tests incl. link traps and two TOCTOU races. TO DO: **restore** (own Action kind + Guard checks, T15: source must be a manifest entry, destination must not exist and must not be protected, "name (restored)" fallback), **expiry purge** (only recursive op; inside a registered quarantine root; deletes links not entering them; injected clock), **crash recovery** from unfinished intents (classify on disk, never re-run), **Recycle** (IFileOperation, no-UI flags; tests ignored on host, run in CI/sandbox), BLAKE3 in the manifest (<=256 MiB files; SAFETY section 4) - not added yet, restore will verify size + last-write time until then.
+9. [~] TOCTOU + link traps DONE (in lw-exec tests); 100% line coverage gate on `lw-safety` DONE (T14). TO DO: property tests (`proptest`, >= 10,000 cases: random compositions of corpus segments never authorize a protected path), crash-recovery test (child process aborts after the Nth intent; use the test exe re-run with an env var), 50k-file tree test, symlink tests (`#[ignore = "admin"]`, run in CI/sandbox).
 10. [ ] Sandbox e2e with a separate test-only binary; report `docs/reports/M1.md`; STOP.
+
+## Also still open for M1 (found along the way)
+- `SystemLayout` / Known Folder detection in lw-win so the Guard can be built for this PC (needed by the sandbox e2e and later milestones).
+- Sandbox confinement constructor that reads the real user name from the OS (the string-taking one is crate-private on purpose).
+- Rule `include` patterns are not part of the Guard's claim check yet (roots only); M2 MUST add them before any real rule is enabled.
+- Tooling: shell heredocs/sed corrupted backslashes several times. Write and Edit tools only for source; Bash for cargo/git. After a shell edit, check the diff.
 
 ## Notes from the plan review
 - Symlink-creating tests need privilege: mark `#[ignore = "admin"]`, run in CI / sandbox.

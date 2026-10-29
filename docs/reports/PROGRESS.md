@@ -23,8 +23,9 @@ Do **not** start M2 until the owner says "go M2".
   before any real rule is enabled.**
 - Whole-folder quarantine is unsupported (folders are deleted only when empty).
 - Different-admin elevation (SAFETY section 6) is M5.
-- CI: the last push (`12d5baf`) fixed the 8.3 short-name spelling problem; check the Actions tab. Earlier
-  CI failures were clean-machine differences (CompactOS-compressed files, 8.3 names in %TEMP%).
+- CI is GREEN (run 40918401142 on `3208043`). Earlier failures were clean-machine differences in tests
+  (CompactOS-compressed files, 8.3 names in %TEMP%) plus one unformatted commit. Lesson: run the
+  full `cargo xtask check` before every push, not just `cargo fmt`.
 
 ## Next concrete step
 Owner runs the acceptance checklist in `docs/reports/M1.md`, answers the Recycle question, says "go M2".

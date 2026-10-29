@@ -44,7 +44,7 @@ No rules yet.
 - [ ] `lw-testkit` harness.
 - [ ] All layer-2 tests (`TESTING.md` §2), integration tests for quarantine/restore/journal recovery.
 
-**Done when:** 100% branch coverage on `lw-safety`; the adversarial corpus (≥ 200 entries) and property
+**Done when:** 100% line coverage on `lw-safety` plus a test that provokes every `Refusal` variant (T14); the adversarial corpus (≥ 200 entries) and property
 tests pass; link-trap and TOCTOU tests pass; the sandbox e2e plants traps and runs a test-only rule
 against them, with the protection manifest unchanged.
 

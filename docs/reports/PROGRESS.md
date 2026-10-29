@@ -3,8 +3,8 @@
 Read this first at the start of every session. Update it at the end.
 
 ## Current milestone
-M0: Foundation is finished and waiting for owner acceptance. Report: `docs/reports/M0.md`.
-M1 (Safety core) has NOT been started; do not start it until the owner says so.
+M1: Safety core (branch `m1-safety-core`), IN PROGRESS. M0 is merged to main and pushed (report: `docs/reports/M0.md`).
+Owner said go for M1 on 2026-10-29. M1 ships nothing the owner can use yet; cleaning arrives in M2.
 
 ## Done
 - Toolchain setup: Rust 1.99.1 MSVC (pinned), MSVC Build Tools, Windows SDK, cargo-deny 0.20.2,
@@ -17,7 +17,7 @@ M1 (Safety core) has NOT been started; do not start it until the owner says so.
   generated config `*.wsb.generated`; Windows Sandbox only reads `.wsb` files (decision T9, unit test).
 
 ## Next concrete step
-Owner accepts M0 (checklist in the report). Then M1 on a new branch `m1-safety-core`.
+See "M1 sub-steps" below.
 
 ## Shell notes
 - `cargo` is not on the Git Bash PATH; run cargo through `powershell -NoProfile -Command` with
@@ -30,3 +30,22 @@ Owner accepts M0 (checklist in the report). Then M1 on a new branch `m1-safety-c
 ## Open questions for the owner
 - Optional: allow a CI runner as a second disposable Windows for admin-level e2e (changes T5; matters from M5).
 - Optional: bump `actions/checkout` and `actions/cache` (Node 20 deprecation warning).
+
+## M1 sub-steps (tests first for each)
+1. [ ] Decisions T11-T15, D15 recorded (done) and docs wording updated (done).
+2. [ ] `lw-core` path-free types; `lw-safety` owns `CanonicalPath`, `ItemIdentity`, `Item`, `Finding`, `Action`, `Plan` (T11).
+3. [ ] `canonicalize()` lexical stage (pure) + adversarial corpus (>= 200 entries) + unit tests.
+4. [ ] `lw-win` primitives: final path by handle, file ID, attributes, reparse tag, Known Folders, user profile/SID.
+5. [ ] Protected list + `GuardContext` + `Guard::authorize` as pure decisions over facts from `lw-win`; `Refusal` enum.
+6. [ ] Confinement (S16), quotas, exclusions.
+7. [ ] `lw-testkit` (T13) with the link-trap / sentinel helpers.
+8. [ ] `lw-exec`: journal, quarantine, restore, Delete / Quarantine / Recycle, expiry purge (inject all roots, T15).
+9. [ ] Property tests, TOCTOU, link traps, crash recovery; 100% line coverage gate on `lw-safety` (T14).
+10. [ ] Sandbox e2e with a separate test-only binary; report `docs/reports/M1.md`; STOP.
+
+## Notes from the plan review
+- Symlink-creating tests need privilege: mark `#[ignore = "admin"]`, run in CI / sandbox.
+- Recycle tests only in CI or the sandbox (they would hit the owner's real Recycle Bin).
+- Case folding must use the OS rules (verify the API in Microsoft docs), not Rust `to_lowercase`.
+- `%SystemRoot%`/Program Files via Known Folders, not env vars.
+- Check whether `WDAGUtilityAccount` exists on hosts with Sandbox enabled (weak confinement signal).

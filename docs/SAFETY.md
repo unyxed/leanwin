@@ -50,7 +50,8 @@ Each invariant has an ID. Tests reference these IDs. A PR that weakens one is re
 - **S7. Fail closed.** If anything needed for a safety decision is unknown, the item is skipped,
   never acted on. That covers a failed API call, an unparseable tool output, an enumeration that
   errored partway, an unexpected file attribute, or an elevated process unsure whose profile it's
-  cleaning (§6). Skips are reported with a reason.
+  cleaning (§6). Skips are reported with a reason. Attribute policy (owner decision D15):
+  read-only and hidden files inside a claimed cache are deleted; files marked **system** are skipped.
 - **S8. Preview before every change.** Every cleanup shows a plan (what, where, how big, how it's
   removed, whether it can be undone) before it runs. The only exception is Auto-mode rules (S9),
   which are reported afterwards.

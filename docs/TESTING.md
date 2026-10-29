@@ -8,7 +8,7 @@ evidence the owner can check by *using* the app. This document says what counts 
 | # | Layer | Where it runs | What it proves |
 |---|-------|---------------|----------------|
 | 1 | Unit tests | host, `cargo test` | Logic: parsing, matching, scoring, planning, size math |
-| 2 | Safety tests | host, `cargo test -p lw-safety` | The Guard refuses everything it must. 100% branch coverage + property tests + adversarial corpus |
+| 2 | Safety tests | host, `cargo test -p lw-safety` | The Guard refuses everything it must. 100% line coverage (T14) + every-refusal test + property tests + adversarial corpus |
 | 3 | Integration (real NTFS, confined) | host + CI, in temp dirs with `.leanwin-test-root` | Real filesystem behavior: links, locks, attributes, long paths, quarantine/restore round trips |
 | 4 | TUI snapshots | host, `insta` | Every screen renders correctly at 80×24 and 160×48, in light/dark/16-color |
 | 5 | Tool-output parsers | host, recorded fixtures | DISM/pnputil/vssadmin/powercfg/winget outputs parse correctly, including non-English and garbage → fail closed |

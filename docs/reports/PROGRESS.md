@@ -33,8 +33,8 @@ See "M1 sub-steps" below.
 
 ## M1 sub-steps (tests first for each)
 1. [ ] Decisions T11-T15, D15 recorded (done) and docs wording updated (done).
-2. [ ] `lw-core` path-free types; `lw-safety` owns `CanonicalPath`, `ItemIdentity`, `Item`, `Finding`, `Action`, `Plan` (T11).
-3. [ ] `canonicalize()` lexical stage (pure) + adversarial corpus (>= 200 entries) + unit tests.
+2. [~] `lw-core` path-free types DONE; `lw-safety` path-bearing types (`CanonicalPath`, `ItemIdentity`, `Item`, `Finding`, `Action`, `Plan`) still to do (T11).
+3. [x] Lexical stage `LexicalPath::parse` + 236-entry corpus (`tests/fixtures/paths/adversarial.txt`, `<SP>` = space) done. Next: OS-assisted stage (8.3 expansion, final path by handle, OS case folding).
 4. [ ] `lw-win` primitives: final path by handle, file ID, attributes, reparse tag, Known Folders, user profile/SID.
 5. [ ] Protected list + `GuardContext` + `Guard::authorize` as pure decisions over facts from `lw-win`; `Refusal` enum.
 6. [ ] Confinement (S16), quotas, exclusions.

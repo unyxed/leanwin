@@ -1,0 +1,274 @@
+# Adversarial path corpus (docs/TESTING.md section 2, invariant S5).
+# One entry per line. "#" lines and blank lines are ignored.
+#   REJECT|<path>              canonicalization must refuse this input
+#   CANON|<expected>|<path>    must normalize to <expected> (still checked against the protected list later)
+# Paths here never contain machine-specific data. NUL and very long paths are generated in the test.
+
+# --- dot and dot-dot traversal
+CANON|C:\Windows\System32|C:\Windows\..\Windows\System32
+CANON|C:\Windows|C:\Windows\System32\..
+CANON|C:\|C:\Windows\..
+CANON|C:\Windows|C:\Users\x\..\..\Windows
+CANON|C:\Users\x\Documents|C:\Users\x\AppData\Local\Temp\..\..\..\Documents
+CANON|C:\Windows\System32|C:\Windows\.\System32
+CANON|C:\Windows\System32|C:\Windows\.\.\System32
+CANON|C:\Windows\System32|C:\.\Windows\System32
+CANON|C:\Windows|C:\Windows\.
+CANON|C:\Windows|C:\Windows\.\
+CANON|C:\Windows\System32|C:\a\..\Windows\System32
+CANON|C:\Windows\System32|C:\a\b\..\..\Windows\System32
+CANON|C:\Windows\System32|C:\a\b\c\..\..\..\Windows\System32
+CANON|C:\Windows\System32\drivers|C:\Windows\System32\drivers\etc\..
+CANON|C:\Windows|C:\Windows\a\..\b\..
+CANON|C:\|C:\a\..
+CANON|C:\|C:\a\b\..\..
+CANON|C:\Users|C:\Users\.
+CANON|C:\Users|C:\Users\x\..
+CANON|C:\Program Files|C:\Program Files\Common Files\..
+REJECT|C:\..
+REJECT|C:\..\Windows
+REJECT|C:\Windows\..\..\Windows
+REJECT|C:\a\..\..
+REJECT|C:\..\..\..\..\Windows
+REJECT|C:\Users\..\..
+
+# --- case variants (case is folded later by the OS rules, spelling is kept here)
+CANON|C:\WINDOWS\SYSTEM32|c:\WINDOWS\SYSTEM32
+CANON|C:\windows\system32|C:\windows\system32
+CANON|C:\Windows\System32|c:\Windows\System32
+CANON|C:\WiNdOwS\sYsTeM32|c:\WiNdOwS\sYsTeM32
+CANON|C:\WINDOWS|C:\WINDOWS
+CANON|D:\Data|d:\Data
+CANON|Z:\x|z:\x
+CANON|C:\PROGRAM FILES|c:\PROGRAM FILES
+CANON|C:\users\X|C:\users\X
+CANON|C:\ProgramData|c:\ProgramData
+
+# --- trailing dots and spaces (Win32 strips them from each component)
+CANON|C:\Windows|C:\Windows.
+CANON|C:\Windows|C:\Windows..
+CANON|C:\Windows|C:\Windows...
+CANON|C:\Windows|C:\Windows<SP>
+CANON|C:\Windows|C:\Windows<SP><SP>
+CANON|C:\Windows|C:\Windows.<SP>
+CANON|C:\Windows|C:\Windows .
+CANON|C:\Windows\System32|C:\Windows.\System32
+CANON|C:\Windows\System32|C:\Windows \System32
+CANON|C:\Windows\System32|C:\Windows\System32.
+CANON|C:\Windows\System32|C:\Windows\System32<SP>
+CANON|C:\Windows\System32|C:\Windows. .\System32
+CANON|C:\Windows\System32|C:\Windows\System32\
+CANON|C:\Windows\System32|C:\Windows\System32\.
+CANON|C:\Users\x|C:\Users\x.
+REJECT|C:\Windows\...
+REJECT|C:\Windows\<SP>
+REJECT|C:\Windows\ \System32
+REJECT|C:\Windows\. .\System32
+REJECT|C:\ .\x
+
+# --- verbatim (\\?\) prefix
+CANON|C:\Windows|\\?\C:\Windows
+CANON|C:\Windows\System32|\\?\C:\Windows\System32
+CANON|C:\Windows\System32|\\?\c:\Windows\System32
+CANON|C:\Windows|\\?\C:\Windows\
+CANON|C:\Windows|\\?\C:\Windows\.
+CANON|C:\Windows|\\?\C:\Windows\..\Windows
+CANON|C:\|\\?\C:\
+CANON|D:\x|\\?\D:\x
+CANON|C:\Windows|//?/C:/Windows
+CANON|C:\Windows|\\?\C:/Windows
+REJECT|\\?\
+REJECT|\\?\C:
+REJECT|\\?\UNC\server\share\x
+REJECT|\\?\unc\server\share\x
+REJECT|\\?\GLOBALROOT\Device\HarddiskVolume3\Windows
+REJECT|\\?\globalroot\Device\HarddiskVolume3\Windows
+REJECT|\\?\Volume{01234567-89ab-cdef-0123-456789abcdef}\Windows
+REJECT|\\?\HarddiskVolume3\Windows
+REJECT|\\?\Device\HarddiskVolume3\Windows
+REJECT|\\?\pipe\x
+REJECT|\\?\BootPartition\Windows
+REJECT|\\?\\C:\Windows
+
+# --- device namespace and NT object paths
+REJECT|\\.\C:\Windows
+REJECT|\\.\PhysicalDrive0
+REJECT|\\.\C:
+REJECT|\\.\GLOBALROOT\Device\HarddiskVolume3
+REJECT|\\.\pipe\x
+REJECT|\\.\NUL
+REJECT|\\.\COM1
+REJECT|//./C:/Windows
+REJECT|\??\C:\Windows
+REJECT|\??\GLOBALROOT\Device\HarddiskVolume3
+REJECT|\Device\HarddiskVolume3\Windows
+REJECT|\GLOBAL??\C:\Windows
+REJECT|\\.\
+
+# --- UNC and network paths (not supported in v1)
+REJECT|\\server\share\x
+REJECT|\\server\share
+REJECT|\\server
+REJECT|\\127.0.0.1\c$\Windows
+REJECT|\\localhost\c$\Windows
+REJECT|\\?\UNC\localhost\c$\Windows
+REJECT|//server/share/x
+REJECT|\\server\share\..\..\x
+REJECT|\\[::1]\c$
+REJECT|\\wsl$\Arch\home
+
+# --- alternate data streams and stray colons
+REJECT|C:\Users\x\AppData\Local\Temp\file.txt:hidden
+REJECT|C:\Users\x\file.txt:stream:$DATA
+REJECT|C:\Users\x\file.txt::$DATA
+REJECT|C:\Users\x\dir:stream
+REJECT|C:\Users\x\dir::$INDEX_ALLOCATION
+REJECT|C:\Windows:x
+REJECT|C:\Windows\System32:x\y
+REJECT|C:\:stream
+REJECT|C:\a\b:c\d
+REJECT|C::\Windows
+REJECT|C:\Windows\a:
+REJECT|\\?\C:\Windows:x
+
+# --- forward slashes and mixed separators
+CANON|C:\Windows\System32|C:/Windows/System32
+CANON|C:\Windows\System32|C:\Windows/System32
+CANON|C:\Windows\System32|C:/Windows\System32
+CANON|C:\Windows|C:/Windows/
+CANON|C:\Windows\System32|C:/Windows/./System32
+CANON|C:\Windows\System32|C:/Windows/../Windows/System32
+CANON|C:\Users\x|C:/Users//x
+CANON|C:\|C:/
+CANON|C:\Windows\System32|C:\\Windows\\System32
+CANON|C:\Windows\System32|C:\Windows\\\System32
+CANON|C:\Windows\System32|C:\\\\Windows\System32
+CANON|C:\Windows\System32|C:\Windows\System32\\
+
+# --- drive-relative, rooted and relative paths
+REJECT|C:Windows
+REJECT|C:Windows\System32
+REJECT|C:
+REJECT|C:.
+REJECT|C:..
+REJECT|C:..\Windows
+REJECT|\Windows
+REJECT|\Windows\System32
+REJECT|\
+REJECT|/
+REJECT|/Windows
+REJECT|Windows
+REJECT|Windows\System32
+REJECT|.\Windows
+REJECT|..\Windows
+REJECT|.
+REJECT|..
+REJECT|~\Documents
+REJECT|%SystemRoot%\System32
+REJECT|%windir%\System32
+REJECT|%WINDIR%
+REJECT|%ProgramFiles%\x
+REJECT|$env:SystemRoot\System32
+REJECT|${env:windir}
+REJECT|$HOME\x
+REJECT|file:///C:/Windows
+REJECT|http://example.com/x
+REJECT|ftp://x/y
+
+# --- 8.3 short names (need resolution against the real disk; unresolvable ones are refused later)
+CANON|C:\PROGRA~1|C:\PROGRA~1
+CANON|C:\PROGRA~1\COMMON~1|C:\PROGRA~1\COMMON~1
+CANON|C:\PROGRA~2|C:\PROGRA~2
+CANON|C:\Users\LONGNA~1|C:\Users\LONGNA~1
+CANON|C:\WINDOW~1|C:\WINDOW~1
+CANON|C:\progra~1|C:\progra~1
+CANON|C:\Windows\SYSTEM~1|C:\Windows\SYSTEM~1
+CANON|C:\Users\x\APPDAT~1|C:\Users\x\APPDAT~1
+CANON|C:\Users\x\FILE~1.TXT|C:\Users\x\FILE~1.TXT
+CANON|C:\PROGRA~1|C:\PROGRA~1\
+CANON|C:\PROGRA~1|C:\PROGRA~1.
+CANON|C:\PROGRA~10|C:\PROGRA~10
+
+# --- reserved device names as components
+REJECT|C:\Temp\CON
+REJECT|C:\Temp\PRN
+REJECT|C:\Temp\AUX
+REJECT|C:\Temp\NUL
+REJECT|C:\Temp\COM1
+REJECT|C:\Temp\COM9
+REJECT|C:\Temp\LPT1
+REJECT|C:\Temp\LPT9
+REJECT|C:\Temp\con
+REJECT|C:\Temp\nul.txt
+REJECT|C:\Temp\Aux.tar.gz
+REJECT|C:\Temp\CONIN$
+REJECT|C:\Temp\CONOUT$
+REJECT|C:\Temp\CON.
+REJECT|C:\Temp\NUL \x
+REJECT|C:\CON\x
+REJECT|C:\Windows\System32\COM3
+CANON|C:\Temp\CONSOLE|C:\Temp\CONSOLE
+CANON|C:\Temp\COM10|C:\Temp\COM10
+CANON|C:\Temp\NULL|C:\Temp\NULL
+
+# --- characters Windows forbids in names
+REJECT|C:\a<b
+REJECT|C:\a>b
+REJECT|C:\a"b
+REJECT|C:\a|b
+REJECT|C:\a?b
+REJECT|C:\a*b
+REJECT|C:\Windows\*
+REJECT|C:\Windows\System32\*.dll
+REJECT|C:\Windows\Sys?em32
+REJECT|C:\Users\x\<script>
+REJECT|C:\Users\x\a|b\c
+REJECT|C:\Windows\System32\"x"
+
+# --- unicode lookalikes and non-ASCII drive designators
+REJECT|С:\Windows
+REJECT|Ｃ:\Windows
+REJECT|Ϲ:\Windows
+REJECT|ⅽ:\Windows
+REJECT|Ć:\Windows
+REJECT|C：\Windows
+REJECT|C:＼Windows
+REJECT|\\?\С:\Windows
+REJECT|１:\Windows
+REJECT|é:\x
+CANON|C:\Windоws|C:\Windоws
+CANON|C:\Users\Ünïcödé|C:\Users\Ünïcödé
+CANON|C:\Users\日本語\文書|C:\Users\日本語\文書
+CANON|C:\Users\x\😀|C:\Users\x\😀
+
+
+# --- unusual but legal paths that must stay legal
+CANON|C:\Users\x\AppData\Local\Temp|C:\Users\x\AppData\Local\Temp
+CANON|C:\Program Files (x86)\Foo|C:\Program Files (x86)\Foo
+CANON|C:\a b\c d|C:\a b\c d
+CANON|C:\a.b\c.d|C:\a.b\c.d
+CANON|C:\.hidden|C:\.hidden
+CANON|C:\.git|C:\.git
+CANON|C:\x\.git\config|C:\x\.git\config
+CANON|C:\a-b_c\d+e|C:\a-b_c\d+e
+CANON|C:\a,b;c|C:\a,b;c
+CANON|C:\a&b|C:\a&b
+CANON|C:\a%20b|C:\a%20b
+CANON|C:\#x|C:\#x
+CANON|C:\a=b|C:\a=b
+CANON|C:\{guid}|C:\{guid}
+CANON|C:\[x]|C:\[x]
+CANON|C:\$Recycle.Bin|C:\$Recycle.Bin
+CANON|C:\System Volume Information|C:\System Volume Information
+CANON|C:\$WinREAgent|C:\$WinREAgent
+CANON|C:\pagefile.sys|C:\pagefile.sys
+CANON|C:\hiberfil.sys|C:\hiberfil.sys
+
+# --- reserved names that older and newer Windows docs disagree on: refuse them (fail closed)
+REJECT|C:\Temp\LPT0
+REJECT|C:\Temp\COM0
+REJECT|C:\Temp\COM¹
+REJECT|C:\Temp\LPT²
+
+# --- blank, whitespace-only and control-character inputs (empty, NUL, tabs, newlines, DEL,
+# very long paths) are generated in the Rust test, because they cannot live in a text file.

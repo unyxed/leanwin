@@ -53,6 +53,8 @@ pub fn run(root: &Path) -> Result<ExitCode> {
     )
     .context("could not copy leanwin.exe")?;
     copy_dir(&root.join("tools").join("sandbox"), &dist)?;
+    let tests = build_test_programs(root, &dist)?;
+    println!("== {} test programs go into the sandbox ==", tests.len());
 
     let config = render_template(
         &fs::read_to_string(root.join("tools/sandbox/e2e.wsb.template"))
@@ -94,6 +96,85 @@ pub fn run(root: &Path) -> Result<ExitCode> {
         println!("sandbox: FAILED");
         Ok(ExitCode::FAILURE)
     }
+}
+
+/// Packages whose test programs run inside the sandbox, and whether their unit tests (the
+/// `lib` target) go too. `lw-safety`'s unit tests read the path corpus from the source tree
+/// through a path fixed at build time, which does not exist in the sandbox; they run on the host
+/// and in CI instead, so only its integration tests are shipped.
+const SANDBOX_PACKAGES: &[(&str, bool)] = &[
+    ("lw-win", true),
+    ("lw-exec", true),
+    ("lw-testkit", true),
+    ("lw-safety", false),
+];
+
+/// Builds the (debug, so still confined to test roots, S16) test programs of
+/// [`SANDBOX_PACKAGES`] and copies them to `<dist>\tests\`. Returns their file names.
+fn build_test_programs(root: &Path, dist: &Path) -> Result<Vec<String>> {
+    let tests_dir = dist.join("tests");
+    fs::create_dir_all(&tests_dir)?;
+    let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
+    let mut copied = Vec::new();
+    for (package, with_unit_tests) in SANDBOX_PACKAGES {
+        println!("== building the test programs of {package} ==");
+        let output = Command::new(&cargo)
+            .args(["test", "--no-run", "--message-format=json", "-p", package])
+            .current_dir(root)
+            .stderr(std::process::Stdio::inherit())
+            .output()
+            .context("could not start cargo")?;
+        if !output.status.success() {
+            bail!("building the test programs of {package} failed");
+        }
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        for (name, exe) in test_executables(&stdout, *with_unit_tests) {
+            let file = format!("{package}-{name}.exe");
+            fs::copy(&exe, tests_dir.join(&file))
+                .with_context(|| format!("could not copy {}", exe.display()))?;
+            copied.push(file);
+        }
+    }
+    if copied.is_empty() {
+        bail!("no test programs were built");
+    }
+    Ok(copied)
+}
+
+/// Reads `cargo --message-format=json` output and returns `(target name, executable)` for every
+/// test program. Library unit tests are included only when `with_unit_tests` is set.
+fn test_executables(cargo_json: &str, with_unit_tests: bool) -> Vec<(String, PathBuf)> {
+    let mut found = Vec::new();
+    for line in cargo_json.lines() {
+        let Ok(message) = serde_json::from_str::<Value>(line) else {
+            continue;
+        };
+        if message["reason"] != "compiler-artifact" || message["profile"]["test"] != true {
+            continue;
+        }
+        let (Some(exe), Some(name)) = (
+            message["executable"].as_str(),
+            message["target"]["name"].as_str(),
+        ) else {
+            continue;
+        };
+        let kinds = &message["target"]["kind"];
+        let is_integration_test = kinds
+            .as_array()
+            .is_some_and(|k| k.iter().any(|v| v == "test"));
+        let is_unit_test = kinds
+            .as_array()
+            .is_some_and(|k| k.iter().any(|v| v == "lib"));
+        if is_integration_test || (with_unit_tests && is_unit_test) {
+            let label = if is_unit_test && !is_integration_test {
+                format!("unit-{name}")
+            } else {
+                name.to_string()
+            };
+            found.push((label, PathBuf::from(exe)));
+        }
+    }
+    found
 }
 
 /// `%SystemRoot%\System32\WindowsSandbox.exe`, or a clear error if the feature is off.
@@ -189,6 +270,27 @@ mod tests {
 
     /// Keep the template a plain `<Configuration>` document with no comments, so there is no
     /// XML-comment pitfall (`--` inside a comment). Keep notes here instead.
+    #[test]
+    fn test_programs_are_picked_out_of_cargos_json_output() {
+        let lines = [
+            r#"{"reason":"compiler-artifact","profile":{"test":true},"executable":"C:\\t\\a-unit.exe","target":{"name":"lw_a","kind":["lib"]}}"#,
+            r#"{"reason":"compiler-artifact","profile":{"test":true},"executable":"C:\\t\\a-it.exe","target":{"name":"executor","kind":["test"]}}"#,
+            r#"{"reason":"compiler-artifact","profile":{"test":false},"executable":null,"target":{"name":"lw_a","kind":["lib"]}}"#,
+            r#"{"reason":"compiler-artifact","profile":{"test":false},"executable":"C:\\t\\leanwin.exe","target":{"name":"leanwin","kind":["bin"]}}"#,
+            r#"{"reason":"build-finished","success":true}"#,
+            "not json at all",
+        ]
+        .join("\n");
+        let with = test_executables(&lines, true);
+        assert_eq!(with.len(), 2);
+        assert_eq!(with[0].0, "unit-lw_a");
+        assert_eq!(with[1].0, "executor");
+        let without = test_executables(&lines, false);
+        assert_eq!(without.len(), 1);
+        assert_eq!(without[0].0, "executor");
+        assert_eq!(without[0].1, PathBuf::from("C:\\t\\a-it.exe"));
+    }
+
     #[test]
     fn the_template_has_no_comments() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();

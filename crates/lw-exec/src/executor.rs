@@ -356,6 +356,7 @@ pub(crate) fn move_failure(e: WinError) -> Outcome {
 /// compiled only into debug builds, which are confined to test roots anyway (S16).
 fn abort_for_crash_test(variable: &str) {
     if cfg!(debug_assertions) && std::env::var_os(variable).is_some() {
+        let _previous_mode = lw_win::process::suppress_crash_dialogs();
         std::process::abort();
     }
 }

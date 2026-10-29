@@ -231,6 +231,11 @@ fn rename_cannot_cross_volumes() {
     // Cargo puts integration-test scratch space under the target folder, which is normally on a
     // different drive than %TEMP% on this machine. If both are on one drive there is nothing to
     // test, so say so loudly instead of passing silently.
+    // Inside Windows Sandbox the build folder does not exist (and there is one drive only).
+    if !Path::new(env!("CARGO_TARGET_TMPDIR")).is_dir() {
+        eprintln!("SKIPPED: the build folder does not exist here, no second volume to test");
+        return;
+    }
     let a = tmp();
     let b = tempfile::Builder::new()
         .prefix("leanwin-it-")

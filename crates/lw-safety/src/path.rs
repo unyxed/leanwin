@@ -222,7 +222,7 @@ fn is_reserved_name(name: &str) -> bool {
 }
 
 /// True for names shaped like `NAME~1` or `NAME~12.EXT` (up to 6 characters before the tilde).
-fn looks_like_short_name(name: &str) -> bool {
+pub(crate) fn looks_like_short_name(name: &str) -> bool {
     let Some((base, after)) = name.split_once('~') else {
         return false;
     };

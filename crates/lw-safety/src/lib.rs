@@ -4,4 +4,7 @@
 //! happen. It must reach 100% line coverage and provoke every refusal reason (decision T14).
 //! Built up piece by piece during milestone M1.
 
+pub mod canonical;
 pub mod path;
+
+pub use canonical::{CanonError, CanonicalPath, canonicalize};

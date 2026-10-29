@@ -324,6 +324,102 @@ fn expired_items_are_purged_and_fresh_ones_stay() {
     assert_eq!(unfinished(&log), Vec::<u64>::new());
 }
 
+// --- scale ----------------------------------------------------------------------------------
+
+#[test]
+fn a_batch_writes_every_intent_before_the_first_action_and_keeps_the_order_of_outcomes() {
+    let f = fixture();
+    let good = f.root.write("cache\\good.tmp", b"x").unwrap();
+    let unclaimed = f.root.write("other\\mine.txt", b"keep").unwrap();
+    let gone = f.root.write("cache\\gone.tmp", b"x").unwrap();
+    let actions = [
+        Action::Delete(identity(&good)),
+        Action::Delete(identity(&unclaimed)),
+        Action::Delete(identity(&gone)),
+    ];
+    fs::remove_file(&gone).unwrap();
+    let items: Vec<(&Action, Requester<'_>)> = actions
+        .iter()
+        .map(|action| (action, Requester::Rule(&f.meta)))
+        .collect();
+
+    let mut exec = f.executor("s-batch");
+    let outcomes = exec.run_batch(&items).unwrap();
+    assert!(
+        matches!(outcomes[0], Outcome::Done(Done::Deleted)),
+        "{:?}",
+        outcomes[0]
+    );
+    assert_eq!(refusal_code(&outcomes[1]), "not_claimed");
+    assert!(
+        matches!(outcomes[2], Outcome::Skipped("gone")),
+        "{:?}",
+        outcomes[2]
+    );
+    assert_eq!(fs::read(&unclaimed).unwrap(), b"keep");
+
+    let log = records(&exec);
+    assert_eq!(log.len(), 6);
+    let kinds: Vec<&str> = log.iter().map(|r| r["t"].as_str().unwrap()).collect();
+    assert_eq!(
+        kinds,
+        ["intent", "intent", "intent", "result", "result", "result"],
+        "all intents must precede the first result"
+    );
+    assert_eq!(unfinished(&log), Vec::<u64>::new());
+    // Running nothing is fine too.
+    assert_eq!(exec.run_batch(&[]).unwrap().len(), 0);
+}
+
+#[test]
+fn fifty_thousand_files_are_all_deleted_and_every_action_is_journaled() {
+    let f = fixture();
+    let base = f.root.fill("cache\\big", 50_000, 100).unwrap();
+    let mut files = Vec::new();
+    for folder in fs::read_dir(&base).unwrap() {
+        for file in fs::read_dir(folder.unwrap().path()).unwrap() {
+            files.push(file.unwrap().path());
+        }
+    }
+    assert_eq!(files.len(), 50_000);
+
+    let actions: Vec<Action> = files
+        .iter()
+        .map(|file| Action::Delete(identity(file)))
+        .collect();
+    let items: Vec<(&Action, Requester<'_>)> = actions
+        .iter()
+        .map(|action| (action, Requester::Rule(&f.meta)))
+        .collect();
+
+    let mut exec = f.executor("s-50k");
+    let started = Instant::now();
+    let outcomes = exec.run_batch(&items).unwrap();
+    eprintln!("50,000 deletes took {:.1?}", started.elapsed());
+    assert_eq!(outcomes.len(), 50_000);
+    assert!(
+        outcomes
+            .iter()
+            .all(|o| matches!(o, Outcome::Done(Done::Deleted)))
+    );
+
+    let log = records(&exec);
+    assert_eq!(log.len(), 100_000);
+    assert_eq!(unfinished(&log), Vec::<u64>::new());
+    assert!(files.iter().all(|file| !file.exists()));
+    // Only the (now empty) folders remain, and they are pruned the same way.
+    for folder in fs::read_dir(&base).unwrap() {
+        let folder = folder.unwrap().path();
+        let outcome = exec
+            .run(&Action::Delete(identity(&folder)), Requester::Rule(&f.meta))
+            .unwrap();
+        assert!(
+            matches!(outcome, Outcome::Done(Done::Deleted)),
+            "{outcome:?}"
+        );
+    }
+}
+
 // --- crash recovery -------------------------------------------------------------------------
 
 /// Runs only when the parent test starts it as a child with `LW_CRASH_ROOT` set; otherwise it is

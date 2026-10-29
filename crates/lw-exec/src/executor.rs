@@ -9,6 +9,7 @@
 
 use std::io;
 use std::path::PathBuf;
+use std::time::{Duration, Instant};
 
 use lw_safety::{
     Action, ActionKind, Authorized, CanonicalPath, GuardContext, ItemIdentity, Refusal, Requester,
@@ -21,6 +22,9 @@ use serde_json::{Value, json};
 
 use crate::journal::Journal;
 use crate::quarantine::{QuarantineRoots, append_manifest, item_folder};
+
+/// The longest the results of a batch stay unflushed (docs/ARCHITECTURE.md section 7).
+pub const RESULT_FLUSH_INTERVAL: Duration = Duration::from_millis(50);
 
 /// What happened to an item that was acted on.
 #[derive(Debug)]
@@ -133,33 +137,68 @@ impl<'a> Executor<'a> {
     /// Runs one action. An `Err` means the journal could not be written; in that case the action
     /// was either not started, or finished without its result record (recovery finds it).
     pub fn run(&mut self, action: &Action, who: Requester<'_>) -> io::Result<Outcome> {
-        let kind = action.kind();
-        let Some(identity) = action.target() else {
-            let seq = self.journal.intent(&json!({ "action": kind_name(kind) }))?;
-            let outcome = Outcome::Refused(Refusal::NotInThisBuild(kind));
-            self.finish(seq, &outcome)?;
-            return Ok(outcome);
-        };
-
-        let plan = if kind == ActionKind::Quarantine {
-            self.plan_quarantine(identity)
-        } else {
-            Err("not_a_quarantine")
-        };
-        let seq = self.journal.intent(&intent_details(
-            kind,
-            identity,
-            who,
-            plan.as_ref().ok().map(|p| &p.destination),
-        ))?;
-        abort_for_crash_test("LEANWIN_TEST_ABORT_AFTER_INTENT");
-        let outcome = self.perform(action, identity, who, plan);
-        abort_for_crash_test("LEANWIN_TEST_ABORT_AFTER_ACT");
-        self.finish(seq, &outcome)?;
-        Ok(outcome)
+        let mut outcomes = self.run_batch(&[(action, who)])?;
+        outcomes.pop().ok_or_else(|| io::Error::other("no outcome"))
     }
 
+    /// Runs several actions as one group. Every intent is written first and made durable with a
+    /// single flush, and only then does the first action run, so a crash always leaves an intent
+    /// behind for anything that may have happened. Results are flushed at most every
+    /// [`RESULT_FLUSH_INTERVAL`]; if the program dies before a flush, recovery works out from
+    /// the disk what became of those actions. Outcomes come back in the order given.
+    pub fn run_batch(&mut self, items: &[(&Action, Requester<'_>)]) -> io::Result<Vec<Outcome>> {
+        let mut planned = Vec::with_capacity(items.len());
+        for (action, who) in items {
+            let kind = action.kind();
+            let Some(identity) = action.target() else {
+                let seq = self
+                    .journal
+                    .intent_unflushed(&json!({ "action": kind_name(kind) }))?;
+                planned.push((seq, Err("not_a_quarantine"), true));
+                continue;
+            };
+            let plan = if kind == ActionKind::Quarantine {
+                self.plan_quarantine(identity)
+            } else {
+                Err("not_a_quarantine")
+            };
+            let seq = self.journal.intent_unflushed(&intent_details(
+                kind,
+                identity,
+                *who,
+                plan.as_ref().ok().map(|p| &p.destination),
+            ))?;
+            planned.push((seq, plan, false));
+        }
+        self.journal.flush()?;
+        abort_for_crash_test("LEANWIN_TEST_ABORT_AFTER_INTENT");
+
+        let mut outcomes = Vec::with_capacity(items.len());
+        let mut last_flush = Instant::now();
+        for ((action, who), (seq, plan, no_target)) in items.iter().zip(planned) {
+            let outcome = match (action.target(), no_target) {
+                (Some(identity), false) => self.perform(action, identity, *who, plan),
+                _ => Outcome::Refused(Refusal::NotInThisBuild(action.kind())),
+            };
+            abort_for_crash_test("LEANWIN_TEST_ABORT_AFTER_ACT");
+            self.record_result(seq, &outcome)?;
+            if last_flush.elapsed() >= RESULT_FLUSH_INTERVAL {
+                self.journal.flush()?;
+                last_flush = Instant::now();
+            }
+            outcomes.push(outcome);
+        }
+        self.journal.flush()?;
+        Ok(outcomes)
+    }
+
+    /// Writes the result and flushes it at once (used for single, stand-alone operations).
     pub(crate) fn finish(&mut self, seq: u64, outcome: &Outcome) -> io::Result<()> {
+        self.record_result(seq, outcome)?;
+        self.journal.flush()
+    }
+
+    fn record_result(&mut self, seq: u64, outcome: &Outcome) -> io::Result<()> {
         let detail = match outcome {
             Outcome::Refused(refusal) => Some(refusal.to_string()),
             Outcome::Done(Done::Quarantined { destination } | Done::Restored { destination }) => {
@@ -169,7 +208,7 @@ impl<'a> Executor<'a> {
             _ => None,
         };
         self.journal
-            .result(seq, outcome.status(), &outcome.code(), detail.as_deref())
+            .result_unflushed(seq, outcome.status(), &outcome.code(), detail.as_deref())
     }
 
     fn plan_quarantine(&mut self, identity: &ItemIdentity) -> Result<QuarantinePlan, &'static str> {

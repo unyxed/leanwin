@@ -117,6 +117,28 @@ fn s5_short_names_are_flagged_for_resolution() {
     }
 }
 
+/// Found by the property tests: `C:\A~0\..` is the volume root, so nothing in it needs the disk
+/// to expand a short name, and parsing it again must say the same.
+#[test]
+fn s5_a_short_name_cancelled_by_dot_dot_does_not_count() {
+    let root = LexicalPath::parse("C:\\A~0\\..").unwrap();
+    assert_eq!(root.components(), &[] as &[String]);
+    assert!(!root.needs_resolution());
+    assert_eq!(LexicalPath::parse(&root.to_string()), Ok(root));
+
+    // The other direction: a short name that survives still counts, wherever it is.
+    assert!(
+        LexicalPath::parse("C:\\x\\..\\PROGRA~1")
+            .unwrap()
+            .needs_resolution()
+    );
+    assert!(
+        LexicalPath::parse("C:\\PROGRA~1\\x")
+            .unwrap()
+            .needs_resolution()
+    );
+}
+
 #[test]
 fn s5_the_volume_root_is_a_valid_path_with_no_components() {
     let root = LexicalPath::parse("c:\\").unwrap();

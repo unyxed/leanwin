@@ -75,6 +75,26 @@ impl Journal {
 
     /// Writes an `intent` record and flushes it to disk. Returns its sequence number.
     pub fn intent(&mut self, details: &Value) -> io::Result<u64> {
+        let seq = self.intent_unflushed(details)?;
+        self.flush()?;
+        Ok(seq)
+    }
+
+    /// Writes the `result` record for intent `seq` and flushes it to disk.
+    pub fn result(
+        &mut self,
+        seq: u64,
+        status: &str,
+        code: &str,
+        detail: Option<&str>,
+    ) -> io::Result<()> {
+        self.result_unflushed(seq, status, code, detail)?;
+        self.flush()
+    }
+
+    /// Like [`Journal::intent`] but leaves flushing to a later [`Journal::flush`]. Used to write a
+    /// whole batch of intents and make them durable with one flush before any of them runs.
+    pub fn intent_unflushed(&mut self, details: &Value) -> io::Result<u64> {
         let seq = self.next_seq;
         self.next_seq += 1;
         self.write(&json!({
@@ -83,8 +103,9 @@ impl Journal {
         Ok(seq)
     }
 
-    /// Writes the `result` record for intent `seq` and flushes it to disk.
-    pub fn result(
+    /// Like [`Journal::result`] but leaves flushing to a later [`Journal::flush`]. If the program
+    /// dies before the flush, recovery classifies the action from the disk.
+    pub fn result_unflushed(
         &mut self,
         seq: u64,
         status: &str,
@@ -97,11 +118,15 @@ impl Journal {
         }))
     }
 
+    /// Forces everything written so far onto the disk.
+    pub fn flush(&mut self) -> io::Result<()> {
+        self.file.sync_all()
+    }
+
     fn write(&mut self, record: &Value) -> io::Result<()> {
         let mut line = serde_json::to_string(record).map_err(io::Error::other)?;
         line.push('\n');
-        self.file.write_all(line.as_bytes())?;
-        self.file.sync_all()
+        self.file.write_all(line.as_bytes())
     }
 }
 

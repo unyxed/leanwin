@@ -13,6 +13,8 @@ pub mod protected;
 
 #[cfg(test)]
 mod guard_tests;
+#[cfg(test)]
+mod property_tests;
 
 pub use action::{Action, ActionKind, ItemIdentity};
 pub use canonical::{CanonError, CanonicalPath, canonicalize};

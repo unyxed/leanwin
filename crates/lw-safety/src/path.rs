@@ -110,7 +110,6 @@ impl LexicalPath {
         }
 
         let mut components: Vec<String> = Vec::new();
-        let mut needs_resolution = false;
         for raw in after_colon.split('\\') {
             if raw.is_empty() || raw == "." {
                 continue;
@@ -131,10 +130,12 @@ impl LexicalPath {
             if is_reserved_name(name) {
                 return Err(PathError::ReservedName);
             }
-            needs_resolution |= looks_like_short_name(name);
             components.push(name.to_string());
         }
 
+        // Judged on the final names only: a short-looking name that a later `..` cancels out does
+        // not matter, and parsing a path again must always give the same answer.
+        let needs_resolution = components.iter().any(|c| looks_like_short_name(c));
         Ok(LexicalPath {
             drive: drive.to_ascii_uppercase(),
             components,

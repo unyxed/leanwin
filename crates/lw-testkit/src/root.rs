@@ -13,6 +13,9 @@ const PREFIX: &str = "leanwin-it-";
 #[derive(Debug)]
 pub struct TestRoot {
     dir: tempfile::TempDir,
+    /// The root's real path. `%TEMP%` may be spelled with a short 8.3 name (`RUNNER~1`) while
+    /// Windows reports the long one, so tests are given the long, canonical spelling only.
+    real: PathBuf,
 }
 
 /// The paths of a fake user profile inside a test root, as the cleaning rules will see them.
@@ -36,13 +39,25 @@ impl TestRoot {
     /// Creates `%TEMP%\leanwin-it-<random>\` with the marker file inside.
     pub fn new() -> io::Result<TestRoot> {
         let dir = tempfile::Builder::new().prefix(PREFIX).tempdir()?;
-        std::fs::write(dir.path().join(MARKER_FILE), b"")?;
-        Ok(TestRoot { dir })
+        let canonical = std::fs::canonicalize(dir.path())?;
+        // `canonicalize` returns the `\\?\C:\...` form; the rest of the project uses `C:\...`.
+        let real = canonical
+            .to_str()
+            .and_then(|text| text.strip_prefix("\\\\?\\"))
+            .map_or(canonical.clone(), PathBuf::from);
+        std::fs::write(real.join(MARKER_FILE), b"")?;
+        Ok(TestRoot { dir, real })
     }
 
-    /// The root folder.
+    /// The root folder, spelled the way Windows spells it (no 8.3 short names).
     #[must_use]
     pub fn path(&self) -> &Path {
+        &self.real
+    }
+
+    /// The temp folder itself, which must outlive the root (kept so it is removed on drop).
+    #[must_use]
+    pub fn temp_dir_path(&self) -> &Path {
         self.dir.path()
     }
 
@@ -126,6 +141,20 @@ mod tests {
         assert!(name.starts_with("leanwin-it-"), "{name}");
         assert!(root.path().join(MARKER_FILE).is_file());
         assert!(root.path().starts_with(std::env::temp_dir()));
+    }
+
+    #[test]
+    fn the_root_path_is_the_real_long_spelling_that_windows_reports() {
+        let root = TestRoot::new().unwrap();
+        let reported = std::fs::canonicalize(root.path()).unwrap();
+        let reported = reported.to_str().unwrap();
+        let reported = reported.strip_prefix("\\\\?\\").unwrap_or(reported);
+        assert_eq!(root.path().to_str().unwrap(), reported);
+        // It is the same folder as the temp directory the OS handed out.
+        assert_eq!(
+            std::fs::canonicalize(root.temp_dir_path()).unwrap(),
+            std::fs::canonicalize(root.path()).unwrap()
+        );
     }
 
     #[test]

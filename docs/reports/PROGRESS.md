@@ -38,7 +38,7 @@ See "M1 sub-steps" below.
 4. [~] `lw-win`: OS case compare, open-by-handle, final path, file ID, attributes, reparse tag DONE (14 tests on the real disk). Still to do: Known Folders, user profile/SID.
 5. [x] Protected list + Guard (`authorize`, 20 typed refusals, `Authorized` token) DONE. 100% line coverage gate live in `cargo xtask check` (T14). Still open from step 4: real `SystemLayout` detection via Known Folders (lw-win) so the Guard can be built for this PC.
 6. [x] Confinement (S16, real-marker integration test), quotas (per rule, session) and exclusions (protected list) DONE.
-7. [ ] `lw-testkit` (T13) with the link-trap / sentinel helpers.
+7. [x] `lw-testkit` (T13) DONE: TestRoot (marker, leanwin-it-* only, refuses paths that leave the root), fake profile, junction/hard-link traps (symlinks need admin, marked ignored), sentinel snapshot. xtask: testkit exempt from the scan; dev-dependency-only rule; `lw_win::mutate` forbidden outside lw-exec (T12).
 8. [ ] `lw-exec`: journal, quarantine, restore, Delete / Quarantine / Recycle, expiry purge (inject all roots, T15).
 9. [ ] Property tests, TOCTOU, link traps, crash recovery; 100% line coverage gate on `lw-safety` (T14).
 10. [ ] Sandbox e2e with a separate test-only binary; report `docs/reports/M1.md`; STOP.

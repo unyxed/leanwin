@@ -30,6 +30,7 @@ missing_panics_doc = "allow"
 [workspace.dependencies]
 lw-core = { path = "crates/lw-core" }
 lw-win = { path = "crates/lw-win" }
+lw-testkit = { path = "crates/lw-testkit" }
 lw-safety = { path = "crates/lw-safety" }
 lw-catalog = { path = "crates/lw-catalog" }
 lw-scan = { path = "crates/lw-scan" }

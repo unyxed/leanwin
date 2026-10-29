@@ -6,5 +6,6 @@
 
 pub mod canonical;
 pub mod path;
+pub mod protected;
 
 pub use canonical::{CanonError, CanonicalPath, canonicalize};

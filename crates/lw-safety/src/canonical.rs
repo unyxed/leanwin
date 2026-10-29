@@ -127,6 +127,12 @@ impl CanonicalPath {
             && self.key[..prefix.key.len()] == prefix.key[..]
     }
 
+    /// The names folded for comparison (upper-cased by the OS rules), outermost first.
+    #[must_use]
+    pub(crate) fn keys(&self) -> &[String] {
+        &self.key
+    }
+
     /// Number of names below the root. The root has depth 0.
     #[must_use]
     pub fn depth(&self) -> usize {

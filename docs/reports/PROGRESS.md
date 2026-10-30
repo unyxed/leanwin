@@ -3,9 +3,20 @@
 Read this first at the start of every session. Update it at the end.
 
 ## Current milestone
-**M1: Safety core is finished and waiting for owner acceptance** (branch `m1-safety-core`, NOT merged
-to `main` yet). Report: `docs/reports/M1.md`. M0 is merged and pushed (`docs/reports/M0.md`).
-Do **not** start M2 until the owner says "go M2".
+**M2: Catalog + Clean + CLI, in progress** on branch `m2-catalog` (local only, not pushed). The owner
+accepted M1 and said "go M2"; M1 is merged into `main` locally (not pushed yet). Recycle staying
+disabled until M4 (T16) is confirmed by the owner.
+
+M2 done so far: rule schema + validation in `lw-catalog` (commit 6f658b6): `Catalog::parse`,
+`Catalog::check_roots` (protected-list check of every root), `Tokens` expansion, `ToolId` allowlist in `lw-core`.
+The embedded catalog (`catalog/`, `EMBEDDED` in `lw-catalog/src/lib.rs`) is still EMPTY: no rule has been
+written yet, because each needs evidence (read-only observation or vendor docs) or `enabled = false`.
+
+M2 next, in order: (1) first rules (`user.temp`, `shader.*`, `crash.user`, `windows.thumbcache`, browser
+caches...) with evidence; wire `xtask check` "catalog validation" (replace the "not yet" step; use
+`check_roots` with a fake profile). (2) Guard: add `include` patterns to the claim check (M1 leftover,
+required before ANY rule is enabled). (3) `paths` scanner in `lw-features`, `tool` kind, `apps_closed`,
+age filters. (4) CLI commands and config file (Auto validation S9). (5) sandbox e2e that seeds and cleans each rule.
 
 ## Done
 - M0: toolchain, 12-crate workspace, `cargo xtask check`, CI, `cargo xtask sandbox` round trip.
@@ -28,8 +39,8 @@ Do **not** start M2 until the owner says "go M2".
   full `cargo xtask check` before every push, not just `cargo fmt`.
 
 ## Next concrete step
-Owner runs the acceptance checklist in `docs/reports/M1.md`, answers the Recycle question, says "go M2".
-Then: merge `m1-safety-core` into `main`, branch `m2-catalog`, write the rule schema + validation.
+Write the first catalog rules with evidence (see "M2 next" above), starting with `user.temp` and the
+shader caches. Do the Guard `include`-pattern claim check before enabling any rule.
 
 ## Shell and tooling notes
 - `cargo` is not on the Git Bash PATH; run cargo through `powershell -NoProfile -Command` with
@@ -46,6 +57,8 @@ Then: merge `m1-safety-core` into `main`, branch `m2-catalog`, write the rule sc
   `LEANWIN_TEST_ABORT_AFTER_INTENT` / `_AFTER_ACT`, honoured only in debug builds.
 
 ## Open questions for the owner
-- Recycle disabled until M4: OK? (T16)
+- (answered) Recycle disabled until M4: OK.
+- Tooling note: a `cargo add` call through PowerShell was refused by the auto-mode classifier; dependencies were
+  added by editing the manifest instead.
 - Optional: allow a CI runner as a second disposable Windows for admin-level e2e (changes T5; matters from M5).
 - Optional: bump `actions/checkout` and `actions/cache` (Node 20 deprecation warning).

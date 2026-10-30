@@ -239,3 +239,89 @@ fn the_real_pc_setup_protects_leanwins_own_folders() {
             .ends_with(&format!("-{}", std::process::id()))
     );
 }
+
+fn app_names(names: &[&str]) -> Vec<String> {
+    names.iter().map(|n| (*n).to_string()).collect()
+}
+
+#[test]
+fn a_rule_whose_app_is_open_is_left_out_and_says_which_app_to_close() {
+    let (root, catalog, env) = setup();
+    root.write("app.cache/a.bin", b"aaaa").unwrap();
+    let open = app_names(&["explorer.exe", "LeanWin-Test-App.exe"]);
+    let plan = build_plan_with(
+        &catalog,
+        &env,
+        &pick(&["app.cache"]),
+        now_filetime(),
+        Some(&open),
+    )
+    .unwrap();
+    assert!(plan.rules.is_empty());
+    assert_eq!(
+        plan.left_out[0].reason,
+        "Close leanwin-test-app.exe first, then try again."
+    );
+}
+
+#[test]
+fn when_windows_cannot_list_programs_a_rule_that_needs_one_closed_is_left_alone() {
+    let (root, catalog, env) = setup();
+    root.write("app.cache/a.bin", b"aaaa").unwrap();
+    let plan =
+        build_plan_with(&catalog, &env, &pick(&["app.cache"]), now_filetime(), None).unwrap();
+    assert!(plan.rules.is_empty());
+    assert!(plan.left_out[0].reason.contains("would not say"));
+    // A rule that needs no program closed does not care.
+    root.write("safe.one/a.tmp", b"a").unwrap();
+    let plan = build_plan_with(&catalog, &env, &pick(&["safe.one"]), now_filetime(), None).unwrap();
+    assert_eq!(plan.rules.len(), 1);
+}
+
+#[test]
+fn a_rule_runs_when_its_app_is_closed() {
+    let (root, catalog, env) = setup();
+    let file = root.write("app.cache/a.bin", b"aaaa").unwrap();
+    let closed = app_names(&["explorer.exe"]);
+    let plan = build_plan_with(
+        &catalog,
+        &env,
+        &pick(&["app.cache"]),
+        now_filetime(),
+        Some(&closed),
+    )
+    .unwrap();
+    let report = run_with(&plan, &runtime_for(&root, &env, "a1"), &|| {
+        Some(closed.clone())
+    })
+    .unwrap();
+    assert!(!file.exists());
+    assert_eq!(report.rules[0].deleted, 1);
+}
+
+#[test]
+fn an_app_opened_after_the_plan_stops_its_rule_before_anything_is_touched() {
+    let (root, catalog, env) = setup();
+    let file = root.write("app.cache/a.bin", b"aaaa").unwrap();
+    let plan = build_plan_with(
+        &catalog,
+        &env,
+        &pick(&["app.cache"]),
+        now_filetime(),
+        Some(&[]),
+    )
+    .unwrap();
+    assert_eq!(plan.rules.len(), 1);
+    let now_open = app_names(&["leanwin-test-app.exe"]);
+    let report = run_with(&plan, &runtime_for(&root, &env, "a2"), &|| {
+        Some(now_open.clone())
+    })
+    .unwrap();
+    assert!(file.exists());
+    assert_eq!(report.rules[0].skipped.get("app_running"), Some(&1));
+    assert_eq!(report.exit_code(), ExitCode::Partial);
+    // And an unreadable process list is treated the same way.
+    let report = run_with(&plan, &runtime_for(&root, &env, "a3"), &|| None).unwrap();
+    assert!(file.exists());
+    assert_eq!(report.rules[0].skipped.get("app_running"), Some(&1));
+}

@@ -1,0 +1,234 @@
+# Developer caches (docs/CATALOG.md section 2.5), the folder form. The preferred way for most of
+# these is the tool's own cleanup command (T6); running tools is not built yet, so the rules here
+# act on the cache folders directly, and only where the tool's own documentation says the cache is
+# rebuilt on demand. Rules for folders that do not exist on the owner's PC ship disabled.
+
+[[rule]]
+id = "dev.npm"
+name = "npm download cache"
+group = "Developer caches"
+tier = "safe"
+default_mode = "ask"
+max_mode = "auto"
+kind = "paths"
+roots = ['%LOCALAPPDATA%\npm-cache']
+include = ["_cacache/**"]
+auto_threshold_mb = 500
+evidence = "https://docs.npmjs.com/cli/v11/commands/npm-cache : the Windows cache is %LocalAppData%\\npm-cache with the data in _cacache, and 'all data that passes through the cache is fully verified ... a corrupt or missing entry is refetched automatically'. Folder observed on Windows 11 25H2."
+verified = true
+[rule.explain]
+what = "Packages npm downloaded before, kept so installs are faster."
+effect = "The next install of a package npm no longer has cached downloads it again."
+returns = "npm refills it on its own as you install packages."
+
+[[rule]]
+id = "dev.pip"
+name = "pip download cache"
+group = "Developer caches"
+tier = "safe"
+default_mode = "ask"
+max_mode = "auto"
+kind = "paths"
+roots = ['%LOCALAPPDATA%\pip\Cache']
+include = ["**/*"]
+auto_threshold_mb = 500
+evidence = "https://pip.pypa.io/en/stable/topics/caching/ : the Windows cache is %LocalAppData%\\pip\\Cache and `pip cache purge` clears all of its wheel and HTTP files. Folder observed on Windows 11 25H2."
+verified = true
+[rule.explain]
+what = "Python packages pip downloaded or built before, kept so installs are faster."
+effect = "The next install of a package pip no longer has cached downloads or rebuilds it."
+returns = "pip refills it on its own as you install packages."
+
+[[rule]]
+id = "dev.bun"
+name = "Bun package cache"
+group = "Developer caches"
+tier = "safe"
+default_mode = "ask"
+max_mode = "auto"
+kind = "paths"
+roots = ['%USERPROFILE%\.bun\install\cache']
+include = ["**/*"]
+auto_threshold_mb = 500
+evidence = "https://bun.sh/docs/pm/global-cache.md : packages from the registry are kept in a global cache at ~/.bun/install/cache and `bun pm cache rm` clears it. Folder observed on Windows 11 25H2."
+verified = true
+[rule.explain]
+what = "Packages Bun downloaded before, kept so installs are faster."
+effect = "The next install of a package Bun no longer has cached downloads it again."
+returns = "Bun refills it on its own as you install packages."
+
+[[rule]]
+id = "dev.cargo-src"
+name = "Cargo unpacked sources"
+group = "Developer caches"
+tier = "safe"
+default_mode = "ask"
+max_mode = "auto"
+kind = "paths"
+roots = ['%USERPROFILE%\.cargo\registry\src', '%USERPROFILE%\.cargo\git\checkouts']
+include = ["**/*"]
+apps_closed = ["cargo.exe", "rustc.exe", "rust-analyzer.exe"]
+auto_threshold_mb = 500
+evidence = "community-verified (D16). Folder observed on Windows 11 25H2. The Cargo team's cache notes (https://hackmd.io/@rust-cargo-team/SJT-p_rL2) and the cargo-cache tool describe registry/src and git/checkouts as copies unpacked from the kept .crate files and git databases, re-created on the next build without a download."
+verified = true
+[rule.explain]
+what = "Source code of Rust packages that Cargo unpacked for building. The downloaded archives are kept elsewhere."
+effect = "The next build unpacks the packages it needs again, which takes a moment."
+returns = "Cargo unpacks them again from the kept archives on the next build."
+
+[[rule]]
+id = "dev.cargo-crates"
+name = "Cargo downloaded packages"
+group = "Developer caches"
+tier = "moderate"
+default_mode = "ask"
+max_mode = "ask"
+kind = "paths"
+roots = ['%USERPROFILE%\.cargo\registry\cache']
+include = ["**/*"]
+apps_closed = ["cargo.exe", "rustc.exe", "rust-analyzer.exe"]
+evidence = "community-verified (D16). Folder observed on Windows 11 25H2. Per the Cargo team's cache notes (https://hackmd.io/@rust-cargo-team/SJT-p_rL2) registry/cache holds the downloaded .crate files; Cargo downloads them again when a build needs them. Moderate because that needs internet."
+verified = true
+[rule.explain]
+what = "The Rust packages Cargo downloaded, as archives."
+effect = "Builds that need these packages download them again, so you need internet. Offline builds fail until then."
+returns = "Cargo downloads them again on the next build."
+
+[[rule]]
+id = "dev.yarn"
+name = "Yarn cache"
+group = "Developer caches"
+tier = "safe"
+default_mode = "ask"
+max_mode = "auto"
+kind = "paths"
+roots = ['%LOCALAPPDATA%\Yarn\Cache']
+include = ["**/*"]
+enabled = false
+note = "Shipped disabled: Yarn's cache folder does not exist on the owner's PC, so it could not be observed. Enable after confirming on a PC that uses Yarn."
+[rule.explain]
+what = "Packages Yarn downloaded before, kept so installs are faster."
+effect = "The next install of a package Yarn no longer has cached downloads it again."
+returns = "Yarn refills it on its own."
+
+[[rule]]
+id = "dev.nuget-http"
+name = "NuGet web cache"
+group = "Developer caches"
+tier = "safe"
+default_mode = "ask"
+max_mode = "auto"
+kind = "paths"
+roots = ['%LOCALAPPDATA%\NuGet\v3-cache', '%LOCALAPPDATA%\NuGet\plugins-cache']
+include = ["**/*"]
+enabled = false
+note = "Shipped disabled: NuGet's cache folders do not exist on the owner's PC, so they could not be observed. Enable after confirming on a PC that uses .NET."
+[rule.explain]
+what = "Web responses and plug-ins NuGet saved so package lookups are faster."
+effect = "The next restore asks the package server again, which takes a moment."
+returns = "NuGet refills it on its own."
+
+[[rule]]
+id = "dev.unreal-ddc"
+name = "Unreal Engine shader and asset cache"
+group = "Developer caches"
+tier = "safe"
+default_mode = "ask"
+max_mode = "auto"
+kind = "paths"
+roots = ['%LOCALAPPDATA%\UnrealEngine\Common\DerivedDataCache']
+include = ["**/*"]
+apps_closed = ["unrealeditor.exe"]
+enabled = false
+note = "Shipped disabled: no Unreal Engine cache exists on the owner's PC, so it could not be observed. Enable after confirming on a PC that uses Unreal."
+[rule.explain]
+what = "Shaders and converted assets Unreal Engine saved so the editor starts faster."
+effect = "The first editor launch afterwards is slow while shaders compile again."
+returns = "Unreal rebuilds it as you open projects."
+
+[[rule]]
+id = "dev.unity-cache"
+name = "Unity cache"
+group = "Developer caches"
+tier = "safe"
+default_mode = "ask"
+max_mode = "auto"
+kind = "paths"
+roots = ['%LOCALAPPDATA%\Unity\cache']
+include = ["**/*"]
+apps_closed = ["unity.exe", "unityhub.exe"]
+enabled = false
+note = "Shipped disabled: no Unity cache exists on the owner's PC, so it could not be observed. Enable after confirming on a PC that uses Unity."
+[rule.explain]
+what = "Packages and tool downloads Unity saved so projects open faster."
+effect = "Unity downloads what it needs again the next time it opens a project."
+returns = "Unity refills it on its own."
+
+[[rule]]
+id = "dev.vs-cache"
+name = "Visual Studio component cache"
+group = "Developer caches"
+tier = "safe"
+default_mode = "ask"
+max_mode = "auto"
+kind = "paths"
+roots = ['%LOCALAPPDATA%\Microsoft\VisualStudio']
+include = ["*/ComponentModelCache/**"]
+apps_closed = ["devenv.exe"]
+enabled = false
+note = "Shipped disabled: Visual Studio is not installed on the owner's PC, so its folders could not be observed. Enable after confirming on a PC that has it."
+[rule.explain]
+what = "A list of Visual Studio parts that it rebuilds when it starts."
+effect = "The next Visual Studio start is a little slower."
+returns = "Visual Studio rebuilds it on start."
+
+[[rule]]
+id = "dev.gradle"
+name = "Gradle cache"
+group = "Developer caches"
+tier = "moderate"
+default_mode = "ask"
+max_mode = "ask"
+kind = "paths"
+roots = ['%USERPROFILE%\.gradle\caches']
+include = ["**/*"]
+enabled = false
+note = "Shipped disabled: Gradle is not installed on the owner's PC, so its folders could not be observed. Enable after confirming on a PC that uses Gradle."
+[rule.explain]
+what = "Libraries and build data Gradle downloaded for your projects."
+effect = "Your next build downloads everything again, so you need internet. Offline builds fail until then."
+returns = "Gradle downloads what it needs on the next build."
+
+[[rule]]
+id = "dev.maven"
+name = "Maven repository cache"
+group = "Developer caches"
+tier = "moderate"
+default_mode = "ask"
+max_mode = "ask"
+kind = "paths"
+roots = ['%USERPROFILE%\.m2\repository']
+include = ["**/*"]
+enabled = false
+note = "Shipped disabled: Maven is not installed on the owner's PC, so its folders could not be observed. Enable after confirming on a PC that uses Maven."
+[rule.explain]
+what = "Libraries Maven downloaded for your projects."
+effect = "Your next build downloads everything again, so you need internet. Locally installed artifacts are lost."
+returns = "Maven downloads what it needs; artifacts you installed yourself do not come back."
+
+[[rule]]
+id = "dev.nuget-packages"
+name = "NuGet package store"
+group = "Developer caches"
+tier = "moderate"
+default_mode = "ask"
+max_mode = "ask"
+kind = "paths"
+roots = ['%USERPROFILE%\.nuget\packages']
+include = ["**/*"]
+enabled = false
+note = "Shipped disabled: the folder does not exist on the owner's PC, so it could not be observed. Enable after confirming on a PC that uses .NET."
+[rule.explain]
+what = "Every NuGet package your .NET projects use, downloaded once."
+effect = "The next restore downloads every package again, so you need internet. Offline builds fail until then."
+returns = "NuGet downloads packages again on the next restore."

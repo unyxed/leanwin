@@ -20,6 +20,8 @@ pub use validate::{Catalog, Problem};
 const EMBEDDED: &[(&str, &str)] = &[
     ("user.toml", include_str!("../../../catalog/user.toml")),
     ("shader.toml", include_str!("../../../catalog/shader.toml")),
+    ("apps.toml", include_str!("../../../catalog/apps.toml")),
+    ("dev.toml", include_str!("../../../catalog/dev.toml")),
 ];
 
 /// Parses the embedded catalog. Any problem is returned, never ignored; tests and

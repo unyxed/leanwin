@@ -91,6 +91,9 @@ pub struct PlannedRule {
     items: Vec<Item>,
     #[serde(skip)]
     meta: RuleMeta,
+    /// Programs that must be closed while the rule runs; checked again right before it does.
+    #[serde(skip)]
+    apps_closed: Vec<String>,
 }
 
 /// A rule that was asked for but is not part of the plan, and why.
@@ -189,12 +192,48 @@ pub(crate) fn meta_for(rule: &Rule, claim: &Claim) -> RuleMeta {
     }
 }
 
+/// The programs running right now, or `None` when Windows would not say (the safe answer is then
+/// "assume they are running").
+fn running_now() -> Option<Vec<String>> {
+    lw_win::process::running_process_names().ok()
+}
+
+/// Why a rule must wait because of the programs it needs closed, if it must.
+fn blocked_by(apps_closed: &[String], running: Option<&[String]>) -> Option<String> {
+    if apps_closed.is_empty() {
+        return None;
+    }
+    let Some(running) = running else {
+        return Some(format!(
+            "Windows would not say whether {} is open, so it was left alone.",
+            apps_closed.join(", ")
+        ));
+    };
+    let open: Vec<&str> = apps_closed
+        .iter()
+        .filter(|app| running.iter().any(|name| name.eq_ignore_ascii_case(app)))
+        .map(String::as_str)
+        .collect();
+    (!open.is_empty()).then(|| format!("Close {} first, then try again.", open.join(", ")))
+}
+
 /// Scans the chosen rules and returns what a clean would do. Nothing is changed.
 pub fn build_plan(
     catalog: &Catalog,
     env: &Environment,
     selection: &Selection,
     now: i64,
+) -> Result<Plan, CleanRequestError> {
+    build_plan_with(catalog, env, selection, now, running_now().as_deref())
+}
+
+/// Like [`build_plan`], with the list of running programs supplied (`None` = unknown).
+pub fn build_plan_with(
+    catalog: &Catalog,
+    env: &Environment,
+    selection: &Selection,
+    now: i64,
+    running: Option<&[String]>,
 ) -> Result<Plan, CleanRequestError> {
     let rules = selected(catalog, selection)?;
     let mut bad_roots: BTreeMap<String, Vec<String>> = BTreeMap::new();
@@ -212,6 +251,8 @@ pub fn build_plan(
                 .push(left_out(rule, "this rule is turned off"));
         } else if let Some(reasons) = bad_roots.get(rule.id.as_str()) {
             plan.left_out.push(left_out(rule, reasons.join("; ")));
+        } else if let Some(why) = blocked_by(&rule.apps_closed, running) {
+            plan.left_out.push(left_out(rule, why));
         } else if !matches!(rule.kind, Kind::Paths) {
             plan.left_out.push(left_out(
                 rule,
@@ -261,6 +302,7 @@ fn plan_rule(rule: &Rule, claim: &Claim, removal: Removal, now: i64) -> PlannedR
         },
         items,
         meta: meta_for(rule, claim),
+        apps_closed: rule.apps_closed.clone(),
     }
 }
 
@@ -428,6 +470,16 @@ impl RunReport {
 /// before it is touched; an `Err` means the journal could not be written, and nothing more is
 /// done after that point.
 pub fn run(plan: &Plan, runtime: &Runtime) -> io::Result<RunReport> {
+    run_with(plan, runtime, &running_now)
+}
+
+/// Like [`run`], with the check for running programs supplied. It is called again for every rule
+/// right before that rule starts, because a program may have been opened since the plan was made.
+pub fn run_with(
+    plan: &Plan,
+    runtime: &Runtime,
+    running: &dyn Fn() -> Option<Vec<String>>,
+) -> io::Result<RunReport> {
     let mut executor = Executor::new(
         &runtime.ctx,
         &runtime.journal_dir,
@@ -441,6 +493,18 @@ pub fn run(plan: &Plan, runtime: &Runtime) -> io::Result<RunReport> {
         quarantined_bytes: 0,
     };
     for planned in &plan.rules {
+        if blocked_by(&planned.apps_closed, running().as_deref()).is_some() {
+            let mut result = RuleResult {
+                id: planned.id.clone(),
+                name: planned.name.clone(),
+                ..RuleResult::default()
+            };
+            result
+                .skipped
+                .insert("app_running".to_string(), planned.items.len() as u64);
+            report.rules.push(result);
+            continue;
+        }
         let actions: Vec<Action> = planned
             .items
             .iter()

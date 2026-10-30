@@ -50,6 +50,8 @@ pub const REMOVAL_DELETE: &str = "deleted";
 pub const REMOVAL_QUARANTINE: &str = "moved to the undo store";
 /// Reason an item was not removed: a program has it open.
 pub const REASON_IN_USE: &str = "in use by a program";
+/// Reason a whole rule was skipped: its app was opened after the plan was made.
+pub const REASON_APP_OPEN: &str = "the app was opened; close it and try again";
 /// Reason an item was not removed: it vanished since the scan.
 pub const REASON_GONE: &str = "already gone";
 /// Reason a folder stayed.

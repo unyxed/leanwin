@@ -107,6 +107,7 @@ fn a_report_with_nothing_held_leaves_out_the_undo_line() {
 fn every_reason_code_has_words_and_unknown_codes_pass_through() {
     for code in [
         "in_use",
+        "app_running",
         "gone",
         "not_empty",
         "changed_since_scan",

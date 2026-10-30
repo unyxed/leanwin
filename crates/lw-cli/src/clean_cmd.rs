@@ -108,6 +108,7 @@ fn removal_words(removal: Removal) -> &'static str {
 pub fn reason_words(code: &str) -> String {
     match code {
         "in_use" => strings::REASON_IN_USE.to_string(),
+        "app_running" => strings::REASON_APP_OPEN.to_string(),
         "gone" => strings::REASON_GONE.to_string(),
         "not_empty" => strings::REASON_NOT_EMPTY.to_string(),
         "changed_since_scan" => strings::REASON_CHANGED.to_string(),

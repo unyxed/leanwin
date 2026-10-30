@@ -1,0 +1,202 @@
+# Browser and app caches (docs/CATALOG.md section 2.4). Only cache folders are named; profiles,
+# cookies, history, logins, extensions and app data are never claimed (S13).
+#
+# Evidence bar (owner decision D16, applied to browsers and apps): the folder was seen on the
+# owner's PC and sources agree it only holds data the app rebuilds. Rules whose folders were not
+# seen on the owner's PC ship disabled. Every rule needs its app closed (apps_closed), checked
+# when the plan is made and again right before it runs.
+
+[[rule]]
+id = "browser.edge"
+name = "Microsoft Edge cache"
+group = "Browsers"
+tier = "safe"
+default_mode = "ask"
+max_mode = "auto"
+kind = "paths"
+roots = ['%LOCALAPPDATA%\Microsoft\Edge\User Data']
+include = [
+  "Default/{Cache,Code Cache,GPUCache,DawnCache,DawnGraphiteCache,DawnWebGPUCache}/**",
+  "Profile */{Cache,Code Cache,GPUCache,DawnCache,DawnGraphiteCache,DawnWebGPUCache}/**",
+  "{ShaderCache,GrShaderCache,GraphiteDawnCache}/**",
+]
+apps_closed = ["msedge.exe"]
+auto_threshold_mb = 500
+evidence = "community-verified (D16). Folders observed on Windows 11 25H2 under the Edge user data folder. Layout per https://chromium.googlesource.com/chromium/src/+/HEAD/docs/user_data_dir.md (profile folders hold the cache); Edge's own 'Cached images and files' clearing empties the same kind of data; community sources describe Cache, Code Cache, GPUCache and the Dawn/shader folders as rebuilt by the browser."
+verified = true
+[rule.explain]
+what = "Web pages, scripts and graphics data that Edge keeps so sites open faster."
+effect = "Sites may load a little slower the first time you visit them again. You stay signed in; passwords and history are not touched."
+returns = "Edge rebuilds it as you browse."
+
+[[rule]]
+id = "browser.chrome"
+name = "Google Chrome cache"
+group = "Browsers"
+tier = "safe"
+default_mode = "ask"
+max_mode = "auto"
+kind = "paths"
+roots = ['%LOCALAPPDATA%\Google\Chrome\User Data']
+include = [
+  "Default/{Cache,Code Cache,GPUCache,DawnCache,DawnGraphiteCache,DawnWebGPUCache}/**",
+  "Profile */{Cache,Code Cache,GPUCache,DawnCache,DawnGraphiteCache,DawnWebGPUCache}/**",
+  "{ShaderCache,GrShaderCache,GraphiteDawnCache}/**",
+]
+apps_closed = ["chrome.exe"]
+enabled = false
+note = "Shipped disabled: Chrome is not installed on the owner's PC, so its folders could not be observed. Same layout as Edge (Chromium). Enable after confirming on a PC that has Chrome."
+[rule.explain]
+what = "Web pages, scripts and graphics data that Chrome keeps so sites open faster."
+effect = "Sites may load a little slower the first time you visit them again. You stay signed in."
+returns = "Chrome rebuilds it as you browse."
+
+[[rule]]
+id = "browser.brave"
+name = "Brave cache"
+group = "Browsers"
+tier = "safe"
+default_mode = "ask"
+max_mode = "auto"
+kind = "paths"
+roots = ['%LOCALAPPDATA%\BraveSoftware\Brave-Browser\User Data']
+include = [
+  "Default/{Cache,Code Cache,GPUCache,DawnCache,DawnGraphiteCache,DawnWebGPUCache}/**",
+  "Profile */{Cache,Code Cache,GPUCache,DawnCache,DawnGraphiteCache,DawnWebGPUCache}/**",
+  "{ShaderCache,GrShaderCache,GraphiteDawnCache}/**",
+]
+apps_closed = ["brave.exe"]
+enabled = false
+note = "Shipped disabled: Brave is not installed on the owner's PC, so its folders could not be observed. Same layout as Edge (Chromium). Enable after confirming on a PC that has Brave."
+[rule.explain]
+what = "Web pages, scripts and graphics data that Brave keeps so sites open faster."
+effect = "Sites may load a little slower the first time you visit them again. You stay signed in."
+returns = "Brave rebuilds it as you browse."
+
+[[rule]]
+id = "browser.firefox"
+name = "Firefox cache"
+group = "Browsers"
+tier = "safe"
+default_mode = "ask"
+max_mode = "auto"
+kind = "paths"
+roots = ['%LOCALAPPDATA%\Mozilla\Firefox\Profiles']
+include = ["*/{cache2,startupCache,jumpListCache}/**"]
+apps_closed = ["firefox.exe"]
+enabled = false
+note = "Shipped disabled: Firefox is not installed on the owner's PC, so its folders could not be observed. Enable after confirming on a PC that has Firefox."
+[rule.explain]
+what = "Web pages and start-up data that Firefox keeps so sites and the browser open faster."
+effect = "Sites may load a little slower the first time you visit them again. You stay signed in."
+returns = "Firefox rebuilds it as you browse."
+
+[[rule]]
+id = "app.discord"
+name = "Discord cache"
+group = "App caches"
+tier = "safe"
+default_mode = "ask"
+max_mode = "auto"
+kind = "paths"
+roots = ['%APPDATA%\discord']
+include = ["{Cache,Code Cache,GPUCache,DawnGraphiteCache,DawnWebGPUCache,GrShaderCache,ShaderCache}/**"]
+apps_closed = ["discord.exe"]
+auto_threshold_mb = 500
+evidence = "community-verified (D16). Folder observed on Windows 11 25H2 (Cache 367 MiB). Discord is an Electron app, which keeps the standard Chromium cache folders described at https://chromium.googlesource.com/chromium/src/+/HEAD/docs/user_data_dir.md; only those folders are named, never Local Storage, logs or settings."
+verified = true
+[rule.explain]
+what = "Images, files and graphics data that Discord keeps so chats load faster."
+effect = "Pictures in old chats may take a moment to load again. You stay signed in."
+returns = "Discord rebuilds it as you use it."
+
+[[rule]]
+id = "app.obsidian"
+name = "Obsidian cache"
+group = "App caches"
+tier = "safe"
+default_mode = "ask"
+max_mode = "auto"
+kind = "paths"
+roots = ['%APPDATA%\obsidian']
+include = ["{Cache,Code Cache,GPUCache,DawnGraphiteCache,DawnWebGPUCache,GrShaderCache,ShaderCache}/**"]
+apps_closed = ["obsidian.exe"]
+auto_threshold_mb = 500
+evidence = "community-verified (D16). Folder observed on Windows 11 25H2. Obsidian is an Electron app with the standard Chromium cache folders; only those are named. Your notes live in your vault folders, which are never touched."
+verified = true
+[rule.explain]
+what = "Web and graphics data that Obsidian keeps so the app opens faster. Your notes are not stored here."
+effect = "Obsidian may start a little slower once."
+returns = "Obsidian rebuilds it as you use it."
+
+[[rule]]
+id = "app.vscode"
+name = "VS Code cache"
+group = "App caches"
+tier = "safe"
+default_mode = "ask"
+max_mode = "auto"
+kind = "paths"
+roots = ['%APPDATA%\Code']
+include = ["{Cache,CachedData,Code Cache,GPUCache,DawnGraphiteCache,DawnWebGPUCache}/**"]
+apps_closed = ["code.exe"]
+enabled = false
+note = "Shipped disabled: VS Code is not installed on the owner's PC, so its folders could not be observed. Enable after confirming on a PC that has it."
+[rule.explain]
+what = "Compiled scripts and web data that VS Code keeps so it starts faster."
+effect = "VS Code may start a little slower once."
+returns = "VS Code rebuilds it as you use it."
+
+[[rule]]
+id = "app.slack"
+name = "Slack cache"
+group = "App caches"
+tier = "safe"
+default_mode = "ask"
+max_mode = "auto"
+kind = "paths"
+roots = ['%APPDATA%\Slack']
+include = ["{Cache,Code Cache,GPUCache,DawnGraphiteCache,DawnWebGPUCache}/**"]
+apps_closed = ["slack.exe"]
+enabled = false
+note = "Shipped disabled: Slack is not installed on the owner's PC, so its folders could not be observed. Enable after confirming on a PC that has it."
+[rule.explain]
+what = "Images, files and graphics data that Slack keeps so chats load faster."
+effect = "Pictures in old chats may take a moment to load again."
+returns = "Slack rebuilds it as you use it."
+
+[[rule]]
+id = "app.cursor"
+name = "Cursor cache"
+group = "App caches"
+tier = "safe"
+default_mode = "ask"
+max_mode = "auto"
+kind = "paths"
+roots = ['%APPDATA%\Cursor']
+include = ["{Cache,CachedData,Code Cache,GPUCache,DawnGraphiteCache,DawnWebGPUCache}/**"]
+apps_closed = ["cursor.exe"]
+enabled = false
+note = "Shipped disabled: Cursor is not installed on the owner's PC, so its folders could not be observed. Enable after confirming on a PC that has it."
+[rule.explain]
+what = "Compiled scripts and web data that Cursor keeps so it starts faster."
+effect = "Cursor may start a little slower once."
+returns = "Cursor rebuilds it as you use it."
+
+[[rule]]
+id = "app.spotify-storage"
+name = "Spotify cache and offline songs"
+group = "App caches"
+tier = "safe"
+default_mode = "ask"
+max_mode = "ask"
+kind = "paths"
+roots = ['%LOCALAPPDATA%\Spotify']
+include = ["{Storage,Data}/**"]
+apps_closed = ["spotify.exe"]
+enabled = false
+note = "Shipped disabled: the Spotify desktop app is not installed on the owner's PC, so its folders could not be observed. Offline downloads live in Data, so this rule must stay Ask. Enable after confirming on a PC that has it."
+[rule.explain]
+what = "Songs Spotify saved for faster playback, and any songs you downloaded for offline listening."
+effect = "Downloaded songs disappear and must be downloaded again. Streaming works as before."
+returns = "Spotify caches songs again as you listen; downloads need to be redone."

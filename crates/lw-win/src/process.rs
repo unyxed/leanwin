@@ -12,9 +12,41 @@ use windows::Win32::Security::{GetTokenInformation, TOKEN_ELEVATION, TOKEN_QUERY
 use windows::Win32::System::Diagnostics::Debug::{
     SEM_FAILCRITICALERRORS, SEM_NOGPFAULTERRORBOX, SetErrorMode, THREAD_ERROR_MODE,
 };
+use windows::Win32::System::Diagnostics::ToolHelp::{
+    CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
+};
 use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 
 use crate::error::WinError;
+
+/// The executable names (lower case, like `chrome.exe`) of every process running right now, for
+/// every user. Used to refuse cleaning an app's cache while the app is open.
+pub fn running_process_names() -> Result<Vec<String>, WinError> {
+    // SAFETY: a plain snapshot request; no pointers are passed in.
+    let snapshot = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) }
+        .map_err(|e| WinError::from_windows("CreateToolhelp32Snapshot", &e))?;
+    let mut entry = PROCESSENTRY32W {
+        dwSize: u32::try_from(size_of::<PROCESSENTRY32W>()).unwrap_or(0),
+        ..PROCESSENTRY32W::default()
+    };
+    let mut names = Vec::new();
+    // SAFETY: `snapshot` is the valid handle created above and `entry.dwSize` is set, as the
+    // API requires; `entry` is writable for the whole structure.
+    let mut step = unsafe { Process32FirstW(snapshot, &raw mut entry) };
+    while step.is_ok() {
+        let len = entry
+            .szExeFile
+            .iter()
+            .position(|unit| *unit == 0)
+            .unwrap_or(entry.szExeFile.len());
+        names.push(String::from_utf16_lossy(&entry.szExeFile[..len]).to_lowercase());
+        // SAFETY: same handle and structure as above.
+        step = unsafe { Process32NextW(snapshot, &raw mut entry) };
+    }
+    // SAFETY: `snapshot` was created above and is closed exactly once here.
+    let _ = unsafe { CloseHandle(snapshot) };
+    Ok(names)
+}
 
 /// True when this process runs with an elevated (administrator) token, as Windows reports it.
 pub fn is_elevated() -> Result<bool, WinError> {
@@ -61,6 +93,19 @@ pub fn suppress_crash_dialogs() -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_process_list_contains_this_very_program_in_lower_case() {
+        let me = std::env::current_exe()
+            .unwrap()
+            .file_name()
+            .unwrap()
+            .to_string_lossy()
+            .to_lowercase();
+        let names = running_process_names().unwrap();
+        assert!(names.contains(&me), "{me} not in {} names", names.len());
+        assert!(names.iter().all(|n| *n == n.to_lowercase()));
+    }
 
     #[test]
     fn the_elevation_question_can_be_answered_and_stays_the_same() {

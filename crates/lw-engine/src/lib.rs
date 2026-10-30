@@ -19,7 +19,7 @@ mod test_support;
 
 pub use clean::{
     CleanRequestError, ExitCode, LeftOut, Plan, PlannedRule, Removal, RuleResult, RunReport,
-    Runtime, Selection, build_plan, plan_this_pc, run, session_id,
+    Runtime, Selection, build_plan, build_plan_with, plan_this_pc, run, run_with, session_id,
 };
 pub use doctor::{Check, DoctorReport, Level, doctor};
 pub use env::{EnvError, Environment};

@@ -44,6 +44,11 @@ pub(crate) fn catalog() -> Catalog {
         rule("safe.two", "safe", ""),
         rule("mod.keep", "moderate", ""),
         rule(
+            "app.cache",
+            "safe",
+            "apps_closed = [\"leanwin-test-app.exe\"]",
+        ),
+        rule(
             "mod.delete",
             "moderate",
             "quarantine = false\nquarantine_optout_reason = \"only diagnostics\"",

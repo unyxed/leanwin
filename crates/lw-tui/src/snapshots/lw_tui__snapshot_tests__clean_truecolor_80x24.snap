@@ -1,0 +1,60 @@
+---
+source: crates/lw-tui/src/snapshot_tests.rs
+expression: render(&d.app)
+---
+ LeanWin Clean
+┌────────────┐┌ Clean ─────────────────────────────────────────────────────────┐
+│ 1 Home     ││ Temp and Windows caches                                        │
+│>2 Clean    ││ [x] [safe] Temporary files                702  331.0 MiB  Ask  │
+│ 3 History  ││ [x] [safe] Thumbnail cache                 30  213.0 MiB  Ask  │
+│ 4 Settings ││ Crash dumps                                                    │
+│            ││ [x] [mod ] Crash dumps                     10    3.0 MiB  Ask  │
+│            ││ Shader caches                                                  │
+│            ││ [x] [safe] NVIDIA shader cache            184    3.4 GiB  Ask  │
+│            ││     [safe] AMD shader cache                off in this version │
+│            ││ Browsers and apps                                              │
+│            ││     [safe] Microsoft Edge cache           not on this PC  Ask  │
+│            ││ Found by LeanWin: cache-like folders no rule covers            │
+│            ││ [ ] ExampleApp  C:\Users\testuser\AppData\…     120  640.0 MiB │
+│            ││ [ ] OtherTool  C:\Users\testuser\AppData\R…      18   24.0 MiB │
+│            ││                                                                │
+│            ││                                                                │
+│            ││                                                                │
+│            ││                                                                │
+│            ││                                                                │
+│            ││                                                                │
+│? help      ││                                                                │
+└────────────┘└────────────────────────────────────────────────────────────────┘
+ Space tick  a all  n none  c plan  m mode  Enter about  / filter  s sort  ? hel
+--- styles ---
+A = Style::new().fg(Color::Rgb(79, 193, 233)).bg(Color::Reset).underline_color(Color::Reset).bold()
+B = Style::new().fg(Color::Reset).bg(Color::Reset).underline_color(Color::Reset)
+C = Style::new().fg(Color::Rgb(138, 143, 152)).bg(Color::Reset).underline_color(Color::Reset)
+D = Style::new().fg(Color::Reset).bg(Color::Rgb(43, 49, 59)).underline_color(Color::Reset).bold()
+E = Style::new().fg(Color::Rgb(76, 195, 107)).bg(Color::Rgb(43, 49, 59)).underline_color(Color::Reset).bold()
+F = Style::new().fg(Color::Rgb(76, 195, 107)).bg(Color::Reset).underline_color(Color::Reset)
+G = Style::new().fg(Color::Rgb(224, 176, 60)).bg(Color::Reset).underline_color(Color::Reset)
+AAAAAAAAABBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+CCCCCCCCCCCCCCCAAAAAAACCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC
+CBBBBBBBBBBBBCCAAAAAAAAAAAAAAAAAAAAAAAABBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBC
+CAAAAAAAAAAAACCDDDDDEEEEEEDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDBC
+CBBBBBBBBBBBBCCBBBBBFFFFFFBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBC
+CBBBBBBBBBBBBCCAAAAAAAAAAAABBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBC
+CBBBBBBBBBBBBCCBBBBBGGGGGGBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBC
+CBBBBBBBBBBBBCCAAAAAAAAAAAAAABBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBC
+CBBBBBBBBBBBBCCBBBBBFFFFFFBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBC
+CBBBBBBBBBBBBCCBBBBBFFFFFFBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBCCCCCCCCCCCCCCCCCCCBC
+CBBBBBBBBBBBBCCAAAAAAAAAAAAAAAAAABBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBC
+CBBBBBBBBBBBBCCBBBBBFFFFFFBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBC
+CBBBBBBBBBBBBCCAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABBBBBBBBBBBBC
+CBBBBBBBBBBBBCCBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBC
+CBBBBBBBBBBBBCCBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBC
+CBBBBBBBBBBBBCCBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBC
+CBBBBBBBBBBBBCCBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBC
+CBBBBBBBBBBBBCCBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBC
+CBBBBBBBBBBBBCCBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBC
+CBBBBBBBBBBBBCCBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBC
+CBBBBBBBBBBBBCCBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBC
+CCCCCCCBBBBBBCCBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBC
+CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC
+CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC

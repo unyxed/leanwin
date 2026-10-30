@@ -4,8 +4,8 @@
 /// One-line description shown in `--help`.
 pub const ABOUT: &str = "Keep Windows lean without breaking it.";
 
-/// Printed when `leanwin` is started with no arguments before the interface exists.
-pub const NOT_BUILT_YET: &str = "LeanWin has no screens yet; this early build only reports its version.\nTry: leanwin --version";
+/// Printed when `leanwin` is started with no arguments but not from a terminal.
+pub const NEEDS_A_TERMINAL: &str = "LeanWin's screens need a terminal window.\nOpen Windows Terminal and run: leanwin\nFor scripts, see: leanwin --help";
 
 /// Help for `leanwin scan`.
 pub const SCAN_ABOUT: &str =

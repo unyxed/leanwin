@@ -734,7 +734,8 @@ impl App {
     // ---- mouse -------------------------------------------------------------------------
 
     fn on_mouse(&mut self, mouse: MouseEvent) -> Vec<Cmd> {
-        if self.too_small() || self.overlay.is_some() {
+        // While a clean runs the only control is Esc; a stray click must not leave the screen.
+        if self.too_small() || self.overlay.is_some() || self.screen == Screen::Run {
             return Vec::new();
         }
         match mouse.kind {

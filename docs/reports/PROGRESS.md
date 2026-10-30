@@ -3,41 +3,24 @@
 Read this first at the start of every session. Update it at the end.
 
 ## Current milestone
-**M2: DONE, waiting for the owner's acceptance** (`docs/reports/M2.md` has the checklist). Branch
-`m2-catalog`, local only, not pushed; merge to `main` after acceptance. Sandbox PASSED 61/61, `cargo xtask
-check` green, 400 tests. **Do not start M3 until the owner accepts.** Questions pending for the owner (in the
-report): confirm T18 (dev caches clean folders directly, tool-running deferred) and D17 (D16 applied to
-browser/app caches). Everything below under "M2 still to do" is now finished except the items the report
-lists as gaps (tool-running, `shader.steam`, ProgramData WER).
+**M3: DONE, waiting for the owner's acceptance** (`docs/reports/M3.md` has the checklist). Branch `m3-tui`
+(pushed; merge to `main` after acceptance). `cargo xtask check` green (502 tests), sandbox PASSED 68/68.
+M2 is accepted and merged.
 
-**Update (same day):** the owner said M2 "is fine so far" (they did not run the report's checklist; I ran
-everything safe to run), asked me to merge, push and proceed. M2 is merged into `main` and pushed. They also
-asked that LeanWin see *any* newly installed app's caches and let them verify on the spot: built as
-`leanwin discover` + `clean --found <path> [--yes]` (T20, D18; files go to the undo store, never deleted).
-Sandbox PASSED 67/67 after that. The owner's real-PC clean/restore steps (checklist 4-6) were never run by
-them or me; the sandbox covers the same cycle. **Next: M3 (TUI shell + Clean + Plan/Run/Results + History),
-see ROADMAP; also in M3: a settings screen that can remember a verified found folder as a rule, reword the
-"owner's PC" notes in the shipped-disabled rules to "this PC", and a README line on putting leanwin on PATH.**
-CI of the M2 merge (run 41062804934) was still running when this was written: check `gh run list` first.
+M3 built: `lw-tui` (Home, Clean, Plan, Run, Results, History, Settings, Help; mouse, resize, 16-color),
+bare `leanwin` opens it, settings saving (`lw-exec::config_store`, T21), exclusions in the protected list,
+run progress/cancel (`run_observed`), plan item unchecking, large-run confirmation, remembered found
+folders (D19), README run/PATH section, "this PC" wording in rule notes. Decisions T21-T24, D19.
 
-### M3 kickoff (read this first in a new session)
-1. `gh run list --branch main --limit 3`: the push of the discovery merge (59ae9ff) triggers a CI run; if it
-   failed, fix that first (earlier CI failures were clean-machine differences in tests, not safety code).
-2. Branch `m3-tui` from `main`. Re-read ROADMAP M3, PRODUCT.md sections 3-4 (UX principles, screens),
-   ARCHITECTURE.md section 9 (TUI), DECISIONS T2 (ratatui + crossterm, `TestBackend` + `insta` snapshots).
-3. `lw-tui` is empty. The engine already exposes what the screens need: `scan_this_pc`, `plan_this_pc` /
-   `build_plan`, `run`, `history`, `waiting_items`, `restore`, `purge`, `doctor`, `found_report` / `plan_found`
-   / `run_found`, `Settings`. The TUI must call these, never the Executor or the filesystem directly.
-4. Plan the work in small slices, each ending with `cargo xtask check` green and a commit: (a) app skeleton
-   (terminal setup/restore, event loop, too-small screen, theme + 16-color mode, help); (b) Home;
-   (c) Clean (rules table with modes, found folders section); (d) Plan -> Run -> Results with live progress
-   and cancel; (e) History & Quarantine (restore/purge); (f) Settings (modes, keep days, exclusions,
-   remember a verified found folder as a rule); (g) snapshots at 80x24 and 160x48 and in 16-color mode.
-5. Hard rules still apply (see CLAUDE.md): never run clean/restore/purge with `--yes` or the TUI's equivalent on
-   the owner's PC; the TUI is exercised in tests with a `TestBackend` and in the sandbox only. Explain
-   product choices to the owner in plain words (they asked for this), keep milestone reports free of code.
-6. Small debts to pay in M3: reword "owner's PC" in shipped-disabled rule notes to "this PC"; README line
-   on putting `leanwin` on PATH; the owner has not yet run checklist steps 4-5 of M2.md on the real PC.
+**Open for the owner:** (1) D19: they asked remembered folders to "may auto-run"; S9 forbids it, so it is
+Ask-only; ask whether to amend S9 (do it in M6 with the schedule). (2) Acceptance checklist in M3.md
+(use the release build; debug builds change nothing real). (3) Checklist steps 4-6 of M2.md were never
+run on the real PC.
+
+**Next: M4 (Analyzer)** after acceptance. First: `gh run list --branch m3-tui` and fix anything red.
+Known gaps: no per-session "free now"; Home has no scheduled-run card until M6; no SSD/HDD label.
+Shell note: source files in this repo are CRLF; multi-line Python edits need newline-aware matching
+(`scratchpad/ed.py` pattern) and heredocs halve backslashes, so use Write/Edit for Rust source.
 
 (Older notes follow.) The owner
 accepted M1 and said "go M2"; M1 is merged into `main` locally (not pushed yet). Recycle staying

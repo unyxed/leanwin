@@ -68,9 +68,9 @@ against them, with the protection manifest unchanged.
 the owner's machine produces plausible numbers (recorded in the report). Acceptance checklist uses the CLI.
 
 ## M3: TUI shell + Clean + Plan/Run/Results + History
-- [ ] App framework, navigation, theme, help, mouse, resize, too-small handling.
-- [ ] Home (without analyzer/system cards), Clean, Plan, Run, Results, History & Quarantine, Settings (modes, quarantine days, exclusions).
-- [ ] Snapshot tests for every screen.
+- [x] App framework, navigation, theme, help, mouse, resize, too-small handling.
+- [x] Home (without analyzer/system cards), Clean, Plan, Run, Results, History & Quarantine, Settings (modes, quarantine days, exclusions, remembered folders).
+- [x] Snapshot tests for every screen.
 
 **Done when:** the owner can do a full "scan → review → clean → undo" cycle in the TUI (acceptance
 checklist). All snapshots pass at both sizes and in 16-color mode.

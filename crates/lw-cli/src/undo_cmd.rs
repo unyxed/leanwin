@@ -10,8 +10,8 @@ use std::fmt::Write as _;
 
 use lw_core::ByteSize;
 use lw_engine::{
-    DEFAULT_RETENTION_DAYS, Environment, PurgeScope, RestoreFailure, Runtime, SessionSummary,
-    WaitingItem, embedded_catalog, history, now_filetime, purge, restore, waiting_items,
+    Environment, PurgeScope, RestoreFailure, Runtime, SessionSummary, WaitingItem,
+    embedded_catalog, history, now_filetime, purge, restore, waiting_items,
 };
 
 use crate::clean_cmd::Output;
@@ -164,12 +164,15 @@ pub struct PurgeOptions {
 
 /// `leanwin quarantine purge`.
 pub fn purge_command(options: PurgeOptions) -> Result<Output, String> {
-    let scope = match (options.expired, options.all) {
-        (true, false) => PurgeScope::Expired(DEFAULT_RETENTION_DAYS),
-        (false, true) => PurgeScope::All,
-        _ => return Err(strings::PURGE_CHOOSE.to_string()),
-    };
+    if options.expired == options.all {
+        return Err(strings::PURGE_CHOOSE.to_string());
+    }
     let env = environment()?;
+    let scope = if options.all {
+        PurgeScope::All
+    } else {
+        PurgeScope::Expired(env.settings.quarantine_days())
+    };
     let runtime = Runtime::for_undo(&env, now_filetime()).map_err(|e| e.to_string())?;
     if scope == PurgeScope::All && !options.yes {
         let waiting = waiting_items(&runtime.quarantine).map_err(|e| e.to_string())?;

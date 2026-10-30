@@ -8,6 +8,7 @@
 use std::fmt;
 
 use lw_catalog::Tokens;
+use lw_config::Settings;
 use lw_safety::{
     CanonError, CanonicalPath, ExtraProtected, ProtectedList, SystemLayout, canonicalize,
     detect_user_data_folders,
@@ -61,6 +62,8 @@ pub struct Environment {
     pub user_data_folders: Vec<CanonicalPath>,
     /// The user's local app-data folder; LeanWin keeps its journals under it.
     pub local_app_data: String,
+    /// The user's settings (rule modes, keep time); a damaged file turns every rule off.
+    pub settings: Settings,
 }
 
 impl Environment {
@@ -88,12 +91,16 @@ impl Environment {
         let protected = ProtectedList::new(&layout, &extra)?;
         // Prove the profile root resolves, so a half-working Windows fails here and not later.
         canonicalize(&folder(KnownFolder::Profile)?)?;
+        let config = std::path::Path::new(&folder(KnownFolder::RoamingAppData)?)
+            .join("LeanWin")
+            .join("config.toml");
         Ok(Environment {
             tokens,
             protected,
             layout,
             user_data_folders,
             local_app_data: folder(KnownFolder::LocalAppData)?,
+            settings: Settings::load(&config),
         })
     }
 }

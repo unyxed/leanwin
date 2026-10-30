@@ -60,6 +60,8 @@ fn setup() -> (TestRoot, Catalog, Environment) {
     env.tokens = Tokens::new()
         .with("LOCALAPPDATA", root.path().to_str().unwrap())
         .with("SYSTEMROOT", "C:\\Windows");
+    // Never the real settings file of whoever runs the tests.
+    env.settings = lw_config::Settings::defaults();
     (root, catalog, env)
 }
 

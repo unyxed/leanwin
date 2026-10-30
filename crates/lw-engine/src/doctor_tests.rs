@@ -32,6 +32,23 @@ fn the_rule_check_is_ok_for_a_normal_catalog_and_a_problem_for_a_protected_root(
 }
 
 #[test]
+fn the_settings_check_is_ok_for_defaults_and_a_problem_for_a_damaged_file() {
+    let (_root, catalog, mut env) = setup();
+    let ok = settings_check(&catalog, &env);
+    assert_eq!(ok.level, Level::Ok);
+    assert!(ok.detail.contains("7 days"));
+    env.settings = lw_config::Settings::parse("version = 1\nquarantine_days = 30\n");
+    assert!(settings_check(&catalog, &env).detail.contains("30 days"));
+    env.settings = lw_config::Settings::parse("not toml [");
+    assert_eq!(settings_check(&catalog, &env).level, Level::Problem);
+    env.settings =
+        lw_config::Settings::parse("version = 1\n[rules.\"mod.keep\"]\nmode = \"auto\"\n");
+    let bad = settings_check(&catalog, &env);
+    assert_eq!(bad.level, Level::Problem);
+    assert!(bad.detail.contains("at most"));
+}
+
+#[test]
 fn the_history_check_counts_sessions_and_flags_damage_and_interruptions() {
     let (root, catalog, env) = setup();
     let dir = root.path().join("journal");
@@ -73,7 +90,14 @@ fn the_undo_check_reports_what_is_waiting() {
 fn the_full_report_on_this_pc_has_every_section_and_serializes() {
     let report = doctor();
     let ids: Vec<&str> = report.checks.iter().map(|c| c.id).collect();
-    for wanted in ["build", "admin", "rules", "history", "undo_store"] {
+    for wanted in [
+        "build",
+        "admin",
+        "rules",
+        "settings",
+        "history",
+        "undo_store",
+    ] {
         assert!(ids.contains(&wanted), "missing {wanted}: {ids:?}");
     }
     assert!(report.healthy(), "{report:?}");

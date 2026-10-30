@@ -134,6 +134,24 @@ pub fn catalog_check(catalog: &Catalog, env: &Environment) -> Check {
     }
 }
 
+/// Whether the settings file is understood.
+#[must_use]
+pub fn settings_check(catalog: &Catalog, env: &Environment) -> Check {
+    let problems = env.settings.problems(catalog);
+    if problems.is_empty() {
+        check(
+            "settings",
+            Level::Ok,
+            format!(
+                "Settings are fine. The undo store keeps things {} days.",
+                env.settings.quarantine_days()
+            ),
+        )
+    } else {
+        check("settings", Level::Problem, problems.join(" "))
+    }
+}
+
 /// What the journals say about past sessions.
 #[must_use]
 pub fn history_check(journal_dir: &Path) -> Check {
@@ -211,6 +229,7 @@ pub fn doctor() -> DoctorReport {
     match (lw_catalog::embedded(), Environment::detect()) {
         (Ok(catalog), Ok(env)) => {
             checks.push(catalog_check(&catalog, &env));
+            checks.push(settings_check(&catalog, &env));
             let journal_dir = Path::new(&env.local_app_data)
                 .join("LeanWin")
                 .join("journal");

@@ -175,11 +175,11 @@ fn removal_for(rule: &Rule) -> Option<Removal> {
     }
 }
 
-pub(crate) fn meta_for(rule: &Rule, claim: &Claim) -> RuleMeta {
+pub(crate) fn meta_for(rule: &Rule, claim: &Claim, mode: Mode) -> RuleMeta {
     RuleMeta {
         id: rule.id.clone(),
         tier: rule.tier,
-        mode: rule.starting_mode(),
+        mode,
         max_mode: rule.max_mode,
         roots: claim.roots.clone(),
         include: claim.include.clone(),
@@ -246,9 +246,13 @@ pub fn build_plan_with(
     for rule in rules {
         if !rule.enabled {
             plan.left_out.push(left_out(rule, rule.note.clone()));
-        } else if rule.starting_mode() == Mode::Off {
-            plan.left_out
-                .push(left_out(rule, "this rule is turned off"));
+        } else if env.settings.effective(rule).mode == Mode::Off {
+            let why = env
+                .settings
+                .effective(rule)
+                .problem
+                .unwrap_or_else(|| "Turned off in your settings.".to_string());
+            plan.left_out.push(left_out(rule, why));
         } else if let Some(reasons) = bad_roots.get(rule.id.as_str()) {
             plan.left_out.push(left_out(rule, reasons.join("; ")));
         } else if let Some(why) = blocked_by(&rule.apps_closed, running) {
@@ -260,7 +264,10 @@ pub fn build_plan_with(
             ));
         } else if let Some(removal) = removal_for(rule) {
             match Claim::of(rule, &env.tokens) {
-                Ok(claim) => plan.rules.push(plan_rule(rule, &claim, removal, now)),
+                Ok(claim) => {
+                    let mode = env.settings.effective(rule).mode;
+                    plan.rules.push(plan_rule(rule, &claim, removal, mode, now));
+                }
                 Err(e) => plan.left_out.push(left_out(rule, e.to_string())),
             }
         } else {
@@ -273,7 +280,7 @@ pub fn build_plan_with(
     Ok(plan)
 }
 
-fn plan_rule(rule: &Rule, claim: &Claim, removal: Removal, now: i64) -> PlannedRule {
+fn plan_rule(rule: &Rule, claim: &Claim, removal: Removal, mode: Mode, now: i64) -> PlannedRule {
     let finding = paths::scan(rule, claim, now);
     // A folder is only removed when it is empty (the Executor's rule), and a folder is never
     // moved into the undo store, so quarantine plans carry files only.
@@ -301,7 +308,7 @@ fn plan_rule(rule: &Rule, claim: &Claim, removal: Removal, now: i64) -> PlannedR
             roots_missing: s.roots_missing,
         },
         items,
-        meta: meta_for(rule, claim),
+        meta: meta_for(rule, claim, mode),
         apps_closed: rule.apps_closed.clone(),
     }
 }

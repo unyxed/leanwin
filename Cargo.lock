@@ -416,7 +416,11 @@ dependencies = [
 name = "lw-config"
 version = "0.1.0"
 dependencies = [
+ "lw-catalog",
  "lw-core",
+ "lw-testkit",
+ "serde",
+ "toml",
 ]
 
 [[package]]

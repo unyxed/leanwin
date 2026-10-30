@@ -6,8 +6,15 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+# serde and toml are already used by lw-catalog; they read the same kind of file here.
 [dependencies]
 lw-core = { workspace = true }
+lw-catalog = { workspace = true }
+serde = { version = "1", features = ["derive"] }
+toml = "1"
+
+[dev-dependencies]
+lw-testkit = { workspace = true }
 
 [lints]
 workspace = true

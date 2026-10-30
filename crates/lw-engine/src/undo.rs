@@ -22,8 +22,8 @@ use serde::Serialize;
 use crate::clean::{Runtime, meta_for};
 use crate::env::Environment;
 
-/// How long items wait in the undo store by default (SAFETY section 4).
-pub const DEFAULT_RETENTION_DAYS: u32 = 7;
+/// How long items wait in the undo store unless the settings say otherwise (SAFETY section 4).
+pub const DEFAULT_RETENTION_DAYS: u32 = lw_config::DEFAULT_QUARANTINE_DAYS;
 
 /// The drives that have an undo store.
 #[must_use]
@@ -286,7 +286,8 @@ fn restore_one(
     let Ok(claim) = Claim::of(rule, &env.tokens) else {
         return Ok(Outcome::Skipped("rule_unusable"));
     };
-    let meta = meta_for(rule, &claim);
+    // A restore does not depend on the rule's mode (the Guard checks the destination instead).
+    let meta = meta_for(rule, &claim, env.settings.effective(rule).mode);
     executor.restore(&item.session, item.n, Requester::Rule(&meta))
 }
 

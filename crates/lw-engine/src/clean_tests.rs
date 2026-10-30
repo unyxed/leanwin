@@ -325,3 +325,49 @@ fn an_app_opened_after_the_plan_stops_its_rule_before_anything_is_touched() {
     assert!(file.exists());
     assert_eq!(report.rules[0].skipped.get("app_running"), Some(&1));
 }
+
+#[test]
+fn a_rule_turned_off_in_the_settings_is_left_out_and_not_scanned() {
+    let (root, catalog, mut env) = setup();
+    root.write("safe.one/a.tmp", b"a").unwrap();
+    env.settings =
+        lw_config::Settings::parse("version = 1\n[rules.\"safe.one\"]\nmode = \"off\"\n");
+    let plan = plan_for(&env, &catalog, &pick(&["safe.one"]));
+    assert!(plan.rules.is_empty());
+    assert_eq!(plan.left_out[0].reason, "Turned off in your settings.");
+}
+
+#[test]
+fn a_damaged_settings_file_stops_every_rule_and_says_why() {
+    let (root, catalog, mut env) = setup();
+    root.write("safe.one/a.tmp", b"a").unwrap();
+    env.settings = lw_config::Settings::parse("this is not toml [");
+    let plan = plan_for(&env, &catalog, &pick(&["safe.one", "safe.two"]));
+    assert!(plan.rules.is_empty());
+    assert_eq!(plan.left_out.len(), 2);
+    assert!(plan.left_out[0].reason.contains("settings file"));
+}
+
+#[test]
+fn s9_a_settings_file_cannot_make_a_moderate_rule_automatic() {
+    let (root, catalog, mut env) = setup();
+    root.write("mod.keep/a.bin", b"a").unwrap();
+    env.settings =
+        lw_config::Settings::parse("version = 1\n[rules.\"mod.keep\"]\nmode = \"auto\"\n");
+    let plan = plan_for(&env, &catalog, &pick(&["mod.keep"]));
+    assert!(plan.rules.is_empty());
+    assert!(plan.left_out[0].reason.contains("at most"));
+}
+
+#[test]
+fn the_mode_from_the_settings_reaches_the_guard() {
+    // A rule the settings allow to be Auto runs; the plan carries that mode into the check.
+    let (root, catalog, mut env) = setup();
+    let file = root.write("safe.one/a.tmp", b"a").unwrap();
+    env.settings =
+        lw_config::Settings::parse("version = 1\n[rules.\"safe.one\"]\nmode = \"ask\"\n");
+    let plan = plan_for(&env, &catalog, &pick(&["safe.one"]));
+    let report = run(&plan, &runtime_for(&root, &env, "m1")).unwrap();
+    assert!(!file.exists());
+    assert_eq!(report.rules[0].deleted, 1);
+}

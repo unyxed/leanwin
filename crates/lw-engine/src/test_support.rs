@@ -84,6 +84,8 @@ pub(crate) fn setup() -> (TestRoot, Catalog, Environment) {
     let root = TestRoot::new().unwrap();
     let mut env = Environment::detect().unwrap();
     env.tokens = Tokens::new().with("LOCALAPPDATA", root.path().to_str().unwrap());
+    // Never the real settings file of whoever runs the tests.
+    env.settings = lw_config::Settings::defaults();
     (root, catalog(), env)
 }
 

@@ -67,6 +67,26 @@ impl Mode {
             Mode::Auto => "auto",
         }
     }
+
+    /// Reads a mode from its exact lower-case name; anything else is `None`, never a guess.
+    #[must_use]
+    pub fn parse(text: &str) -> Option<Mode> {
+        Mode::ALL.into_iter().find(|mode| mode.as_str() == text)
+    }
+
+    /// True when this mode is not stronger than `limit` (`Off` < `Ask` < `Auto`).
+    #[must_use]
+    pub fn within(self, limit: Mode) -> bool {
+        self.strength() <= limit.strength()
+    }
+
+    fn strength(self) -> u8 {
+        match self {
+            Mode::Off => 0,
+            Mode::Ask => 1,
+            Mode::Auto => 2,
+        }
+    }
 }
 
 /// The fixed allowlist of programs a `tool` rule may ask the Executor to run (invariant S6).
@@ -199,6 +219,29 @@ impl fmt::Display for ByteSize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn modes_are_parsed_from_their_exact_lower_case_names_only() {
+        for mode in Mode::ALL {
+            assert_eq!(Mode::parse(mode.as_str()), Some(mode));
+        }
+        for bad in ["", "Ask", "AUTO", " ask", "yes", "automatic"] {
+            assert_eq!(Mode::parse(bad), None, "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn a_mode_is_within_a_limit_when_it_is_not_stronger_than_it() {
+        for mode in Mode::ALL {
+            assert!(mode.within(mode));
+            assert!(Mode::Off.within(mode));
+            assert!(mode.within(Mode::Auto));
+        }
+        assert!(Mode::Ask.within(Mode::Ask));
+        assert!(!Mode::Auto.within(Mode::Ask));
+        assert!(!Mode::Auto.within(Mode::Off));
+        assert!(!Mode::Ask.within(Mode::Off));
+    }
 
     #[test]
     fn s9_only_the_safe_tier_may_ever_be_auto() {

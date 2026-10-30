@@ -9,6 +9,7 @@ use std::collections::HashMap;
 use std::fmt;
 
 use lw_catalog::{Catalog, Kind, Rule};
+use lw_core::Mode;
 use lw_features::{Claim, Finding, now_filetime, paths};
 use serde::Serialize;
 
@@ -109,12 +110,12 @@ pub struct ScanReport {
     pub total_bytes: u64,
 }
 
-fn describe(rule: &Rule, status: Status) -> RuleReport {
+fn describe(rule: &Rule, mode: Mode, status: Status) -> RuleReport {
     RuleReport {
         id: rule.id.to_string(),
         name: rule.name.clone(),
         tier: rule.tier.as_str(),
-        mode: rule.starting_mode().as_str(),
+        mode: mode.as_str(),
         admin: rule.admin,
         status,
     }
@@ -167,9 +168,18 @@ pub fn scan_catalog(
         {
             continue;
         }
+        let effective = env.settings.effective(rule);
         let status = if !rule.enabled {
             Status::Disabled {
                 note: rule.note.clone(),
+            }
+        } else if effective.mode == Mode::Off {
+            // Off is not scanned (CATALOG section 1); a damaged settings file lands here too.
+            Status::Disabled {
+                note: effective
+                    .problem
+                    .clone()
+                    .unwrap_or_else(|| "Turned off in your settings.".to_string()),
             }
         } else if let Some(reasons) = bad_roots.get(rule.id.as_str()) {
             Status::Unavailable {
@@ -178,7 +188,7 @@ pub fn scan_catalog(
         } else {
             scan_rule(rule, env, now)
         };
-        rules.push(describe(rule, status));
+        rules.push(describe(rule, effective.mode, status));
     }
     let total_bytes = rules.iter().fold(0u64, |sum, r| match &r.status {
         Status::Scanned { bytes, .. } => sum.saturating_add(*bytes),

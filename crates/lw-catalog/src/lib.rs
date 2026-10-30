@@ -33,3 +33,7 @@ pub fn embedded() -> Result<Catalog, Vec<Problem>> {
 #[cfg(test)]
 #[path = "embedded_tests.rs"]
 mod embedded_tests;
+
+#[cfg(test)]
+#[path = "seed_tests.rs"]
+mod seed_tests;

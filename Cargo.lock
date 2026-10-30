@@ -395,6 +395,7 @@ dependencies = [
  "lw-core",
  "lw-safety",
  "serde",
+ "serde_json",
  "toml",
 ]
 

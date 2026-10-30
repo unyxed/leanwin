@@ -1,0 +1,134 @@
+{
+  "schema": 1,
+  "comment": "One entry per enabled catalog rule. `files` (relative to `root`) are planted, aged `age_hours`, and must be gone after the clean. `keep` (full paths with a %TOKEN%) are planted too and must still be there: they are things the rule must not claim. `fresh` files are claimed but too new, so they must stay. A test in lw-catalog checks that every enabled rule has an entry, that `files` are claimed by the rule and that `keep` paths are not.",
+  "seeds": [
+    {
+      "rule": "user.temp",
+      "root": "%LOCALAPPDATA%\\Temp",
+      "age_hours": 48,
+      "files": ["lwseed-a.tmp", "lwseed-dir\\b.tmp", "lwseed-dir\\deeper\\c.tmp"],
+      "fresh": ["lwseed-fresh.tmp"],
+      "keep": []
+    },
+    {
+      "rule": "windows.thumbcache",
+      "root": "%LOCALAPPDATA%\\Microsoft\\Windows\\Explorer",
+      "age_hours": 48,
+      "files": ["thumbcache_lwseed.db", "iconcache_lwseed.db"],
+      "fresh": [],
+      "keep": ["%LOCALAPPDATA%\\Microsoft\\Windows\\Explorer\\thumbcache_lwseed.txt"]
+    },
+    {
+      "rule": "crash.user",
+      "root": "%LOCALAPPDATA%\\CrashDumps",
+      "age_hours": 48,
+      "files": ["lwseed.dmp"],
+      "fresh": [],
+      "keep": ["%LOCALAPPDATA%\\CrashDumps\\lwseed-notes.txt"]
+    },
+    {
+      "rule": "shader.directx",
+      "root": "%LOCALAPPDATA%\\D3DSCache",
+      "age_hours": 48,
+      "files": ["lwseed\\shader.bin"],
+      "fresh": [],
+      "keep": []
+    },
+    {
+      "rule": "shader.nvidia",
+      "root": "%LOCALAPPDATA%\\NVIDIA\\DXCache",
+      "age_hours": 48,
+      "files": ["lwseed_0.bin", "lwseed_1.toc"],
+      "fresh": [],
+      "keep": ["%LOCALAPPDATA%\\NVIDIA\\lwseed-driver-settings.txt"]
+    },
+    {
+      "rule": "browser.edge",
+      "root": "%LOCALAPPDATA%\\Microsoft\\Edge\\User Data",
+      "age_hours": 48,
+      "files": [
+        "Default\\Cache\\Cache_Data\\lwseed_0",
+        "Default\\Code Cache\\js\\lwseed_0",
+        "Default\\GPUCache\\lwseed_0",
+        "Profile 1\\Cache\\Cache_Data\\lwseed_0",
+        "ShaderCache\\lwseed_0",
+        "GrShaderCache\\lwseed_0"
+      ],
+      "fresh": [],
+      "keep": [
+        "%LOCALAPPDATA%\\Microsoft\\Edge\\User Data\\Default\\Login Data",
+        "%LOCALAPPDATA%\\Microsoft\\Edge\\User Data\\Default\\Cookies",
+        "%LOCALAPPDATA%\\Microsoft\\Edge\\User Data\\Default\\History",
+        "%LOCALAPPDATA%\\Microsoft\\Edge\\User Data\\Default\\Bookmarks",
+        "%LOCALAPPDATA%\\Microsoft\\Edge\\User Data\\Default\\Extensions\\lwseed\\manifest.json",
+        "%LOCALAPPDATA%\\Microsoft\\Edge\\User Data\\Local State"
+      ]
+    },
+    {
+      "rule": "app.discord",
+      "root": "%APPDATA%\\discord",
+      "age_hours": 48,
+      "files": ["Cache\\Cache_Data\\lwseed_0", "Code Cache\\js\\lwseed_0", "GPUCache\\lwseed_0"],
+      "fresh": [],
+      "keep": [
+        "%APPDATA%\\discord\\Local Storage\\leveldb\\lwseed.ldb",
+        "%APPDATA%\\discord\\settings.json"
+      ]
+    },
+    {
+      "rule": "app.obsidian",
+      "root": "%APPDATA%\\obsidian",
+      "age_hours": 48,
+      "files": ["Cache\\Cache_Data\\lwseed_0", "GPUCache\\lwseed_0"],
+      "fresh": [],
+      "keep": [
+        "%APPDATA%\\obsidian\\IndexedDB\\lwseed.ldb",
+        "%APPDATA%\\obsidian\\obsidian.json"
+      ]
+    },
+    {
+      "rule": "dev.npm",
+      "root": "%LOCALAPPDATA%\\npm-cache",
+      "age_hours": 48,
+      "files": ["_cacache\\content-v2\\sha512\\lwseed", "_cacache\\index-v5\\lwseed"],
+      "fresh": [],
+      "keep": ["%LOCALAPPDATA%\\npm-cache\\_logs\\lwseed-debug.log"]
+    },
+    {
+      "rule": "dev.pip",
+      "root": "%LOCALAPPDATA%\\pip\\Cache",
+      "age_hours": 48,
+      "files": ["http-v2\\lwseed", "wheels\\lwseed\\pkg.whl"],
+      "fresh": [],
+      "keep": ["%LOCALAPPDATA%\\pip\\pip.ini"]
+    },
+    {
+      "rule": "dev.bun",
+      "root": "%USERPROFILE%\\.bun\\install\\cache",
+      "age_hours": 48,
+      "files": ["lwseed@1.0.0\\index.js"],
+      "fresh": [],
+      "keep": ["%USERPROFILE%\\.bun\\bin\\lwseed-bun.txt"]
+    },
+    {
+      "rule": "dev.cargo-src",
+      "root": "%USERPROFILE%\\.cargo\\registry\\src",
+      "age_hours": 48,
+      "files": ["index.crates.io-lwseed\\foo-1.0.0\\lib.rs"],
+      "fresh": [],
+      "keep": [
+        "%USERPROFILE%\\.cargo\\registry\\index\\lwseed\\config.json",
+        "%USERPROFILE%\\.cargo\\config.toml",
+        "%USERPROFILE%\\.cargo\\bin\\lwseed-tool.txt"
+      ]
+    },
+    {
+      "rule": "dev.cargo-crates",
+      "root": "%USERPROFILE%\\.cargo\\registry\\cache",
+      "age_hours": 48,
+      "files": ["index.crates.io-lwseed\\foo-1.0.0.crate", "index.crates.io-lwseed\\bar-2.0.0.crate"],
+      "fresh": [],
+      "keep": ["%USERPROFILE%\\.cargo\\registry\\index\\lwseed-neighbor.txt"]
+    }
+  ]
+}

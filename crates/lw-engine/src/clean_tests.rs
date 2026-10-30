@@ -189,6 +189,7 @@ fn exit_codes_follow_the_documented_meaning() {
         rules: vec![l],
         freed_bytes: 0,
         quarantined_bytes: 0,
+        cancelled: false,
     };
     assert_eq!(report(line(3, 0, 0)).exit_code(), ExitCode::Ok);
     assert_eq!(report(line(0, 0, 0)).exit_code(), ExitCode::NothingToDo);

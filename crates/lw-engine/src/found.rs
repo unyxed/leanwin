@@ -156,6 +156,21 @@ pub struct FoundPlan {
 }
 
 impl FoundPlan {
+    /// A plan that only has numbers: no files, so running it does nothing. For screens and their
+    /// tests, which need a plan to draw without a disk.
+    #[must_use]
+    pub fn display_only(folders: Vec<FoundFolder>) -> FoundPlan {
+        FoundPlan {
+            folders: folders
+                .into_iter()
+                .map(|folder| FoundPlanFolder {
+                    folder,
+                    items: Vec::new(),
+                })
+                .collect(),
+        }
+    }
+
     /// Space the chosen files take on disk.
     #[must_use]
     pub fn total_bytes(&self) -> u64 {
@@ -233,6 +248,7 @@ pub fn run_found(plan: &FoundPlan, runtime: &Runtime) -> io::Result<RunReport> {
         rules: Vec::new(),
         freed_bytes: 0,
         quarantined_bytes: 0,
+        cancelled: false,
     };
     for folder in &plan.folders {
         let actions: Vec<Action> = folder

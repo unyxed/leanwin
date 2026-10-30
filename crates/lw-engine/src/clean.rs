@@ -10,6 +10,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::io;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use lw_catalog::{Catalog, Kind, Rule};
 use lw_core::{Mode, Tier};
@@ -95,6 +96,77 @@ pub struct PlannedRule {
     apps_closed: Vec<String>,
 }
 
+/// One item of a planned rule, as the plan screen shows it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlanEntry {
+    /// Full path.
+    pub path: String,
+    /// Space it takes on disk.
+    pub bytes: u64,
+    /// True for a folder (removed only once empty).
+    pub is_dir: bool,
+}
+
+impl PlannedRule {
+    /// A rule that only has numbers: no items, claiming nothing, so running it does nothing.
+    /// For screens and their tests, which need a plan to draw without a disk.
+    #[must_use]
+    pub fn display_only(
+        id: &str,
+        name: &str,
+        tier: Tier,
+        removal: Removal,
+        files: u64,
+        folders: u64,
+        bytes: u64,
+    ) -> PlannedRule {
+        PlannedRule {
+            id: id.to_string(),
+            name: name.to_string(),
+            tier: tier.as_str(),
+            removal,
+            files,
+            folders,
+            bytes,
+            skipped: SkipReport::default(),
+            items: Vec::new(),
+            meta: RuleMeta {
+                id: lw_core::RuleId::new(id),
+                tier,
+                mode: Mode::Ask,
+                max_mode: Mode::Ask,
+                roots: Vec::new(),
+                include: lw_safety::Patterns::none(),
+                exclude: lw_safety::Patterns::none(),
+                needs_admin: false,
+                min_age_ticks: None,
+                quarantine_optout: false,
+                allow_link_target: false,
+            },
+            apps_closed: Vec::new(),
+        }
+    }
+
+    /// Read-only view of the items, in the order `Plan::without_items` counts them.
+    #[must_use]
+    pub fn entries(&self) -> Vec<PlanEntry> {
+        self.items
+            .iter()
+            .map(|i| PlanEntry {
+                path: i.identity.path.to_string(),
+                bytes: i.allocated,
+                is_dir: i.identity.is_dir,
+            })
+            .collect()
+    }
+
+    /// Programs that must be closed while this rule runs.
+    #[must_use]
+    pub fn apps_closed(&self) -> &[String] {
+        &self.apps_closed
+    }
+}
+
 /// A rule that was asked for but is not part of the plan, and why.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct LeftOut {
@@ -126,6 +198,40 @@ impl Plan {
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.rules.iter().all(|r| r.files == 0 && r.folders == 0)
+    }
+
+    /// Ids of the rules that touch an unusually large number of items or bytes. The Guard refuses
+    /// these unless the user confirmed them on the plan screen (SAFETY section 4).
+    #[must_use]
+    pub fn large_rules(&self) -> Vec<String> {
+        let limits = Limits::standard();
+        self.rules
+            .iter()
+            .filter(|r| limits.exceeded_by(r.files + r.folders, r.bytes))
+            .map(|r| r.id.clone())
+            .collect()
+    }
+
+    /// The plan without the items `excluded` (by rule id and item position in that rule),
+    /// with the counts worked out again. Unchecking an item on the plan screen goes through
+    /// here; the remaining items still pass the Guard one by one when they run.
+    #[must_use]
+    pub fn without_items(&self, excluded: &std::collections::HashSet<(String, usize)>) -> Plan {
+        let mut next = self.clone();
+        for rule in &mut next.rules {
+            let kept: Vec<Item> = rule
+                .items
+                .drain(..)
+                .enumerate()
+                .filter(|(n, _)| !excluded.contains(&(rule.id.clone(), *n)))
+                .map(|(_, item)| item)
+                .collect();
+            rule.folders = kept.iter().filter(|i| i.identity.is_dir).count() as u64;
+            rule.files = kept.len() as u64 - rule.folders;
+            rule.bytes = kept.iter().map(|i| i.allocated).sum();
+            rule.items = kept;
+        }
+        next
     }
 }
 
@@ -193,7 +299,8 @@ pub(crate) fn meta_for(rule: &Rule, claim: &Claim, mode: Mode) -> RuleMeta {
 
 /// The programs running right now, or `None` when Windows would not say (the safe answer is then
 /// "assume they are running").
-fn running_now() -> Option<Vec<String>> {
+#[must_use]
+pub fn running_programs() -> Option<Vec<String>> {
     lw_win::process::running_process_names().ok()
 }
 
@@ -223,7 +330,7 @@ pub fn build_plan(
     selection: &Selection,
     now: i64,
 ) -> Result<Plan, CleanRequestError> {
-    build_plan_with(catalog, env, selection, now, running_now().as_deref())
+    build_plan_with(catalog, env, selection, now, running_programs().as_deref())
 }
 
 /// Like [`build_plan`], with the list of running programs supplied (`None` = unknown).
@@ -338,6 +445,14 @@ impl Runtime {
         Runtime::for_drives(env, drives, now)
     }
 
+    /// Records that the user confirmed, on the plan screen, that these unusually large rules may
+    /// run (SAFETY section 4). Only rules named here are lifted past the quota.
+    pub fn confirm_large(&mut self, rule_ids: &[String]) {
+        self.ctx
+            .large_run_confirmed
+            .extend(rule_ids.iter().cloned());
+    }
+
     /// The same setup for history, restore and purge: the undo store of every drive that has one.
     pub fn for_undo(env: &Environment, now: i64) -> Result<Runtime, EngineError> {
         Runtime::for_drives(env, crate::undo::discover_drives(), now)
@@ -434,6 +549,9 @@ pub struct RunReport {
     pub freed_bytes: u64,
     /// Space now held by the undo store, summed.
     pub quarantined_bytes: u64,
+    /// True when the user stopped the run before it finished. What was done is still complete
+    /// and journaled; the rest was never started.
+    pub cancelled: bool,
 }
 
 /// The documented exit codes of the command line (PRODUCT section 5).
@@ -483,7 +601,7 @@ impl RunReport {
 /// before it is touched; an `Err` means the journal could not be written, and nothing more is
 /// done after that point.
 pub fn run(plan: &Plan, runtime: &Runtime) -> io::Result<RunReport> {
-    run_with(plan, runtime, &running_now)
+    run_with(plan, runtime, &running_programs)
 }
 
 /// Like [`run`], with the check for running programs supplied. It is called again for every rule
@@ -492,6 +610,42 @@ pub fn run_with(
     plan: &Plan,
     runtime: &Runtime,
     running: &dyn Fn() -> Option<Vec<String>>,
+) -> io::Result<RunReport> {
+    run_observed(plan, runtime, running, &mut |_| {}, &AtomicBool::new(false))
+}
+
+/// How many items go to the Executor in one batch. Progress is reported, and a cancel request is
+/// looked at, between batches; a batch that has started always finishes, so the journal never
+/// holds an intent without its result because of a cancel.
+const BATCH: usize = 200;
+
+/// Where a run is, for the progress display.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Progress {
+    /// Name of the rule being worked on.
+    pub rule: String,
+    /// Position of that rule in the plan (0-based) and how many rules there are.
+    pub rule_index: usize,
+    /// How many rules the plan has.
+    pub rules_total: usize,
+    /// Items of this rule handled so far.
+    pub done: u64,
+    /// Items this rule has in total.
+    pub total: u64,
+    /// Space given back to the disk so far, summed over the run.
+    pub freed_bytes: u64,
+    /// Space now held by the undo store so far.
+    pub quarantined_bytes: u64,
+}
+
+/// Like [`run_with`], reporting progress after every batch and stopping between batches once
+/// `cancel` is set (the report then says `cancelled`).
+pub fn run_observed(
+    plan: &Plan,
+    runtime: &Runtime,
+    running: &dyn Fn() -> Option<Vec<String>>,
+    observer: &mut dyn FnMut(&Progress),
+    cancel: &AtomicBool,
 ) -> io::Result<RunReport> {
     let mut executor = Executor::new(
         &runtime.ctx,
@@ -504,8 +658,13 @@ pub fn run_with(
         rules: Vec::new(),
         freed_bytes: 0,
         quarantined_bytes: 0,
+        cancelled: false,
     };
-    for planned in &plan.rules {
+    for (rule_index, planned) in plan.rules.iter().enumerate() {
+        if cancel.load(Ordering::SeqCst) {
+            report.cancelled = true;
+            break;
+        }
         if blocked_by(&planned.apps_closed, running().as_deref()).is_some() {
             let mut result = RuleResult {
                 id: planned.id.clone(),
@@ -527,21 +686,44 @@ pub fn run_with(
             })
             .collect();
         let who = Requester::Rule(&planned.meta);
-        let batch: Vec<(&Action, Requester<'_>)> = actions.iter().map(|a| (a, who)).collect();
-        let outcomes = executor.run_batch(&batch)?;
         let mut result = RuleResult {
             id: planned.id.clone(),
             name: planned.name.clone(),
             ..RuleResult::default()
         };
-        for (item, outcome) in planned.items.iter().zip(&outcomes) {
-            tally(&mut result, item, outcome);
+        let total = planned.items.len() as u64;
+        let mut done = 0u64;
+        for (items, acts) in planned.items.chunks(BATCH).zip(actions.chunks(BATCH)) {
+            if cancel.load(Ordering::SeqCst) {
+                report.cancelled = true;
+                break;
+            }
+            let batch: Vec<(&Action, Requester<'_>)> = acts.iter().map(|a| (a, who)).collect();
+            let outcomes = executor.run_batch(&batch)?;
+            for (item, outcome) in items.iter().zip(&outcomes) {
+                tally(&mut result, item, outcome);
+            }
+            done += items.len() as u64;
+            observer(&Progress {
+                rule: planned.name.clone(),
+                rule_index,
+                rules_total: plan.rules.len(),
+                done,
+                total,
+                freed_bytes: report.freed_bytes.saturating_add(result.bytes_freed),
+                quarantined_bytes: report
+                    .quarantined_bytes
+                    .saturating_add(result.bytes_quarantined),
+            });
         }
         report.freed_bytes = report.freed_bytes.saturating_add(result.bytes_freed);
         report.quarantined_bytes = report
             .quarantined_bytes
             .saturating_add(result.bytes_quarantined);
         report.rules.push(result);
+        if report.cancelled {
+            break;
+        }
     }
     Ok(report)
 }

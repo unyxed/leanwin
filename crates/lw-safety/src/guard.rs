@@ -11,8 +11,7 @@
 //! tier and mode (S9, S10, S13), admin, what the file really is (S4, S14, D15, delete pending,
 //! changed since scan), age, quotas.
 //!
-//! Until the catalog exists (M2), a rule claims a path through its `roots` only. M2 must add the
-//! rule's `include` patterns here before any real rule is enabled.
+//! A rule claims a path through its `roots`, `include` and `exclude` (see `claim`).
 
 use std::collections::{HashMap, HashSet};
 use std::fmt;
@@ -22,6 +21,7 @@ use lw_win::fs::FileFacts;
 
 use crate::action::{Action, ActionKind, ItemIdentity};
 use crate::canonical::CanonicalPath;
+use crate::claim::{Patterns, claims};
 use crate::confine::Confinement;
 use crate::protected::{Origin, ProtectedHit, ProtectedList};
 
@@ -45,6 +45,10 @@ pub struct RuleMeta {
     pub max_mode: Mode,
     /// The folders the rule claims (its `roots`).
     pub roots: Vec<CanonicalPath>,
+    /// Patterns, relative to a root, that the rule claims (its `include`).
+    pub include: Patterns,
+    /// Patterns, relative to a root, that are never claimed (its `exclude`).
+    pub exclude: Patterns,
     /// True when the rule needs an elevated process.
     pub needs_admin: bool,
     /// Items modified more recently than this many `FILETIME` ticks ago are skipped.
@@ -464,7 +468,7 @@ fn check_rule(
     path: &CanonicalPath,
     ctx: &GuardContext,
 ) -> Result<(), Refusal> {
-    if !meta.roots.iter().any(|root| path.starts_with(root)) {
+    if !claims(&meta.roots, &meta.include, &meta.exclude, path) {
         return Err(Refusal::NotClaimed);
     }
     match meta.mode {

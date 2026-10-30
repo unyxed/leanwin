@@ -14,6 +14,7 @@ use proptest::prelude::*;
 
 use crate::action::{Action, ItemIdentity};
 use crate::canonical::CanonicalPath;
+use crate::claim::Patterns;
 use crate::confine::Confinement;
 use crate::guard::{GuardContext, Limits, Requester, RuleMeta, TargetFacts, Usage, authorize};
 use crate::path::LexicalPath;
@@ -101,6 +102,8 @@ fn setup() -> &'static (GuardContext, RuleMeta) {
             mode: Mode::Ask,
             max_mode: Mode::Auto,
             roots: vec![p("C:\\")],
+            include: Patterns::new(&["**/*"]).unwrap(),
+            exclude: Patterns::none(),
             needs_admin: false,
             min_age_ticks: None,
             quarantine_optout: false,

@@ -9,6 +9,9 @@ publish.workspace = true
 [dependencies]
 lw-core = { workspace = true }
 lw-win = { workspace = true }
+# Rule claims are glob patterns (S1). globset is the standard, well-tested matcher and supports
+# the case-insensitive matching NTFS needs; writing our own matcher in the safety crate would be riskier.
+globset = "0.4"
 
 [lints]
 workspace = true

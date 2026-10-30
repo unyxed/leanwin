@@ -6,6 +6,7 @@
 //! and each function collects every problem it finds instead of stopping at the first.
 
 use lw_core::{Mode, RuleId, Tier, ToolId};
+use lw_safety::pattern_problem;
 
 use crate::rule::{Explain, Kind, Rule};
 use crate::schema::RawRule;
@@ -52,26 +53,6 @@ fn id_is_well_formed(id: &str) -> bool {
                 && p.chars()
                     .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
         })
-}
-
-/// A relative glob: forward slashes only, no `..`, no drive letter or stream colon, no
-/// absolute start, no environment tokens.
-fn pattern_problem(pattern: &str) -> Option<&'static str> {
-    if pattern.trim().is_empty() {
-        Some("is empty")
-    } else if pattern.contains('\\') {
-        Some("uses a backslash (write patterns with /)")
-    } else if pattern.contains(':') {
-        Some("contains a colon (drive letters and streams are not allowed)")
-    } else if pattern.contains('%') {
-        Some("contains a % token")
-    } else if pattern.starts_with('/') {
-        Some("is absolute")
-    } else if pattern.split('/').any(|part| part == "..") {
-        Some("contains ..")
-    } else {
-        None
-    }
 }
 
 /// The part of a root after its token: empty, or `\folder\...` with no wildcards, `..` or

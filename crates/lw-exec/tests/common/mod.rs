@@ -14,8 +14,8 @@ use lw_core::{Mode, RuleId, Tier};
 use lw_exec::journal;
 use lw_exec::{Executor, Outcome, QuarantineRoots};
 use lw_safety::{
-    CanonicalPath, Confinement, ExtraProtected, GuardContext, ItemIdentity, Limits, ProtectedList,
-    RuleMeta, SystemLayout, canonicalize,
+    CanonicalPath, Confinement, ExtraProtected, GuardContext, ItemIdentity, Limits, Patterns,
+    ProtectedList, RuleMeta, SystemLayout, canonicalize,
 };
 use lw_testkit::TestRoot;
 use serde_json::Value;
@@ -98,6 +98,8 @@ pub fn env_with_exclusions(root_path: &Path, exclusions: &[PathBuf]) -> Env {
         mode: Mode::Ask,
         max_mode: Mode::Auto,
         roots: vec![canon(&cache)],
+        include: Patterns::new(&["**/*"]).unwrap(),
+        exclude: Patterns::none(),
         needs_admin: false,
         min_age_ticks: None,
         quarantine_optout: false,

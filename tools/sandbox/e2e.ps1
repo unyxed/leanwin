@@ -228,6 +228,32 @@ try {
         $barBack = Test-Path -LiteralPath $bar.original
         Add-Check 'purge --all --yes empties the undo store for good' (($purge.code -eq 0) -and (@($h4.waiting_in_undo_store).Count -eq 0) -and (-not $barBack)) "exit=$($purge.code)"
     }
+    # Discovery: an app no rule knows about is found, and cleaning it needs an explicit choice.
+    $unknown = "$env:LOCALAPPDATA\LwSeedUnknownApp\Cache\blob.bin"
+    $unknownSettings = "$env:LOCALAPPDATA\LwSeedUnknownApp\settings.json"
+    Write-Planted $unknown 'lwunknown:cache' $started.AddHours(-48)
+    Write-Planted $unknownSettings 'lwunknown:settings' $started.AddHours(-48)
+    $disc = Invoke-Leanwin @('discover', '--min-size-mb', '0', '--json')
+    $discJson = $null
+    try { $discJson = $disc.text | ConvertFrom-Json } catch { }
+    $mine2 = @(if ($discJson) { $discJson.found.folders | Where-Object { $_.app -eq 'LwSeedUnknownApp' } })
+    Add-Check 'discover finds an app that no rule knows' (($disc.code -eq 0) -and ($mine2.Count -eq 1)) "exit=$($disc.code), found=$($mine2.Count)"
+    $nasty = @(if ($discJson) { $discJson.found.folders | Where-Object { ($_.path -like '*\Documents\*') -or ($_.path -like '*\Desktop\*') -or ($_.path -like 'C:\Windows*') -or ($_.path -like 'C:\Program*') } })
+    Add-Check 'discover never lists Documents, Desktop, Windows or Program Files' ($nasty.Count -eq 0) "$($nasty.Count) listed"
+    if ($mine2.Count -eq 1) {
+        $foundPath = $mine2[0].path
+        $dryFound = Invoke-Leanwin @('clean', '--found', $foundPath)
+        Add-Check 'clean --found without --yes changes nothing' (($dryFound.code -eq 0) -and (Test-Path -LiteralPath $unknown)) "exit=$($dryFound.code)"
+        $refuse = Invoke-Leanwin @('clean', '--found', 'C:\Windows\System32', '--yes')
+        Add-Check 'a folder the search did not list is refused, even with --yes' (($refuse.code -eq 1) -and (Test-Path -LiteralPath 'C:\Windows\System32\kernel32.dll')) "exit=$($refuse.code)"
+        $go = Invoke-Leanwin @('clean', '--found', $foundPath, '--yes', '--json')
+        $goJson = $null
+        try { $goJson = $go.text | ConvertFrom-Json } catch { }
+        $moved = if ($goJson) { $goJson.report.rules[0] } else { $null }
+        Add-Check 'clean --found --yes moves the files to the undo store, never deletes' (($go.code -eq 0) -and $moved -and ($moved.quarantined -eq 1) -and ($moved.deleted -eq 0) -and (-not (Test-Path -LiteralPath $unknown)) -and (Test-Path -LiteralPath $unknownSettings)) "exit=$($go.code)"
+        $back = Invoke-Leanwin @('restore', $goJson.report.session, '--json')
+        Add-Check 'restore brings the found folder back' (($back.code -eq 0) -and ([IO.File]::ReadAllText($unknown) -eq 'lwunknown:cache')) "exit=$($back.code)"
+    }
     $final = (Invoke-Leanwin @('history', '--json')).text | ConvertFrom-Json
     $bad = @($final.sessions | Where-Object { $_.problem -or $_.unfinished -gt 0 })
     Add-Check 'every journal is complete and readable' (($final.sessions.Count -ge 3) -and ($bad.Count -eq 0)) "$($final.sessions.Count) sessions, $($bad.Count) incomplete"

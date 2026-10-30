@@ -344,7 +344,7 @@ impl Runtime {
         Runtime::for_drives(env, crate::undo::discover_drives(), now)
     }
 
-    fn for_drives(
+    pub(crate) fn for_drives(
         env: &Environment,
         mut drives: Vec<char>,
         now: i64,
@@ -540,7 +540,7 @@ pub fn run_with(
     Ok(report)
 }
 
-fn tally(result: &mut RuleResult, item: &Item, outcome: &Outcome) {
+pub(crate) fn tally(result: &mut RuleResult, item: &Item, outcome: &Outcome) {
     match outcome {
         Outcome::Done(Done::Quarantined { .. }) => {
             result.quarantined += 1;

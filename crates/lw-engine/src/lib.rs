@@ -11,6 +11,7 @@ use lw_catalog::Problem;
 pub mod clean;
 pub mod doctor;
 pub mod env;
+pub mod found;
 pub mod scan;
 pub mod undo;
 
@@ -23,6 +24,11 @@ pub use clean::{
 };
 pub use doctor::{Check, DoctorReport, Level, doctor};
 pub use env::{EnvError, Environment};
+pub use found::{
+    DEFAULT_MIN_BYTES, FoundError, FoundFolder, FoundPlan, FoundPlanFolder, FoundReport,
+    found_report, plan_found, run_found,
+};
+pub use lw_catalog::Catalog;
 pub use lw_catalog::embedded as embedded_catalog;
 pub use lw_features::now_filetime;
 pub use scan::{

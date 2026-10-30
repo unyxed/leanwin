@@ -1,6 +1,7 @@
 //! `leanwin.exe` entry point: argument parsing and exit codes only; the work lives in `lw-engine`.
 
 mod clean_cmd;
+mod discover_cmd;
 mod doctor_cmd;
 mod scan_cmd;
 mod strings;
@@ -26,6 +27,8 @@ enum Command {
     Scan(ScanArgs),
     #[command(about = strings::CLEAN_ABOUT)]
     Clean(CleanArgs),
+    #[command(about = strings::DISCOVER_ABOUT)]
+    Discover(DiscoverArgs),
     #[command(about = strings::HISTORY_ABOUT)]
     History(JsonArgs),
     #[command(about = strings::RESTORE_ABOUT)]
@@ -64,8 +67,18 @@ struct CleanArgs {
     all_rules: bool,
     #[arg(long, value_enum, help = strings::TIER_HELP)]
     tier: Option<TierArg>,
+    #[arg(long, value_name = "PATH", help = strings::FOUND_HELP)]
+    found: Vec<String>,
     #[arg(long, help = strings::YES_HELP)]
     yes: bool,
+    #[arg(long, help = strings::JSON_HELP)]
+    json: bool,
+}
+
+#[derive(Args)]
+struct DiscoverArgs {
+    #[arg(long, value_name = "MIB", help = strings::MIN_SIZE_HELP)]
+    min_size_mb: Option<u64>,
     #[arg(long, help = strings::JSON_HELP)]
     json: bool,
 }
@@ -134,6 +147,17 @@ fn main() -> ExitCode {
         Some(Command::Scan(args)) => {
             finish(scan_cmd::run(args.json, args.rule).map(|text| Output { text, code: 0 }))
         }
+        Some(Command::Clean(args)) if !args.found.is_empty() => {
+            if args.rules.is_empty() && !args.all_rules && args.tier.is_none() {
+                finish(discover_cmd::clean_found_command(
+                    &args.found,
+                    args.yes,
+                    args.json,
+                ))
+            } else {
+                finish(Err(strings::FOUND_ALONE.to_string()))
+            }
+        }
         Some(Command::Clean(args)) => finish(clean_cmd::run_command(&clean_cmd::Options {
             rules: args.rules,
             all_rules: args.all_rules,
@@ -141,6 +165,9 @@ fn main() -> ExitCode {
             yes: args.yes,
             json: args.json,
         })),
+        Some(Command::Discover(args)) => {
+            finish(discover_cmd::discover_command(args.min_size_mb, args.json))
+        }
         Some(Command::History(args)) => finish(undo_cmd::history_command(args.json)),
         Some(Command::Restore(args)) => finish(undo_cmd::restore_command(
             &args.session,

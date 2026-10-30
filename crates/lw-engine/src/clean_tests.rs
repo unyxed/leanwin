@@ -1,111 +1,6 @@
-use std::collections::HashSet;
-
 use super::*;
-use lw_catalog::Tokens;
-use lw_safety::{Confinement, Limits, canonicalize};
-use lw_testkit::TestRoot;
-
-fn rule(id: &str, tier: &str, extra: &str) -> String {
-    format!(
-        r#"
-[[rule]]
-id = "{id}"
-name = "Rule {id}"
-group = "Tests"
-tier = "{tier}"
-default_mode = "ask"
-max_mode = "ask"
-kind = "paths"
-roots = ['%LOCALAPPDATA%\{id}']
-include = ["**/*"]
-evidence = "test"
-verified = true
-{extra}
-[rule.explain]
-what = "Test data."
-effect = "None."
-returns = "Never."
-"#
-    )
-}
-
-fn catalog() -> Catalog {
-    let text = [
-        rule("safe.one", "safe", ""),
-        rule("safe.two", "safe", ""),
-        rule("mod.keep", "moderate", ""),
-        rule(
-            "mod.delete",
-            "moderate",
-            "quarantine = false\nquarantine_optout_reason = \"only diagnostics\"",
-        ),
-        rule(
-            "safe.off",
-            "safe",
-            "enabled = false\nnote = \"not checked yet\"",
-        ),
-    ]
-    .concat();
-    let tool_rule = r#"
-[[rule]]
-id = "safe.tool"
-name = "Tool rule"
-group = "Tests"
-tier = "safe"
-default_mode = "ask"
-max_mode = "ask"
-kind = "tool"
-tool = "npm-cache-clean"
-evidence = "test"
-verified = true
-[rule.explain]
-what = "Test data."
-effect = "None."
-returns = "Never."
-"#;
-    Catalog::parse(&[("a.toml", &text), ("b.toml", tool_rule)]).unwrap()
-}
-
-fn setup() -> (TestRoot, Catalog, Environment) {
-    let root = TestRoot::new().unwrap();
-    let mut env = Environment::detect().unwrap();
-    env.tokens = Tokens::new().with("LOCALAPPDATA", root.path().to_str().unwrap());
-    (root, catalog(), env)
-}
-
-fn pick(ids: &[&str]) -> Selection {
-    Selection {
-        rules: ids.iter().map(|s| (*s).to_string()).collect(),
-        ..Selection::default()
-    }
-}
-
-fn runtime_for(root: &TestRoot, env: &Environment, session: &str) -> Runtime {
-    let canon = canonicalize(root.path().to_str().unwrap()).unwrap();
-    root.mkdir("journal").unwrap();
-    root.mkdir("undo").unwrap();
-    let drive = canon.drive();
-    Runtime {
-        ctx: GuardContext {
-            protected: env.protected.clone(),
-            confinement: Confinement::for_this_build(false)
-                .with_test_root(canon)
-                .unwrap(),
-            elevated: false,
-            now: now_filetime(),
-            limits: Limits::standard(),
-            large_run_confirmed: HashSet::new(),
-        },
-        journal_dir: root.path().join("journal"),
-        quarantine: QuarantineRoots::new().with_root(drive, root.path().join("undo")),
-        session: session.to_string(),
-    }
-}
-
-fn plan_for(root: &TestRoot, env: &Environment, catalog: &Catalog, sel: &Selection) -> Plan {
-    let _ = root;
-    build_plan(catalog, env, sel, now_filetime()).unwrap()
-}
+use crate::test_support::{pick, plan_for, runtime_for, setup};
+use lw_safety::canonicalize;
 
 #[test]
 fn choosing_nothing_is_an_error_and_never_means_everything() {
@@ -128,7 +23,7 @@ fn a_safe_rule_plans_direct_deletion_with_counts() {
     let (root, catalog, env) = setup();
     root.write("safe.one/a.tmp", b"aaaa").unwrap();
     root.write("safe.one/sub/b.tmp", b"bb").unwrap();
-    let plan = plan_for(&root, &env, &catalog, &pick(&["safe.one"]));
+    let plan = plan_for(&env, &catalog, &pick(&["safe.one"]));
     assert_eq!(plan.rules.len(), 1);
     let one = &plan.rules[0];
     assert_eq!(one.removal, Removal::Delete);
@@ -141,7 +36,7 @@ fn a_moderate_rule_quarantines_files_and_leaves_folders_out() {
     let (root, catalog, env) = setup();
     root.write("mod.keep/a.bin", b"aaaa").unwrap();
     root.write("mod.keep/sub/b.bin", b"bb").unwrap();
-    let plan = plan_for(&root, &env, &catalog, &pick(&["mod.keep"]));
+    let plan = plan_for(&env, &catalog, &pick(&["mod.keep"]));
     let keep = &plan.rules[0];
     assert_eq!(keep.removal, Removal::Quarantine);
     assert_eq!((keep.files, keep.folders), (2, 0));
@@ -151,7 +46,7 @@ fn a_moderate_rule_quarantines_files_and_leaves_folders_out() {
 fn a_moderate_rule_with_a_documented_opt_out_deletes() {
     let (root, catalog, env) = setup();
     root.write("mod.delete/a.bin", b"aaaa").unwrap();
-    let plan = plan_for(&root, &env, &catalog, &pick(&["mod.delete"]));
+    let plan = plan_for(&env, &catalog, &pick(&["mod.delete"]));
     assert_eq!(plan.rules[0].removal, Removal::Delete);
 }
 
@@ -190,7 +85,7 @@ fn all_rules_and_a_tier_pick_by_tier() {
 fn a_dry_run_changes_nothing() {
     let (root, catalog, env) = setup();
     let file = root.write("safe.one/a.tmp", b"aaaa").unwrap();
-    let plan = plan_for(&root, &env, &catalog, &pick(&["safe.one"]));
+    let plan = plan_for(&env, &catalog, &pick(&["safe.one"]));
     assert_eq!(plan.rules[0].files, 1);
     assert!(file.exists());
 }
@@ -202,7 +97,7 @@ fn running_a_safe_plan_deletes_only_what_the_rule_claims() {
     let b = root.write("safe.one/sub/b.tmp", b"bb").unwrap();
     let other = root.write("safe.two/keep.tmp", b"zz").unwrap();
     let outside = root.write("elsewhere/keep.txt", b"zz").unwrap();
-    let plan = plan_for(&root, &env, &catalog, &pick(&["safe.one"]));
+    let plan = plan_for(&env, &catalog, &pick(&["safe.one"]));
     let report = run(&plan, &runtime_for(&root, &env, "s1")).unwrap();
     assert!(!a.exists() && !b.exists());
     assert!(
@@ -225,7 +120,7 @@ fn running_a_safe_plan_deletes_only_what_the_rule_claims() {
 fn running_a_moderate_plan_moves_files_into_the_undo_store() {
     let (root, catalog, env) = setup();
     let a = root.write("mod.keep/a.bin", b"aaaa").unwrap();
-    let plan = plan_for(&root, &env, &catalog, &pick(&["mod.keep"]));
+    let plan = plan_for(&env, &catalog, &pick(&["mod.keep"]));
     let report = run(&plan, &runtime_for(&root, &env, "s2")).unwrap();
     assert!(!a.exists());
     assert_eq!(report.rules[0].quarantined, 1);
@@ -241,7 +136,7 @@ fn running_a_moderate_plan_moves_files_into_the_undo_store() {
 fn a_file_that_changed_after_the_scan_is_left_alone() {
     let (root, catalog, env) = setup();
     let a = root.write("safe.one/a.tmp", b"aaaa").unwrap();
-    let plan = plan_for(&root, &env, &catalog, &pick(&["safe.one"]));
+    let plan = plan_for(&env, &catalog, &pick(&["safe.one"]));
     root.write("safe.one/a.tmp", b"changed and longer").unwrap();
     let report = run(&plan, &runtime_for(&root, &env, "s3")).unwrap();
     assert!(a.exists());
@@ -253,7 +148,7 @@ fn a_file_that_changed_after_the_scan_is_left_alone() {
 fn outside_the_confinement_nothing_happens() {
     let (root, catalog, env) = setup();
     let a = root.write("safe.one/a.tmp", b"aaaa").unwrap();
-    let plan = plan_for(&root, &env, &catalog, &pick(&["safe.one"]));
+    let plan = plan_for(&env, &catalog, &pick(&["safe.one"]));
     let mut runtime = runtime_for(&root, &env, "s4");
     runtime.ctx.confinement = Confinement::for_this_build(false);
     let report = run(&plan, &runtime).unwrap();
@@ -265,7 +160,7 @@ fn outside_the_confinement_nothing_happens() {
 fn the_report_counts_everything_that_was_not_done() {
     let (root, catalog, env) = setup();
     root.write("safe.one/a.tmp", b"aaaa").unwrap();
-    let plan = plan_for(&root, &env, &catalog, &pick(&["safe.one"]));
+    let plan = plan_for(&env, &catalog, &pick(&["safe.one"]));
     root.remove("safe.one/a.tmp").unwrap();
     let report = run(&plan, &runtime_for(&root, &env, "s5")).unwrap();
     assert_eq!(report.rules[0].skipped.get("gone"), Some(&1));

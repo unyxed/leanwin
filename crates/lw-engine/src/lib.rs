@@ -9,18 +9,29 @@ use std::fmt;
 use lw_catalog::Problem;
 
 pub mod clean;
+pub mod doctor;
 pub mod env;
 pub mod scan;
+pub mod undo;
+
+#[cfg(test)]
+mod test_support;
 
 pub use clean::{
     CleanRequestError, ExitCode, LeftOut, Plan, PlannedRule, Removal, RuleResult, RunReport,
     Runtime, Selection, build_plan, plan_this_pc, run, session_id,
 };
+pub use doctor::{Check, DoctorReport, Level, doctor};
 pub use env::{EnvError, Environment};
+pub use lw_catalog::embedded as embedded_catalog;
 pub use lw_features::now_filetime;
 pub use scan::{
     RuleReport, ScanReport, ScanRequest, ScanRequestError, SkipReport, Status, scan_catalog,
     scan_this_pc,
+};
+pub use undo::{
+    DEFAULT_RETENTION_DAYS, PurgeReport, PurgeScope, RestoreError, RestoreFailure, RestoredItem,
+    SessionSummary, WaitingItem, history, purge, restore, waiting_items,
 };
 
 /// Why an engine operation failed before it could produce an answer.

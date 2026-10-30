@@ -54,6 +54,46 @@ fn quarantine(f: &common::Fixture, exec: &mut lw_exec::Executor<'_>, file: &Path
 }
 
 #[test]
+fn items_quarantined_in_one_batch_get_their_own_numbers_in_the_manifest() {
+    let f = fixture();
+    let first = f.root.write("cache\\a.txt", b"first").unwrap();
+    let second = f.root.write("cache\\b.txt", b"second").unwrap();
+    let third = f.root.write("cache\\c.txt", b"third").unwrap();
+    let actions: Vec<Action> = [&first, &second, &third]
+        .iter()
+        .map(|path| Action::Quarantine(identity(path)))
+        .collect();
+    let batch: Vec<_> = actions
+        .iter()
+        .map(|action| (action, Requester::Rule(&f.meta)))
+        .collect();
+    let mut exec = f.executor("batch-numbers");
+    for outcome in exec.run_batch(&batch).unwrap() {
+        assert!(matches!(outcome, Outcome::Done(Done::Quarantined { .. })));
+    }
+
+    // Each manifest number must name the folder the item really sits in, so a restore by number
+    // brings back that item and no other.
+    let entries = manifest(&f, "batch-numbers");
+    let numbers: Vec<u64> = entries.iter().filter_map(|e| e["n"].as_u64()).collect();
+    assert_eq!(numbers, [1, 2, 3]);
+    for entry in &entries {
+        let n = entry["n"].as_u64().unwrap();
+        let stored = entry["stored"].as_str().unwrap();
+        assert!(
+            stored.contains(&format!("\\batch-numbers\\{n}\\")),
+            "item {n} is stored at {stored}"
+        );
+    }
+    let outcome = exec
+        .restore("batch-numbers", 2, Requester::Rule(&f.meta))
+        .unwrap();
+    assert_eq!(restored_to(&outcome), second);
+    assert_eq!(fs::read(&second).unwrap(), b"second");
+    assert!(!first.exists() && !third.exists());
+}
+
+#[test]
 fn a_restored_file_is_identical_down_to_contents_times_and_attributes() {
     let f = fixture();
     let file = f.root.write("cache\\report.txt", b"the contents").unwrap();

@@ -172,7 +172,7 @@ fn removal_for(rule: &Rule) -> Option<Removal> {
     }
 }
 
-fn meta_for(rule: &Rule, claim: &Claim) -> RuleMeta {
+pub(crate) fn meta_for(rule: &Rule, claim: &Claim) -> RuleMeta {
     RuleMeta {
         id: rule.id.clone(),
         tier: rule.tier,
@@ -282,14 +282,27 @@ impl Runtime {
     /// confinement follows the build (S16), and the undo store sits on every drive the plan
     /// touches.
     pub fn this_pc(env: &Environment, plan: &Plan, now: i64) -> Result<Runtime, EngineError> {
-        let journal_dir = PathBuf::from(&env.local_app_data)
-            .join("LeanWin")
-            .join("journal");
-        let mut drives: Vec<char> = plan
+        let drives = plan
             .rules
             .iter()
             .flat_map(|r| r.items.iter().map(|i| i.identity.path.drive()))
             .collect();
+        Runtime::for_drives(env, drives, now)
+    }
+
+    /// The same setup for history, restore and purge: the undo store of every drive that has one.
+    pub fn for_undo(env: &Environment, now: i64) -> Result<Runtime, EngineError> {
+        Runtime::for_drives(env, crate::undo::discover_drives(), now)
+    }
+
+    fn for_drives(
+        env: &Environment,
+        mut drives: Vec<char>,
+        now: i64,
+    ) -> Result<Runtime, EngineError> {
+        let journal_dir = PathBuf::from(&env.local_app_data)
+            .join("LeanWin")
+            .join("journal");
         drives.sort_unstable();
         drives.dedup();
         let mut quarantine = QuarantineRoots::new();

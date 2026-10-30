@@ -23,13 +23,23 @@ M2 done so far (all on `m2-catalog`, `cargo xtask check` green):
 - `lw-cli`: `clean [--rule ID]... [--all-rules] [--tier safe|moderate] [--yes] [--json]`. No selection is an error.
   Without `--yes` it prints the plan (dry run). Verified read-only on the owner's PC: `clean --tier safe` plans
   3.9 GiB, same as the scan.
+- `lw-engine::undo`: `history` (counts per session from the journals), `waiting_items` (undo store contents),
+  `restore` (checked for the rule that moved the item; never overwrites), `purge` (expired or all).
+  `lw-engine::doctor`: build/confinement, admin (new `lw_win::process::is_elevated`), rule list vs protected
+  list, history damage/interruptions, undo store. CLI: `history`, `restore SESSION [ITEM]...`,
+  `quarantine purge --expired | --all [--yes]` (`--all` without `--yes` is a dry run), `doctor`. All take `--json`.
+- **Bug found and fixed in the M1 Executor:** items quarantined in one batch all got the same number in the
+  manifest (the counter was read after the whole batch was planned), so restore by number could not tell them
+  apart. Fixed by fixing each item's number when it is planned; regression test in `lw-exec/tests/undo.rs`.
+- Known gap: `discover_drives` checks `X:\.leanwin\quarantine` for every letter A-Z (read-only metadata calls);
+  a disconnected network drive could make that slow. Revisit with a fixed-drives-only filter.
 - `lw-testkit::TestRoot::remove` added (tests must not use fs mutation APIs; the forbidden-API scan covers tests).
 - Rule: no unit test may run the `--yes` path against the real PC (a release-mode test run would delete real files).
 
 M2 still to do, in order: (1) the remaining rules (browsers, Electron apps, dev caches via the `tool` kind,
 Steam, windows.wer user part), each observed on the owner's PC or shipped disabled. (2) `apps_closed`
-detection (needs a process listing in lw-win; the plan does not check it yet). (3) CLI `history`, `restore`,
-`quarantine purge`, `doctor` (the `clean` command and engine run are done). (4) Config file with modes
+detection (needs a process listing in lw-win; the plan does not check it yet). (3) DONE: `clean`, `history`,
+`restore`, `quarantine purge`, `doctor`. (4) Config file with modes
 per rule (S9 validation; today a rule runs in its catalog starting mode). (5) Sandbox e2e that seeds and
 cleans every rule through the real exe. (6) `docs/reports/M2.md` with the owner acceptance checklist.
 

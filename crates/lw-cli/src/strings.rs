@@ -72,3 +72,40 @@ pub const TIER_HELP: &str = "Only rules of this tier.";
 /// Help for `--rule` on `clean`.
 pub const CLEAN_RULE_HELP: &str =
     "Clean this rule (repeat for more, for example `--rule user.temp`).";
+
+/// Help for the history command.
+pub const HISTORY_ABOUT: &str = "Show what LeanWin did before and what can still be undone.";
+/// Help for the restore command.
+pub const RESTORE_ABOUT: &str =
+    "Put items back from the undo store, where they came from. Never overwrites.";
+/// Help for `restore`'s session argument.
+pub const SESSION_HELP: &str = "The session to restore from (see the history command).";
+/// Help for `restore`'s item arguments.
+pub const ITEMS_HELP: &str = "Only these item numbers; leave out for the whole session.";
+/// Help for the quarantine command group.
+pub const QUARANTINE_ABOUT: &str = "Manage the undo store.";
+/// Help for the purge command.
+pub const PURGE_ABOUT: &str = "Empty the undo store for good: old items, or everything.";
+/// Help for `--expired`.
+pub const EXPIRED_HELP: &str = "Remove only items that waited longer than the keep time (7 days).";
+/// Help for `--all` on purge.
+pub const PURGE_ALL_HELP: &str = "Remove everything in the undo store (needs --yes).";
+/// Help for the doctor command.
+pub const DOCTOR_ABOUT: &str = "Check that LeanWin is healthy. Changes nothing.";
+
+/// Said by purge when no choice was made.
+pub const PURGE_CHOOSE: &str =
+    "Choose --expired (old items only) or --all (everything, needs --yes).";
+/// Said when there is no history yet.
+pub const NO_HISTORY: &str = "Nothing has been cleaned yet.";
+/// First line of the history.
+pub const HISTORY_HEADER: &str = "What LeanWin did, newest first:";
+/// A session in which nothing was recorded.
+pub const NOTHING_HAPPENED: &str = "nothing happened";
+/// After the version in the doctor report.
+pub const DOCTOR_HEADER: &str = "self-check. This only looks; nothing is changed.";
+/// Doctor verdict, healthy.
+pub const DOCTOR_HEALTHY: &str = "Everything looks fine.";
+/// Doctor verdict, not healthy.
+pub const DOCTOR_PROBLEMS: &str =
+    "Something needs attention: LeanWin will not clean until it is fixed.";

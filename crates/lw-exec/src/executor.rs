@@ -104,6 +104,8 @@ pub struct Executor<'a> {
 
 /// Where a quarantined item will go.
 struct QuarantinePlan {
+    /// This item's number within the session, fixed when the batch is planned.
+    n: u64,
     root: PathBuf,
     folder: PathBuf,
     destination: PathBuf,
@@ -218,10 +220,12 @@ impl<'a> Executor<'a> {
             .ok_or("no_quarantine_root")?
             .to_path_buf();
         let name = identity.path.file_name().ok_or("no_file_name")?;
-        let folder = item_folder(&root, &self.session, self.next_item);
+        let n = self.next_item;
+        let folder = item_folder(&root, &self.session, n);
         self.next_item += 1;
         let destination = folder.join(name);
         Ok(QuarantinePlan {
+            n,
             root,
             folder,
             destination,
@@ -298,7 +302,7 @@ impl<'a> Executor<'a> {
         }
         let identity = approved.identity();
         let manifest = json!({
-            "n": self.next_item - 1,
+            "n": plan.n,
             "original": identity.path.to_string(),
             "stored": plan.destination.display().to_string(),
             "size": identity.size,

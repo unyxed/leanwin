@@ -48,6 +48,78 @@ impl Mode {
     pub const ALL: [Mode; 3] = [Mode::Off, Mode::Ask, Mode::Auto];
 }
 
+/// The fixed allowlist of programs a `tool` rule may ask the Executor to run (invariant S6).
+///
+/// A catalog names a tool by its text id; anything not listed here is a build failure. The
+/// arguments of each tool are fixed in the Executor, never taken from the catalog or the user.
+/// Only the developer-cache tools exist so far; the Windows system tools arrive with M5.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ToolId {
+    /// `npm cache clean --force`.
+    NpmCacheClean,
+    /// `pnpm store prune`.
+    PnpmStorePrune,
+    /// `yarn cache clean`.
+    YarnCacheClean,
+    /// `bun pm cache rm`.
+    BunCacheRm,
+    /// `pip cache purge`.
+    PipCachePurge,
+    /// `uv cache prune`.
+    UvCachePrune,
+    /// `dotnet nuget locals http-cache --clear`.
+    DotnetNugetHttpCache,
+    /// `dotnet nuget locals plugins-cache --clear`.
+    DotnetNugetPluginsCache,
+    /// `dotnet nuget locals global-packages --clear`.
+    DotnetNugetGlobalPackages,
+    /// `go clean -cache`.
+    GoCleanCache,
+    /// `go clean -modcache`.
+    GoCleanModCache,
+}
+
+impl ToolId {
+    /// Every tool, for exhaustive tests.
+    pub const ALL: [ToolId; 11] = [
+        ToolId::NpmCacheClean,
+        ToolId::PnpmStorePrune,
+        ToolId::YarnCacheClean,
+        ToolId::BunCacheRm,
+        ToolId::PipCachePurge,
+        ToolId::UvCachePrune,
+        ToolId::DotnetNugetHttpCache,
+        ToolId::DotnetNugetPluginsCache,
+        ToolId::DotnetNugetGlobalPackages,
+        ToolId::GoCleanCache,
+        ToolId::GoCleanModCache,
+    ];
+
+    /// The id used in catalog files.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            ToolId::NpmCacheClean => "npm-cache-clean",
+            ToolId::PnpmStorePrune => "pnpm-store-prune",
+            ToolId::YarnCacheClean => "yarn-cache-clean",
+            ToolId::BunCacheRm => "bun-cache-rm",
+            ToolId::PipCachePurge => "pip-cache-purge",
+            ToolId::UvCachePrune => "uv-cache-prune",
+            ToolId::DotnetNugetHttpCache => "dotnet-nuget-http-cache",
+            ToolId::DotnetNugetPluginsCache => "dotnet-nuget-plugins-cache",
+            ToolId::DotnetNugetGlobalPackages => "dotnet-nuget-global-packages",
+            ToolId::GoCleanCache => "go-clean-cache",
+            ToolId::GoCleanModCache => "go-clean-modcache",
+        }
+    }
+
+    /// Looks a catalog id up. Unknown ids are `None`, never a guess.
+    #[must_use]
+    pub fn parse(text: &str) -> Option<ToolId> {
+        ToolId::ALL.into_iter().find(|t| t.as_str() == text)
+    }
+}
+
 /// Stable id of a catalog rule, such as `browser.chrome-cache`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct RuleId(String);
@@ -134,6 +206,16 @@ mod tests {
         let id = RuleId::new("browser.chrome-cache");
         assert_eq!(id.as_str(), "browser.chrome-cache");
         assert_eq!(id.to_string(), "browser.chrome-cache");
+    }
+
+    #[test]
+    fn s6_tool_ids_round_trip_and_unknown_ones_are_not_guessed() {
+        for tool in ToolId::ALL {
+            assert_eq!(ToolId::parse(tool.as_str()), Some(tool));
+        }
+        assert_eq!(ToolId::parse("powershell"), None);
+        assert_eq!(ToolId::parse("NPM-CACHE-CLEAN"), None);
+        assert_eq!(ToolId::parse(""), None);
     }
 
     #[test]

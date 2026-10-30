@@ -375,6 +375,8 @@ version = "0.1.0"
 dependencies = [
  "lw-core",
  "lw-safety",
+ "serde",
+ "toml",
 ]
 
 [[package]]

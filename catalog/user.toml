@@ -57,3 +57,20 @@ verified = true
 what = "Memory snapshots that Windows saves when a program crashes, so the crash can be investigated."
 effect = "You can no longer send an old crash to a developer for analysis. Nothing else changes."
 returns = "A new dump is saved only if a program crashes again."
+
+[[rule]]
+id = "windows.wer"
+name = "Windows error reports (your account)"
+group = "Temporary files"
+tier = "safe"
+default_mode = "ask"
+max_mode = "auto"
+kind = "paths"
+roots = ['%LOCALAPPDATA%\Microsoft\Windows\WER']
+include = ["{ReportArchive,ReportQueue,Temp}/**"]
+enabled = false
+note = "Shipped disabled: the folders do not exist on the owner's PC, so they could not be observed. The shared part under ProgramData needs administrator rights and arrives with M5. Enable after confirming on a PC that has them."
+[rule.explain]
+what = "Reports Windows saved after programs crashed, waiting to be sent to Microsoft."
+effect = "Old crash reports disappear. Nothing else changes."
+returns = "Windows writes a new report only if something crashes again."

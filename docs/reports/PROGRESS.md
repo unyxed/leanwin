@@ -3,7 +3,14 @@
 Read this first at the start of every session. Update it at the end.
 
 ## Current milestone
-**M2: Catalog + Clean + CLI, in progress** on branch `m2-catalog` (local only, not pushed). The owner
+**M2: DONE, waiting for the owner's acceptance** (`docs/reports/M2.md` has the checklist). Branch
+`m2-catalog`, local only, not pushed; merge to `main` after acceptance. Sandbox PASSED 61/61, `cargo xtask
+check` green, 400 tests. **Do not start M3 until the owner accepts.** Questions pending for the owner (in the
+report): confirm T18 (dev caches clean folders directly, tool-running deferred) and D17 (D16 applied to
+browser/app caches). Everything below under "M2 still to do" is now finished except the items the report
+lists as gaps (tool-running, `shader.steam`, ProgramData WER).
+
+(Older notes follow.) The owner
 accepted M1 and said "go M2"; M1 is merged into `main` locally (not pushed yet). Recycle staying
 disabled until M4 (T16) is confirmed by the owner.
 

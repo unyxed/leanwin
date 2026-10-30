@@ -54,12 +54,15 @@ tests pass; link-trap and TOCTOU tests pass; the sandbox e2e plants traps and ru
 against them, with the protection manifest unchanged.
 
 ## M2: Catalog + Clean (user-level rules) + CLI
-- [ ] Rule schema + validation (`CATALOG.md` §1), embedded catalog, seed fixtures generated from it.
-- [ ] `paths` and `tool` rule kinds. Rules from `CATALOG.md` §2.1 (user-level), §2.2 (`crash.user`),
-      §2.3, §2.4, §2.5. Each one verified (evidence recorded) or shipped disabled.
-- [ ] `apps_closed` detection, locked-file skips, age filters.
-- [ ] CLI: `scan`, `clean` (dry run by default), `history`, `restore`, `quarantine purge`, `doctor`, `--json`.
-- [ ] Config file with modes per rule (Auto validation S9).
+- [x] Rule schema + validation (`CATALOG.md` §1), embedded catalog, seed fixtures checked against it
+      (`tools/sandbox/seeds.json`, kept in step by a test).
+- [x] `paths` rules; the `tool` kind is in the schema and validated, but running tools is deferred (T18).
+      Rules from `CATALOG.md` §2.1 (user-level), §2.2 (`crash.user`), §2.3, §2.4, §2.5: each verified
+      (evidence recorded) or shipped disabled. Not shipped: `shader.steam` (Program Files is protected)
+      and the ProgramData part of `windows.wer` (admin, M5).
+- [x] `apps_closed` detection, locked-file skips, age filters.
+- [x] CLI: `scan`, `clean` (dry run by default), `history`, `restore`, `quarantine purge`, `doctor`, `--json`.
+- [x] Config file with modes per rule (Auto validation S9).
 
 **Done when:** sandbox e2e seeds and cleans every M2 rule and passes. A read-only `leanwin scan --json` on
 the owner's machine produces plausible numbers (recorded in the report). Acceptance checklist uses the CLI.

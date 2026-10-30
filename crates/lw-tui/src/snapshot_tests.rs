@@ -124,6 +124,7 @@ fn overview() -> Overview {
         problems: Vec::new(),
         quarantine_days: 7,
         exclusions: vec!["D:\\Games".into()],
+        remembered: vec!["C:\\Users\\testuser\\AppData\\Roaming\\OtherTool\\Code Cache".into()],
         confined: false,
     }
 }
@@ -197,6 +198,7 @@ fn found() -> FoundReport {
                 files: 120,
                 bytes: 640 * MIB,
                 newest: NOW,
+                remembered: false,
             },
             FoundFolder {
                 app: "OtherTool".into(),
@@ -204,6 +206,7 @@ fn found() -> FoundReport {
                 files: 18,
                 bytes: 24 * MIB,
                 newest: NOW,
+                remembered: true,
             },
         ],
         total_bytes: 664 * MIB,
@@ -400,6 +403,8 @@ impl Backend for Fake {
             }
             SettingsChange::Days(d) => o.quarantine_days = d,
             SettingsChange::Exclude(p) => o.exclusions.push(p),
+            SettingsChange::Remember(p) => o.remembered.push(p),
+            SettingsChange::Forget(p) => o.remembered.retain(|r| *r != p),
         }
         Ok(o.clone())
     }
@@ -833,4 +838,24 @@ fn clicking_the_sidebar_changes_screen() {
         modifiers: KeyModifiers::NONE,
     }));
     assert_eq!(d.app.screen, Screen::Settings);
+}
+
+#[test]
+fn r_remembers_a_found_folder_and_says_so_only_there() {
+    let backend = Fake::new();
+    let mut d = driver(&backend, (100, 30), ColorMode::Basic16);
+    d.send(key('2'));
+    d.send(key('R')); // on a rule: only a hint
+    assert!(
+        d.app
+            .toast
+            .as_deref()
+            .is_some_and(|t| t.contains("Found by LeanWin"))
+    );
+    for _ in 0..6 {
+        d.send(key('j'));
+    }
+    d.send(key('R')); // on a found folder
+    assert_eq!(d.app.toast.as_deref(), Some("Saved."));
+    assert_eq!(d.app.overview.ready().unwrap().remembered.len(), 2);
 }

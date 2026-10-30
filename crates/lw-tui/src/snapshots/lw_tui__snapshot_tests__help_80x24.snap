@@ -10,17 +10,17 @@ expression: render(&d.app)
 │ │Space            tick          Tab     switch sidebar / main              │─┐
 │ │1-4              jump to Home, Clean, History, Settings                   │ │
 │ │/ filter   s sort   m change mode   a tick all   n untick all             │ │
-│ │c                plan a clean from what is ticked                         │ │
-│ │Esc or q         back           ?       this help      Ctrl+C  quit       │ │
-│ │Mouse: click a row or a sidebar entry; the wheel scrolls.                 │─┘
-│ │                                                                          │─┐
+│ │c                plan a clean from what is ticked    R  remember a found  │ │
+│ │folder                                                                    │ │
+│ │Esc or q         back           ?       this help      Ctrl+C  quit       │─┘
+│ │Mouse: click a row or a sidebar entry; the wheel scrolls.                 │─┐
+│ │                                                                          │ │
 │ │Safe     comes back by itself. Deleted, nothing to undo.                  │ │
 │ │Mod      you lose something small. Moved to the undo store first.         │ │
-│ │Ask      shows a plan and waits for you.     Off  never touched.          │ │
-│ │Undo store   where removed files wait (default 7 days) before             │─┘
-│ │         they are really gone. Restore them from History.                 │─┐
-│ │                                                                          │d│
-│ │Esc closes this.                                                          │ │
+│ │Ask      shows a plan and waits for you.     Off  never touched.          │─┘
+│ │Undo store   where removed files wait (default 7 days) before             │─┐
+│ │         they are really gone. Restore them from History.                 │d│
+│ │                                                                          │ │
 │ └──────────────────────────────────────────────────────────────────────────┘ │
 │            ││                                                                │
 │? help      ││                                                                │
@@ -49,7 +49,7 @@ CBABBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBABC
 CBABBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBACC
 CBABBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBACC
 CBABBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBABC
-CBACCCCCCCCCCCCCCCCBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBABC
+CBABBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBABC
 CBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABC
 CBBBBBBBBBBBBCCBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBC
 CCCCCCCBBBBBBCCBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBC

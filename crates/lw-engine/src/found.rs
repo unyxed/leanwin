@@ -35,6 +35,9 @@ pub struct FoundFolder {
     pub bytes: u64,
     /// When something in it last changed (Windows `FILETIME`).
     pub newest: i64,
+    /// True when the user asked LeanWin to keep offering this folder (it is listed even when it
+    /// is small). It is still cleaned only through the found-folder path.
+    pub remembered: bool,
 }
 
 impl FoundFolder {
@@ -45,6 +48,7 @@ impl FoundFolder {
             files: candidate.files.len() as u64,
             bytes: candidate.bytes,
             newest: candidate.newest,
+            remembered: false,
         }
     }
 }
@@ -103,8 +107,27 @@ fn search(catalog: &Catalog, env: &Environment, min_bytes: u64) -> lw_features::
 /// Searches this PC (read-only) and reports what was found.
 #[must_use]
 pub fn found_report(catalog: &Catalog, env: &Environment, min_bytes: u64) -> FoundReport {
-    let found = search(catalog, env, min_bytes);
-    let folders: Vec<FoundFolder> = found.candidates.iter().map(FoundFolder::of).collect();
+    let remembered = env.settings.remembered();
+    // A remembered folder is listed whatever its size, so the search must not cut it off.
+    let found = search(
+        catalog,
+        env,
+        if remembered.is_empty() { min_bytes } else { 0 },
+    );
+    let is_remembered = |path: &str| {
+        let wanted = normalized(path);
+        remembered.iter().any(|r| normalized(r) == wanted)
+    };
+    let folders: Vec<FoundFolder> = found
+        .candidates
+        .iter()
+        .map(FoundFolder::of)
+        .map(|mut f| {
+            f.remembered = is_remembered(&f.path);
+            f
+        })
+        .filter(|f| f.bytes >= min_bytes || f.remembered)
+        .collect();
     FoundReport {
         total_bytes: folders.iter().map(|f| f.bytes).sum(),
         folders,
@@ -178,7 +201,7 @@ impl FoundPlan {
     }
 }
 
-fn normalized(path: &str) -> String {
+pub(crate) fn normalized(path: &str) -> String {
     path.replace('/', "\\")
         .trim_end_matches('\\')
         .to_lowercase()

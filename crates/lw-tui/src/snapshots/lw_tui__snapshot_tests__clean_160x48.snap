@@ -15,8 +15,8 @@ expression: render(&d.app)
 │            ││ Browsers and apps                                                                                        ││                                    │
 │            ││     [safe] Microsoft Edge cache                                                     not on this PC  Ask  ││Mode: Ask                           │
 │            ││ Found by LeanWin: cache-like folders no rule covers                                                      ││Removed files are deleted (they     │
-│            ││ [ ] ExampleApp  C:\Users\testuser\AppData\Local\ExampleApp\Cache                          120  640.0 MiB ││regenerate by themselves).          │
-│            ││ [ ] OtherTool  C:\Users\testuser\AppData\Roaming\OtherTool\Code Cache                      18   24.0 MiB ││Found now: 30 item(s), 213.0 MiB    │
+│            ││ [ ]  ExampleApp  C:\Users\testuser\AppData\Local\ExampleApp\Cache                          120  640.0 MiB││regenerate by themselves).          │
+│            ││ [ ] *OtherTool  C:\Users\testuser\AppData\Roaming\OtherTool\Code Cache                      18   24.0 MiB││Found now: 30 item(s), 213.0 MiB    │
 │            ││                                                                                                          ││                                    │
 │            ││                                                                                                          ││                                    │
 │            ││                                                                                                          ││                                    │
@@ -49,7 +49,7 @@ expression: render(&d.app)
 │            ││                                                                                                          ││                                    │
 │? help      ││                                                                                                          ││                                    │
 └────────────┘└──────────────────────────────────────────────────────────────────────────────────────────────────────────┘└────────────────────────────────────┘
- Space tick  a all  n none  c plan  m mode  Enter about  / filter  s sort  ? help
+ Space tick  a all  n none  c plan  m mode  R remember  Enter about  / filter  ? help
 --- styles ---
 A = Style::new().cyan().bg(Color::Reset).underline_color(Color::Reset).bold()
 B = Style::new().fg(Color::Reset).bg(Color::Reset).underline_color(Color::Reset)
@@ -105,4 +105,4 @@ CBBBBBBBBBBBBCCBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
 CBBBBBBBBBBBBCCBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBCCBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBC
 CCCCCCCBBBBBBCCBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBCCBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBC
 CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC
-CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB

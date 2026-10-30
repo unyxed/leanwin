@@ -22,7 +22,8 @@ expression: render(&d.app)
 │            ││2026-10-29 21:05: removed 7│Space            tick          Tab     switch sidebar / main              │                                         │
 │            ││                           │1-4              jump to Home, Clean, History, Settings                   │                                         │
 │            ││                           │/ filter   s sort   m change mode   a tick all   n untick all             │                                         │
-│            ││                           │c                plan a clean from what is ticked                         │                                         │
+│            ││                           │c                plan a clean from what is ticked    R  remember a found  │                                         │
+│            ││                           │folder                                                                    │                                         │
 │            ││                           │Esc or q         back           ?       this help      Ctrl+C  quit       │                                         │
 │            ││                           │Mouse: click a row or a sidebar entry; the wheel scrolls.                 │                                         │
 │            ││                           │                                                                          │                                         │
@@ -32,7 +33,6 @@ expression: render(&d.app)
 │            ││                           │Undo store   where removed files wait (default 7 days) before             │                                         │
 │            ││                           │         they are really gone. Restore them from History.                 │                                         │
 │            ││                           │                                                                          │                                         │
-│            ││                           │Esc closes this.                                                          │                                         │
 │            ││                           └──────────────────────────────────────────────────────────────────────────┘                                         │
 │            ││                                                                                                                                                │
 │            ││                                                                                                                                                │
@@ -87,7 +87,7 @@ CBBBBBBBBBBBBCCBBBBBBBBBBBBBBBBBBBBBBBBBBBABBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
 CBBBBBBBBBBBBCCBBBBBBBBBBBBBBBBBBBBBBBBBBBABBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBABBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBC
 CBBBBBBBBBBBBCCBBBBBBBBBBBBBBBBBBBBBBBBBBBABBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBABBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBC
 CBBBBBBBBBBBBCCBBBBBBBBBBBBBBBBBBBBBBBBBBBABBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBABBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBC
-CBBBBBBBBBBBBCCBBBBBBBBBBBBBBBBBBBBBBBBBBBACCCCCCCCCCCCCCCCBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBABBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBC
+CBBBBBBBBBBBBCCBBBBBBBBBBBBBBBBBBBBBBBBBBBABBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBABBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBC
 CBBBBBBBBBBBBCCBBBBBBBBBBBBBBBBBBBBBBBBBBBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBC
 CBBBBBBBBBBBBCCBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBC
 CBBBBBBBBBBBBCCBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBC

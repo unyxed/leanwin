@@ -44,6 +44,10 @@ pub enum SettingsChange {
     Days(u32),
     /// Protect one more folder.
     Exclude(String),
+    /// Keep offering this found folder (it stays Ask-only; files go to the undo store).
+    Remember(String),
+    /// Stop offering a remembered folder.
+    Forget(String),
 }
 
 /// Everything the app asks of the engine. Errors are plain words for the screen.

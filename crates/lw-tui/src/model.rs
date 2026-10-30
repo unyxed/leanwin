@@ -55,6 +55,8 @@ pub struct Overview {
     pub quarantine_days: u32,
     /// Folders the user protected.
     pub exclusions: Vec<String>,
+    /// Found folders the user asked LeanWin to keep offering.
+    pub remembered: Vec<String>,
     /// True when this is a development build, which cannot change anything real (S16).
     pub confined: bool,
 }

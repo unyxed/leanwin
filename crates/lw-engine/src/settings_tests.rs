@@ -158,3 +158,48 @@ fn the_keep_time_can_be_changed_and_saved() {
     assert_eq!(Settings::load(&env.config_path).quarantine_days(), 30);
     assert!(set_quarantine_days(&env, 0).is_err());
 }
+
+// ---- remembered found folders ------------------------------------------------------------
+
+#[test]
+fn only_a_folder_the_search_lists_can_be_remembered() {
+    let (root, catalog, env) = setup();
+    root.write("Free/Cache/a.bin", &[1u8; 100]).unwrap();
+    root.write("Free/Documents/keep.txt", b"mine").unwrap();
+    let listed = root.join("Free/Cache").unwrap();
+    assert!(remember_found(&catalog, &env, listed.to_str().unwrap()).is_ok());
+    for not_listed in [
+        root.join("Free/Documents").unwrap(),
+        root.join("Free").unwrap(),
+        root.join("safe.one").unwrap(),
+    ] {
+        let refused = remember_found(&catalog, &env, not_listed.to_str().unwrap());
+        assert!(
+            matches!(refused, Err(SettingsError::Folder(_))),
+            "{not_listed:?}: {refused:?}"
+        );
+    }
+    assert!(remember_found(&catalog, &env, r"C:\Windows\System32").is_err());
+}
+
+#[test]
+fn a_remembered_folder_is_listed_even_when_small_and_is_cleaned_like_any_found_folder() {
+    let (root, catalog, mut env) = setup();
+    env.config_path = root.path().join("cfg").join("config.toml");
+    root.write("Free/Cache/a.bin", &[1u8; 100]).unwrap();
+    let limit = 1024 * 1024;
+    assert_eq!(crate::found_report(&catalog, &env, limit).folders.len(), 0);
+
+    let listed = root.join("Free/Cache").unwrap();
+    let with = remember_found(&catalog, &env, listed.to_str().unwrap()).unwrap();
+    let env = save_with(&env, with, &confined_to(&root)).unwrap();
+    assert_eq!(Settings::load(&env.config_path), env.settings);
+
+    let report = crate::found_report(&catalog, &env, limit);
+    assert_eq!(report.folders.len(), 1);
+    assert!(report.folders[0].remembered);
+
+    let forgotten = forget_found(&env, &report.folders[0].path).unwrap();
+    let env = save_with(&env, forgotten, &confined_to(&root)).unwrap();
+    assert_eq!(crate::found_report(&catalog, &env, limit).folders.len(), 0);
+}

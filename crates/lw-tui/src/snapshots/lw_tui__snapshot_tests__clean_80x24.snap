@@ -15,8 +15,8 @@ expression: render(&d.app)
 │            ││ Browsers and apps                                              │
 │            ││     [safe] Microsoft Edge cache           not on this PC  Ask  │
 │            ││ Found by LeanWin: cache-like folders no rule covers            │
-│            ││ [ ] ExampleApp  C:\Users\testuser\AppData\…     120  640.0 MiB │
-│            ││ [ ] OtherTool  C:\Users\testuser\AppData\R…      18   24.0 MiB │
+│            ││ [ ]  ExampleApp  C:\Users\testuser\AppData\…     120  640.0 MiB│
+│            ││ [ ] *OtherTool  C:\Users\testuser\AppData\R…      18   24.0 MiB│
 │            ││                                                                │
 │            ││                                                                │
 │            ││                                                                │
@@ -25,7 +25,7 @@ expression: render(&d.app)
 │            ││                                                                │
 │? help      ││                                                                │
 └────────────┘└────────────────────────────────────────────────────────────────┘
- Space tick  a all  n none  c plan  m mode  Enter about  / filter  s sort  ? hel
+ Space tick  a all  n none  c plan  m mode  R remember  Enter about  / filter  ?
 --- styles ---
 A = Style::new().cyan().bg(Color::Reset).underline_color(Color::Reset).bold()
 B = Style::new().fg(Color::Reset).bg(Color::Reset).underline_color(Color::Reset)

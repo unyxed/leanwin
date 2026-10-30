@@ -116,6 +116,7 @@ impl RealBackend {
             problems,
             quarantine_days: env.settings.quarantine_days(),
             exclusions: env.settings.exclusions().to_vec(),
+            remembered: env.settings.remembered().to_vec(),
             confined: cfg!(debug_assertions)
                 || std::env::var("LEANWIN_DEV").is_ok_and(|v| v == "1"),
         }
@@ -237,6 +238,10 @@ impl Backend for RealBackend {
             }
             SettingsChange::Days(days) => lw_engine::set_quarantine_days(&guard, days),
             SettingsChange::Exclude(path) => lw_engine::add_exclusion(&guard, &path),
+            SettingsChange::Remember(path) => {
+                lw_engine::remember_found(&self.catalog, &guard, &path)
+            }
+            SettingsChange::Forget(path) => lw_engine::forget_found(&guard, &path),
         }
         .map_err(|e| e.to_string())?;
         let next = lw_engine::save_settings(&guard, settings).map_err(|e| e.to_string())?;

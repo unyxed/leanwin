@@ -8,6 +8,7 @@ fn folder(app: &str, path: &str, bytes: u64, newest: i64) -> FoundFolder {
         files: 3,
         bytes,
         newest,
+        remembered: false,
     }
 }
 

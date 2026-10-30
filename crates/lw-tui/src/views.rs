@@ -155,7 +155,7 @@ fn hints_for(app: &App) -> &'static str {
     match app.screen {
         Screen::Home => "Enter clean safe  r rescan  h history  v undo store  f free now  q quit",
         Screen::Clean => {
-            "Space tick  a all  n none  c plan  m mode  Enter about  / filter  s sort  ? help"
+            "Space tick  a all  n none  c plan  m mode  R remember  Enter about  / filter  ? help"
         }
         Screen::Plan => "Enter run   Right items   Space (un)check item   Esc back",
         Screen::Run => "Esc stop after this batch",
@@ -515,7 +515,11 @@ fn clean_line<'a>(app: &App, row: &CleanRow, width: usize) -> Line<'a> {
             );
             let name_width = width.saturating_sub(5 + 2 + right.chars().count() + 1);
             Line::from(vec![
-                Span::raw(format!(" {} ", if ticked { "[x]" } else { "[ ]" })),
+                Span::raw(format!(
+                    " {} {}",
+                    if ticked { "[x]" } else { "[ ]" },
+                    if f.remembered { "*" } else { " " }
+                )),
                 Span::raw(format!(
                     "{} ",
                     pad(
@@ -1034,6 +1038,10 @@ fn draw_settings(app: &App, frame: &mut Frame, main: Rect) {
             SettingsRow::Exclusion(i) => {
                 Line::from(format!(" Protected: {}", overview.exclusions[*i]))
             }
+            SettingsRow::Remembered(i) => Line::from(format!(
+                " Remembered: {}  (Enter to forget)",
+                overview.remembered[*i]
+            )),
             SettingsRow::AddExclusion => {
                 Line::styled(" + Protect another folder...", app.theme.accent())
             }

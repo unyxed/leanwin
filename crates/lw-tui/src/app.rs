@@ -354,6 +354,8 @@ pub enum SettingsRow {
     Days,
     /// An exclusion (index).
     Exclusion(usize),
+    /// A remembered found folder (index).
+    Remembered(usize),
     /// The "add a folder" row.
     AddExclusion,
     /// The high-contrast switch.
@@ -550,6 +552,7 @@ impl App {
             rows.extend((0..o.rules.len()).map(SettingsRow::Rule));
             rows.push(SettingsRow::Days);
             rows.extend((0..o.exclusions.len()).map(SettingsRow::Exclusion));
+            rows.extend((0..o.remembered.len()).map(SettingsRow::Remembered));
         }
         rows.push(SettingsRow::AddExclusion);
         rows.push(SettingsRow::Contrast);
@@ -659,7 +662,8 @@ impl App {
                 self.overview = Load::Ready(overview);
                 self.toast = Some(s::SAVED.to_string());
                 self.scan = Load::Loading;
-                cmds.push(Cmd::Scan);
+                self.found = Load::Loading;
+                cmds.extend([Cmd::Scan, Cmd::Found]);
             }
         }
         self.snap_clean_cursor();
@@ -941,6 +945,7 @@ impl App {
                 }));
             }
             KeyCode::Char('r') => return self.rescan(),
+            KeyCode::Char('R') => return self.toggle_remember(),
             KeyCode::Enter => self.open_detail(),
             KeyCode::Char('c') => return self.start_plan(),
             KeyCode::Char('q') | KeyCode::Esc => {
@@ -985,6 +990,25 @@ impl App {
             }
             _ => {}
         }
+    }
+
+    /// `R` on a found folder: keep offering it (or stop). It stays Ask-only; its files always go
+    /// to the undo store.
+    fn toggle_remember(&mut self) -> Vec<Cmd> {
+        let rows = self.clean_rows();
+        let Some(CleanRow::Found(i)) = rows.get(self.clean.cursor) else {
+            self.toast = Some(s::REMEMBER_HINT.to_string());
+            return Vec::new();
+        };
+        let Some(folder) = self.found.ready().and_then(|f| f.folders.get(*i)) else {
+            return Vec::new();
+        };
+        let path = folder.path.clone();
+        vec![Cmd::Change(if folder.remembered {
+            SettingsChange::Forget(path)
+        } else {
+            SettingsChange::Remember(path)
+        })]
     }
 
     fn cycle_mode_at_cursor(&mut self) -> Vec<Cmd> {
@@ -1390,6 +1414,16 @@ impl App {
             KeyCode::Char('m' | ' ') | KeyCode::Enter => match row {
                 Some(SettingsRow::Rule(i)) => return self.cycle_mode(i),
                 Some(SettingsRow::AddExclusion) => self.open_exclusion_input(),
+                Some(SettingsRow::Remembered(i)) => {
+                    let path = self
+                        .overview
+                        .ready()
+                        .and_then(|o| o.remembered.get(i))
+                        .cloned();
+                    if let Some(path) = path {
+                        return vec![Cmd::Change(SettingsChange::Forget(path))];
+                    }
+                }
                 Some(SettingsRow::Contrast) => self.theme.high_contrast = !self.theme.high_contrast,
                 _ => {}
             },

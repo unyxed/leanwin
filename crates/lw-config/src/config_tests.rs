@@ -363,3 +363,36 @@ fn a_file_with_a_threshold_but_no_mode_keeps_the_threshold_on_save() {
         Some(100)
     );
 }
+
+#[test]
+fn a_remembered_folder_round_trips_and_a_repeat_is_ignored() {
+    let settings = Settings::defaults()
+        .with_remembered(r"C:\Users\testuser\AppData\Local\App\Cache")
+        .unwrap()
+        .with_remembered(r"c:\users\testuser\appdata\local\app\cache")
+        .unwrap();
+    assert_eq!(settings.remembered().len(), 1);
+    let text = settings.to_toml().unwrap();
+    assert_eq!(Settings::parse(&text), settings, "{text}");
+    let forgotten = settings
+        .without_remembered(r"C:\USERS\TESTUSER\APPDATA\LOCAL\APP\CACHE")
+        .unwrap();
+    assert_eq!(forgotten.remembered().len(), 0);
+}
+
+#[test]
+fn remembering_follows_the_same_safety_rules_as_other_changes() {
+    assert!(matches!(
+        Settings::defaults().with_remembered("Cache"),
+        Err(ChangeError::BadExclusion(_))
+    ));
+    let broken = Settings::parse("not toml [");
+    assert!(matches!(
+        broken.with_remembered(r"D:\Cache"),
+        Err(ChangeError::Blocked(_))
+    ));
+    assert!(matches!(
+        broken.without_remembered(r"D:\Cache"),
+        Err(ChangeError::Blocked(_))
+    ));
+}

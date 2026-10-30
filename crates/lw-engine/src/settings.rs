@@ -82,6 +82,31 @@ pub fn add_exclusion(env: &Environment, path: &str) -> Result<Settings, Settings
     Ok(env.settings.with_exclusion(&resolved.to_string())?)
 }
 
+/// The settings with a found folder remembered. The folder must be one the search lists right
+/// now (so only a real, unprotected, rule-free cache-like folder can be remembered), and what is
+/// stored is the search's own resolved path. Nothing is saved.
+pub fn remember_found(
+    catalog: &Catalog,
+    env: &Environment,
+    path: &str,
+) -> Result<Settings, SettingsError> {
+    let listed = crate::found::found_report(catalog, env, 0);
+    let wanted = crate::found::normalized(path);
+    let folder = listed
+        .folders
+        .iter()
+        .find(|f| crate::found::normalized(&f.path) == wanted)
+        .ok_or_else(|| {
+            SettingsError::Folder("it is not a cache-like folder LeanWin found.".to_string())
+        })?;
+    Ok(env.settings.with_remembered(&folder.path)?)
+}
+
+/// The settings with a remembered folder forgotten. Nothing is saved.
+pub fn forget_found(env: &Environment, path: &str) -> Result<Settings, SettingsError> {
+    Ok(env.settings.without_remembered(path)?)
+}
+
 /// Saves `settings` and returns the environment that uses them. In a development build this is
 /// always refused (S16); a release build writes the real settings file.
 pub fn save(env: &Environment, settings: Settings) -> Result<Environment, SettingsError> {

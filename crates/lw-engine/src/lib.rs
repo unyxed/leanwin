@@ -41,7 +41,8 @@ pub use scan::{
     scan_this_pc,
 };
 pub use settings::{
-    SettingsError, add_exclusion, save as save_settings, set_mode, set_quarantine_days,
+    SettingsError, add_exclusion, forget_found, remember_found, save as save_settings, set_mode,
+    set_quarantine_days,
 };
 pub use undo::{
     DEFAULT_RETENTION_DAYS, PurgeReport, PurgeScope, RestoreError, RestoreFailure, RestoredItem,

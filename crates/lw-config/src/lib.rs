@@ -37,6 +37,8 @@ struct RawConfig {
     #[serde(default)]
     exclusions: Vec<String>,
     #[serde(default)]
+    remembered: Vec<String>,
+    #[serde(default)]
     rules: BTreeMap<String, RawRule>,
 }
 
@@ -46,6 +48,7 @@ struct OutConfig<'a> {
     version: u32,
     quarantine_days: u32,
     exclusions: &'a [String],
+    remembered: &'a [String],
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     rules: BTreeMap<&'a str, OutRule>,
 }
@@ -172,6 +175,7 @@ pub struct Settings {
     quarantine_days: u32,
     days_problem: Option<String>,
     exclusions: Vec<String>,
+    remembered: Vec<String>,
     rules: BTreeMap<String, Choice>,
     file_problem: Option<String>,
 }
@@ -184,6 +188,7 @@ impl Settings {
             quarantine_days: DEFAULT_QUARANTINE_DAYS,
             days_problem: None,
             exclusions: Vec::new(),
+            remembered: Vec::new(),
             rules: BTreeMap::new(),
             file_problem: None,
         }
@@ -252,6 +257,7 @@ impl Settings {
             quarantine_days,
             days_problem,
             exclusions: raw.exclusions,
+            remembered: raw.remembered,
             rules,
             file_problem: None,
         }
@@ -314,6 +320,30 @@ impl Settings {
         Ok(next)
     }
 
+    /// Cache-like folders the user verified and asked LeanWin to keep offering. They are still
+    /// cleaned only through the found-folder path (files to the undo store, never Auto, S9/S10).
+    #[must_use]
+    pub fn remembered(&self) -> &[String] {
+        &self.remembered
+    }
+
+    /// These settings with one more remembered folder (a repeat is ignored).
+    pub fn with_remembered(&self, path: &str) -> Result<Settings, ChangeError> {
+        let mut next = self.editable()?;
+        check_exclusion(path)?;
+        if !next.remembered.iter().any(|e| e.eq_ignore_ascii_case(path)) {
+            next.remembered.push(path.to_string());
+        }
+        Ok(next)
+    }
+
+    /// These settings without a remembered folder.
+    pub fn without_remembered(&self, path: &str) -> Result<Settings, ChangeError> {
+        let mut next = self.editable()?;
+        next.remembered.retain(|e| !e.eq_ignore_ascii_case(path));
+        Ok(next)
+    }
+
     /// These settings with a new keep time for the undo store.
     pub fn with_quarantine_days(&self, days: u32) -> Result<Settings, ChangeError> {
         let mut next = self.editable()?;
@@ -360,6 +390,7 @@ impl Settings {
             version: CONFIG_VERSION,
             quarantine_days: self.quarantine_days,
             exclusions: &self.exclusions,
+            remembered: &self.remembered,
             rules,
         };
         toml::to_string(&out).map_err(|e| ChangeError::Blocked(e.to_string()))

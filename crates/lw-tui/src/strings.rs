@@ -35,6 +35,7 @@ pub const NOT_BOTH: &str = "Clean rules and found folders one at a time.";
 pub const NOTHING_TO_UNDO: &str = "Nothing from that session is waiting in the undo store.";
 pub const TICK_ITEMS: &str = "Tick items first (Space).";
 pub const RUN_FAILED: &str = "The clean stopped because LeanWin could not keep its journal:";
+pub const REMEMBER_HINT: &str = "R works on a folder under 'Found by LeanWin'.";
 pub const FILTER_TITLE: &str = "Show only names containing";
 pub const EXCLUDE_TITLE: &str = "Folder to protect (for example D:\\Games)";
 
@@ -236,7 +237,7 @@ pub const HELP_KEYS: &[&str] = &[
     "Space            tick          Tab     switch sidebar / main",
     "1-4              jump to Home, Clean, History, Settings",
     "/ filter   s sort   m change mode   a tick all   n untick all",
-    "c                plan a clean from what is ticked",
+    "c                plan a clean from what is ticked    R  remember a found folder",
     "Esc or q         back           ?       this help      Ctrl+C  quit",
     "Mouse: click a row or a sidebar entry; the wheel scrolls.",
 ];

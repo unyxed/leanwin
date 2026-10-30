@@ -1,4 +1,28 @@
 //! The Guard: canonical paths, the hard-coded protected list, confinement mode and quotas.
 //!
 //! Why it exists: `docs/SAFETY.md` makes this the one place that decides whether an action may
-//! happen. It must reach 100% branch coverage. Empty until milestone M1.
+//! happen. It must reach 100% line coverage and provoke every refusal reason (decision T14).
+//! Built up piece by piece during milestone M1.
+
+pub mod action;
+pub mod canonical;
+pub mod confine;
+pub mod guard;
+pub mod layout;
+pub mod path;
+pub mod protected;
+
+#[cfg(test)]
+mod guard_tests;
+#[cfg(test)]
+mod property_tests;
+
+pub use action::{Action, ActionKind, ItemIdentity};
+pub use canonical::{CanonError, CanonicalPath, canonicalize};
+pub use confine::{ConfineError, Confinement, TEST_ROOT_MARKER};
+pub use guard::{
+    Authorized, GuardContext, Limits, Refusal, Requester, RuleMeta, TargetFacts, Usage, authorize,
+    authorize_purge, authorize_quarantine_destination, authorize_restore,
+};
+pub use layout::detect_user_data_folders;
+pub use protected::{ExtraProtected, Origin, ProtectedHit, ProtectedList, SystemLayout};

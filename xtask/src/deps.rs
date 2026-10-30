@@ -1,8 +1,11 @@
-//! Dependency-graph rule: only `lw-engine` and `lw-cli` may depend on `lw-exec`.
+//! Dependency-graph rules.
 //!
-//! Why it exists: with the forbidden-API scan, this is the second half of invariant S3. A
-//! read-only crate that cannot even link against the Executor cannot call it by accident.
-//! Normal, dev and build dependencies all count.
+//! 1. Only `lw-engine` and `lw-cli` may depend on `lw-exec`. With the forbidden-API scan, this is
+//!    the second half of invariant S3: a read-only crate that cannot even link against the
+//!    Executor cannot call it by accident. Normal, dev and build dependencies all count.
+//! 2. `lw-testkit` may only ever be a dev-dependency (decision T13). It is exempt from the
+//!    forbidden-API scan because it creates and removes files; this rule keeps it out of any
+//!    shipped binary.
 
 use anyhow::{Context, Result, bail};
 use serde_json::Value;
@@ -11,7 +14,9 @@ use std::process::Command;
 
 /// The crate that owns every mutation.
 const EXECUTOR: &str = "lw-exec";
-/// The only crates allowed to depend on it.
+/// The test-only harness crate.
+const TESTKIT: &str = "lw-testkit";
+/// The only crates allowed to depend on the executor.
 const ALLOWED_DEPENDENTS: &[&str] = &["lw-engine", "lw-cli"];
 
 /// Reads `cargo metadata` for the workspace and returns one message per violation.
@@ -41,16 +46,19 @@ pub fn violations(metadata: &Value) -> Result<Vec<String>> {
     let mut found = Vec::new();
     for package in packages {
         let name = package["name"].as_str().context("package without a name")?;
-        if name == EXECUTOR || ALLOWED_DEPENDENTS.contains(&name) {
-            continue;
-        }
         let dependencies = package["dependencies"].as_array().into_iter().flatten();
         for dependency in dependencies {
-            if dependency["name"].as_str() == Some(EXECUTOR) {
-                let kind = dependency["kind"].as_str().unwrap_or("normal");
+            let kind = dependency["kind"].as_str().unwrap_or("normal");
+            let target = dependency["name"].as_str();
+            if target == Some(EXECUTOR) && name != EXECUTOR && !ALLOWED_DEPENDENTS.contains(&name) {
                 found.push(format!(
                     "{name} has a {kind} dependency on {EXECUTOR}; only {} may",
                     ALLOWED_DEPENDENTS.join(" and ")
+                ));
+            }
+            if target == Some(TESTKIT) && kind != "dev" {
+                found.push(format!(
+                    "{name} has a {kind} dependency on {TESTKIT}; it may only be a dev-dependency"
                 ));
             }
         }
@@ -94,6 +102,18 @@ mod tests {
     fn unrelated_dependencies_are_fine() {
         let m = metadata(&[("lw-scan", "lw-core", None)]);
         assert_eq!(violations(&m).unwrap(), Vec::<String>::new());
+    }
+
+    #[test]
+    fn the_testkit_may_only_be_a_dev_dependency() {
+        let ok = metadata(&[("lw-safety", "lw-testkit", Some("dev"))]);
+        assert_eq!(violations(&ok).unwrap(), Vec::<String>::new());
+        for kind in [None, Some("build")] {
+            let bad = metadata(&[("lw-cli", "lw-testkit", kind)]);
+            let found = violations(&bad).unwrap();
+            assert_eq!(found.len(), 1, "kind {kind:?}");
+            assert!(found[0].contains("only be a dev-dependency"));
+        }
     }
 
     #[test]

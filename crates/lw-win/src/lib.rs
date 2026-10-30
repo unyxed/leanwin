@@ -1,5 +1,15 @@
-//! Safe wrappers over Win32/WinRT: paths, file IDs, reparse points, known folders, elevation, ...
+//! Safe wrappers over Win32: paths, file IDs, reparse points, known folders, elevation, ...
 //!
 //! Why it exists: it is the single place where `unsafe` is allowed, so every other crate can
-//! stay `#![forbid(unsafe_code)]`. The few mutating wrappers will live in `src/mutate/` and be
-//! usable only by `lw-exec`. Empty until milestone M1.
+//! stay `#![forbid(unsafe_code)]`. Everything here is read-only. The few mutating wrappers will
+//! live in `src/mutate/`, which the forbidden-API scan allows only for `lw-exec` (decision T12).
+//! Built up piece by piece during milestone M1.
+
+pub mod error;
+pub mod fs;
+pub mod known;
+pub mod mutate;
+pub mod process;
+pub mod text;
+
+pub use error::WinError;

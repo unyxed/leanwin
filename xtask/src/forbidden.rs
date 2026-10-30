@@ -67,7 +67,14 @@ const FORBIDDEN: &[&str] = &[
     "RegDeleteKeyW",
     "RegDeleteValueW",
     "RegCreateKeyExW",
+    // The mutating wrappers themselves (decision T12): only lw-exec may name them.
+    "lw_win::mutate",
 ];
+
+/// Crates that may mention the APIs above. `lw-exec` owns every mutation (S3). `lw-testkit` is a
+/// test-only harness that must create and remove files; it is exempt only because a separate
+/// dependency rule makes it a dev-dependency everywhere (decision T13).
+const EXEMPT_CRATES: &[&str] = &["lw-exec", "lw-testkit"];
 
 /// Names that are only suspicious when imported from `std::fs` with braces or a glob.
 const FS_IMPORT_NAMES: &[&str] = &[
@@ -101,7 +108,7 @@ pub fn scan_workspace(root: &Path) -> io::Result<Vec<Violation>> {
         let Some(name) = crate_dir.file_name().and_then(|n| n.to_str()) else {
             continue;
         };
-        if name == "lw-exec" || !crate_dir.is_dir() {
+        if EXEMPT_CRATES.contains(&name) || !crate_dir.is_dir() {
             continue;
         }
         let build_rs = crate_dir.join("build.rs");
@@ -405,10 +412,24 @@ mod tests {
     }
 
     #[test]
-    fn only_lw_exec_and_lw_win_mutate_are_exempt() {
+    fn naming_the_mutators_outside_lw_exec_is_flagged() {
+        let tmp = tempfile::tempdir().unwrap();
+        write(
+            tmp.path(),
+            "crates/lw-scan/src/lib.rs",
+            "use lw_win::mutate::delete_by_handle;\n",
+        );
+        let found = scan_workspace(tmp.path()).unwrap();
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0].token, "lw_win::mutate");
+    }
+
+    #[test]
+    fn only_lw_exec_lw_testkit_and_lw_win_mutate_are_exempt() {
         let tmp = tempfile::tempdir().unwrap();
         let bad = "fn f() { std::fs::remove_file(p).ok(); }\n";
         write(tmp.path(), "crates/lw-exec/src/lib.rs", bad);
+        write(tmp.path(), "crates/lw-testkit/src/lib.rs", bad);
         write(tmp.path(), "crates/lw-win/src/mutate/delete.rs", bad);
         assert_eq!(scan_workspace(tmp.path()).unwrap(), []);
 

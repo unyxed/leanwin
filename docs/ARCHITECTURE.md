@@ -140,7 +140,7 @@ present if needed → 7. reparse/cloud/attribute checks (S4/S14) → 8. age/size
 `Authorized` is an unforgeable token type, the only thing the Executor's mutate functions accept.
 The `Refusal` enum is exhaustive and each variant maps to a user-facing reason string.
 
-Coverage target: **100% line and branch coverage for `lw-safety`** (`cargo llvm-cov`), plus
+Coverage target: **100% line coverage for `lw-safety`** (`cargo llvm-cov`, stable; branch coverage needs nightly, see T14) plus a test that provokes every `Refusal` variant, plus
 property tests (`proptest`) and the adversarial path corpus (`TESTING.md` §2).
 
 ## 6. Scanning & the analyzer (`lw-scan`)

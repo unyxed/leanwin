@@ -9,7 +9,7 @@ use std::process::{Command, ExitCode};
 
 use anyhow::{Context, Result};
 
-use crate::{deps, forbidden};
+use crate::{coverage, deps, forbidden};
 
 enum Outcome {
     Pass,
@@ -22,8 +22,12 @@ enum Outcome {
 
 pub fn run(root: &Path, args: &[String]) -> Result<ExitCode> {
     let skip_hook_test = args.iter().any(|a| a == "--skip-hook-test");
-    if let Some(unknown) = args.iter().find(|a| *a != "--skip-hook-test") {
-        anyhow::bail!("unknown option `{unknown}` (known: --skip-hook-test)");
+    let skip_coverage = args.iter().any(|a| a == "--skip-coverage");
+    if let Some(unknown) = args
+        .iter()
+        .find(|a| *a != "--skip-hook-test" && *a != "--skip-coverage")
+    {
+        anyhow::bail!("unknown option `{unknown}` (known: --skip-hook-test, --skip-coverage)");
     }
 
     let mut results: Vec<(&str, Outcome)> = Vec::new();
@@ -65,7 +69,11 @@ pub fn run(root: &Path, args: &[String]) -> Result<ExitCode> {
     );
     step(
         "lw-safety coverage gate",
-        Ok(Outcome::NotYet("no Guard code until milestone M1")),
+        if skip_coverage {
+            Ok(Outcome::Skipped("--skip-coverage"))
+        } else {
+            coverage_gate(root)
+        },
     );
 
     println!("\n== xtask check: summary ==");
@@ -141,6 +149,50 @@ fn dependency_rule(root: &Path) -> Result<Outcome> {
         "{} violation(s) (invariant S3)",
         found.len()
     )))
+}
+
+/// 100% line coverage of `lw-safety` (decision T14; branch coverage needs nightly). Test files
+/// (`*_tests.rs`) and the other crates that get instrumented along with it are not measured, so
+/// the number says how much of the Guard's own code the tests execute.
+fn coverage_gate(root: &Path) -> Result<Outcome> {
+    println!("\n== lw-safety line coverage ==");
+    let report = root.join("target").join("lw-safety.lcov");
+    let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
+    let status = Command::new(cargo)
+        .args([
+            "llvm-cov",
+            "-p",
+            "lw-safety",
+            "--ignore-filename-regex",
+            r"_tests\.rs$|lw-core|lw-win",
+            "--lcov",
+            "--output-path",
+        ])
+        .arg(&report)
+        .current_dir(root)
+        .status()
+        .context("could not start cargo llvm-cov")?;
+    if !status.success() {
+        return Ok(Outcome::Fail("the tests failed under coverage".into()));
+    }
+    let lcov = std::fs::read_to_string(&report).context("could not read the lcov report")?;
+    let coverage = coverage::parse_lcov(&lcov);
+    if coverage.found == 0 {
+        return Ok(Outcome::Fail("the report measured no lines".into()));
+    }
+    for (file, line) in &coverage.missed {
+        println!("  not covered: {file}:{line}");
+    }
+    if coverage.missed.is_empty() {
+        println!("  all {} instrumented lines ran", coverage.found);
+        Ok(Outcome::Pass)
+    } else {
+        Ok(Outcome::Fail(format!(
+            "{} of {} lines never ran (invariant coverage, decision T14)",
+            coverage.missed.len(),
+            coverage.found
+        )))
+    }
 }
 
 /// Runs the hook's own test cases. `-ExecutionPolicy Bypass` is needed because this machine

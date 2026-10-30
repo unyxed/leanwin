@@ -37,14 +37,19 @@ file from inside Windows Sandbox. The forbidden-API scan demonstrably fails on a
 `lw-safety` + `lw-win` path/identity primitives + `lw-exec` (Executor, journal, quarantine, restore).
 No rules yet.
 
-- [ ] `canonicalize()`, `CanonicalPath`, protected list (`SAFETY.md` §3) with Known Folder + target-user resolution.
-- [ ] `Guard::authorize` with all checks (`ARCHITECTURE.md` §5), `Refusal` reasons.
-- [ ] Confinement mode (S16).
+- [x] `canonicalize()`, `CanonicalPath`, protected list (`SAFETY.md` §3) with Known Folder + target-user resolution.
+      *Target user = the account running the program. The "elevated as a different admin account"
+      case is M5 (elevation handoff).*
+- [x] `Guard::authorize` with all checks (`ARCHITECTURE.md` §5), `Refusal` reasons.
+- [x] Confinement mode (S16).
 - [ ] Executor: Delete (handle-based), Quarantine, Recycle, journal, restore, expiry purge, quotas.
-- [ ] `lw-testkit` harness.
-- [ ] All layer-2 tests (`TESTING.md` §2), integration tests for quarantine/restore/journal recovery.
+      *Everything except **Recycle**, which ships disabled (decision T16: it cannot yet be verified
+      safely). File quarantine only (folders are deleted when empty, never moved whole). The manifest
+      has no BLAKE3 hash yet; restore compares size and last-write time instead.*
+- [x] `lw-testkit` harness.
+- [x] All layer-2 tests (`TESTING.md` §2), integration tests for quarantine/restore/journal recovery.
 
-**Done when:** 100% branch coverage on `lw-safety`; the adversarial corpus (≥ 200 entries) and property
+**Done when:** 100% line coverage on `lw-safety` plus a test that provokes every `Refusal` variant (T14); the adversarial corpus (≥ 200 entries) and property
 tests pass; link-trap and TOCTOU tests pass; the sandbox e2e plants traps and runs a test-only rule
 against them, with the protection manifest unchanged.
 

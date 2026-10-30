@@ -1,0 +1,85 @@
+# Shader caches (docs/CATALOG.md section 2.3). Decision (owner, M2): a shader cache counts as
+# verified when Windows offers to clear it, or when the folder was observed on the owner's PC and
+# independent community sources agree. No NVIDIA/AMD/Intel page documents deletion, so every
+# evidence line says what it rests on. AMD and Intel folders do not exist on the owner's PC, so
+# those rules ship disabled until someone with that hardware has confirmed them.
+
+[[rule]]
+id = "shader.directx"
+name = "DirectX shader cache"
+group = "Shader caches"
+tier = "safe"
+default_mode = "ask"
+max_mode = "auto"
+kind = "paths"
+roots = ['%LOCALAPPDATA%\D3DSCache']
+include = ["**/*"]
+apps_closed = []
+auto_threshold_mb = 500
+evidence = "Windows offers to clear it itself (Settings > System > Storage > Temporary files > DirectX Shader Cache). Folder observed on Windows 11 25H2. No Microsoft page documents the folder; community reports agree it is rebuilt on demand."
+verified = true
+[rule.explain]
+what = "Compiled graphics shaders that Windows saves so games and apps start faster."
+effect = "A game may stutter or load slower the first time you play it again."
+returns = "Rebuilt automatically as you play."
+
+[[rule]]
+id = "shader.nvidia"
+name = "NVIDIA shader cache"
+group = "Shader caches"
+tier = "safe"
+default_mode = "ask"
+max_mode = "auto"
+kind = "paths"
+roots = ['%LOCALAPPDATA%\NVIDIA\DXCache', '%LOCALAPPDATA%\NVIDIA\GLCache']
+include = ["**/*"]
+apps_closed = []
+auto_threshold_mb = 500
+evidence = "Community-verified: no NVIDIA page documents deletion. Both folders observed on the owner's PC (Windows 11 25H2); several independent game-support guides and cleanup tools agree they are rebuilt by the driver. The LocalLow PerDriverVersion folder is not included because it was not observed."
+verified = true
+[rule.explain]
+what = "Compiled graphics shaders that the NVIDIA driver saves so games load faster."
+effect = "A game may stutter or load slower the first time you play it again."
+returns = "Rebuilt automatically by the driver as you play."
+
+[[rule]]
+id = "shader.amd"
+name = "AMD shader cache"
+group = "Shader caches"
+tier = "safe"
+default_mode = "ask"
+max_mode = "auto"
+kind = "paths"
+roots = ['%LOCALAPPDATA%\AMD\DxCache', '%LOCALAPPDATA%\AMD\DxcCache', '%LOCALAPPDATA%\AMD\GLCache', '%LOCALAPPDATA%\AMD\VkCache']
+include = ["**/*"]
+apps_closed = []
+auto_threshold_mb = 500
+evidence = "Community reports only; none of these folders exist on the owner's PC, so nothing was observed."
+verified = false
+enabled = false
+note = "Shipped disabled: no AMD GPU available to observe the folders. Enable after confirming on an AMD machine."
+[rule.explain]
+what = "Compiled graphics shaders that the AMD driver saves so games load faster."
+effect = "A game may stutter or load slower the first time you play it again."
+returns = "Rebuilt automatically by the driver as you play."
+
+[[rule]]
+id = "shader.intel"
+name = "Intel shader cache"
+group = "Shader caches"
+tier = "safe"
+default_mode = "ask"
+max_mode = "auto"
+kind = "paths"
+roots = ['%USERPROFILE%\AppData\LocalLow\Intel\ShaderCache']
+include = ["**/*"]
+apps_closed = []
+auto_threshold_mb = 500
+evidence = "Community reports only; the folder does not exist on the owner's PC, so nothing was observed."
+verified = false
+enabled = false
+note = "Shipped disabled: no Intel GPU shader cache available to observe. Enable after confirming on such a machine."
+[rule.explain]
+what = "Compiled graphics shaders that the Intel driver saves so games load faster."
+effect = "A game may stutter or load slower the first time you play it again."
+returns = "Rebuilt automatically by the driver as you play."

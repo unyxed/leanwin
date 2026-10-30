@@ -25,6 +25,17 @@ impl Tier {
     /// Every tier, for exhaustive tests.
     pub const ALL: [Tier; 4] = [Tier::Safe, Tier::Moderate, Tier::System, Tier::Review];
 
+    /// The name used in catalog files and JSON output.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Tier::Safe => "safe",
+            Tier::Moderate => "moderate",
+            Tier::System => "system",
+            Tier::Review => "review",
+        }
+    }
+
     /// True when the tier may ever run unattended (invariant S9): only `Safe`.
     #[must_use]
     pub fn may_be_auto(self) -> bool {
@@ -46,6 +57,108 @@ pub enum Mode {
 impl Mode {
     /// Every mode, for exhaustive tests.
     pub const ALL: [Mode; 3] = [Mode::Off, Mode::Ask, Mode::Auto];
+
+    /// The name used in catalog files, config files and JSON output.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Mode::Off => "off",
+            Mode::Ask => "ask",
+            Mode::Auto => "auto",
+        }
+    }
+
+    /// Reads a mode from its exact lower-case name; anything else is `None`, never a guess.
+    #[must_use]
+    pub fn parse(text: &str) -> Option<Mode> {
+        Mode::ALL.into_iter().find(|mode| mode.as_str() == text)
+    }
+
+    /// True when this mode is not stronger than `limit` (`Off` < `Ask` < `Auto`).
+    #[must_use]
+    pub fn within(self, limit: Mode) -> bool {
+        self.strength() <= limit.strength()
+    }
+
+    fn strength(self) -> u8 {
+        match self {
+            Mode::Off => 0,
+            Mode::Ask => 1,
+            Mode::Auto => 2,
+        }
+    }
+}
+
+/// The fixed allowlist of programs a `tool` rule may ask the Executor to run (invariant S6).
+///
+/// A catalog names a tool by its text id; anything not listed here is a build failure. The
+/// arguments of each tool are fixed in the Executor, never taken from the catalog or the user.
+/// Only the developer-cache tools exist so far; the Windows system tools arrive with M5.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ToolId {
+    /// `npm cache clean --force`.
+    NpmCacheClean,
+    /// `pnpm store prune`.
+    PnpmStorePrune,
+    /// `yarn cache clean`.
+    YarnCacheClean,
+    /// `bun pm cache rm`.
+    BunCacheRm,
+    /// `pip cache purge`.
+    PipCachePurge,
+    /// `uv cache prune`.
+    UvCachePrune,
+    /// `dotnet nuget locals http-cache --clear`.
+    DotnetNugetHttpCache,
+    /// `dotnet nuget locals plugins-cache --clear`.
+    DotnetNugetPluginsCache,
+    /// `dotnet nuget locals global-packages --clear`.
+    DotnetNugetGlobalPackages,
+    /// `go clean -cache`.
+    GoCleanCache,
+    /// `go clean -modcache`.
+    GoCleanModCache,
+}
+
+impl ToolId {
+    /// Every tool, for exhaustive tests.
+    pub const ALL: [ToolId; 11] = [
+        ToolId::NpmCacheClean,
+        ToolId::PnpmStorePrune,
+        ToolId::YarnCacheClean,
+        ToolId::BunCacheRm,
+        ToolId::PipCachePurge,
+        ToolId::UvCachePrune,
+        ToolId::DotnetNugetHttpCache,
+        ToolId::DotnetNugetPluginsCache,
+        ToolId::DotnetNugetGlobalPackages,
+        ToolId::GoCleanCache,
+        ToolId::GoCleanModCache,
+    ];
+
+    /// The id used in catalog files.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            ToolId::NpmCacheClean => "npm-cache-clean",
+            ToolId::PnpmStorePrune => "pnpm-store-prune",
+            ToolId::YarnCacheClean => "yarn-cache-clean",
+            ToolId::BunCacheRm => "bun-cache-rm",
+            ToolId::PipCachePurge => "pip-cache-purge",
+            ToolId::UvCachePrune => "uv-cache-prune",
+            ToolId::DotnetNugetHttpCache => "dotnet-nuget-http-cache",
+            ToolId::DotnetNugetPluginsCache => "dotnet-nuget-plugins-cache",
+            ToolId::DotnetNugetGlobalPackages => "dotnet-nuget-global-packages",
+            ToolId::GoCleanCache => "go-clean-cache",
+            ToolId::GoCleanModCache => "go-clean-modcache",
+        }
+    }
+
+    /// Looks a catalog id up. Unknown ids are `None`, never a guess.
+    #[must_use]
+    pub fn parse(text: &str) -> Option<ToolId> {
+        ToolId::ALL.into_iter().find(|t| t.as_str() == text)
+    }
 }
 
 /// Stable id of a catalog rule, such as `browser.chrome-cache`.
@@ -108,6 +221,29 @@ mod tests {
     use super::*;
 
     #[test]
+    fn modes_are_parsed_from_their_exact_lower_case_names_only() {
+        for mode in Mode::ALL {
+            assert_eq!(Mode::parse(mode.as_str()), Some(mode));
+        }
+        for bad in ["", "Ask", "AUTO", " ask", "yes", "automatic"] {
+            assert_eq!(Mode::parse(bad), None, "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn a_mode_is_within_a_limit_when_it_is_not_stronger_than_it() {
+        for mode in Mode::ALL {
+            assert!(mode.within(mode));
+            assert!(Mode::Off.within(mode));
+            assert!(mode.within(Mode::Auto));
+        }
+        assert!(Mode::Ask.within(Mode::Ask));
+        assert!(!Mode::Auto.within(Mode::Ask));
+        assert!(!Mode::Auto.within(Mode::Off));
+        assert!(!Mode::Ask.within(Mode::Off));
+    }
+
+    #[test]
     fn s9_only_the_safe_tier_may_ever_be_auto() {
         let auto: Vec<Tier> = Tier::ALL.into_iter().filter(|t| t.may_be_auto()).collect();
         assert_eq!(auto, vec![Tier::Safe]);
@@ -137,7 +273,25 @@ mod tests {
     }
 
     #[test]
+    fn s6_tool_ids_round_trip_and_unknown_ones_are_not_guessed() {
+        for tool in ToolId::ALL {
+            assert_eq!(ToolId::parse(tool.as_str()), Some(tool));
+        }
+        assert_eq!(ToolId::parse("powershell"), None);
+        assert_eq!(ToolId::parse("NPM-CACHE-CLEAN"), None);
+        assert_eq!(ToolId::parse(""), None);
+    }
+
+    #[test]
     fn every_mode_is_listed() {
         assert_eq!(Mode::ALL.len(), 3);
+    }
+
+    #[test]
+    fn tiers_and_modes_have_distinct_lower_case_names() {
+        let tiers: Vec<&str> = Tier::ALL.iter().map(|t| t.as_str()).collect();
+        assert_eq!(tiers, ["safe", "moderate", "system", "review"]);
+        let modes: Vec<&str> = Mode::ALL.iter().map(|m| m.as_str()).collect();
+        assert_eq!(modes, ["off", "ask", "auto"]);
     }
 }

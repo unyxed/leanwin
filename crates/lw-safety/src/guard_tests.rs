@@ -7,6 +7,7 @@ use lw_win::fs::FileFacts;
 
 use crate::action::{Action, ItemIdentity};
 use crate::canonical::CanonicalPath;
+use crate::claim::Patterns;
 use crate::confine::Confinement;
 use crate::guard::{
     Authorized, GuardContext, Limits, Refusal, Requester, RuleMeta, TargetFacts, Usage, authorize,
@@ -75,6 +76,8 @@ impl Case {
                 mode: Mode::Ask,
                 max_mode: Mode::Auto,
                 roots: vec![p("D:\\leanwin-it-1\\cache")],
+                include: Patterns::new(&["**/*"]).unwrap(),
+                exclude: Patterns::none(),
                 needs_admin: false,
                 min_age_ticks: None,
                 quarantine_optout: false,
@@ -539,15 +542,38 @@ fn a_folder_that_changed_inside_is_still_the_same_folder() {
 }
 
 #[test]
-fn s1_a_claim_covers_the_root_itself_and_everything_below_but_not_neighbors() {
+fn s1_a_claim_covers_everything_below_the_root_but_not_the_root_or_neighbors() {
     let mut case = Case::new();
     case.at("D:\\leanwin-it-1\\cache");
+    assert_eq!(code(&mut case), "not_claimed");
+    let mut case = Case::new();
+    case.at("D:\\leanwin-it-1\\cache\\sub");
     assert!(case.run().is_ok());
     let mut case = Case::new();
     case.at("D:\\leanwin-it-1\\cache\\deep\\er\\file.bin");
     assert!(case.run().is_ok());
     let mut case = Case::new();
     case.at("D:\\leanwin-it-1\\cache2\\file.bin");
+    assert_eq!(code(&mut case), "not_claimed");
+}
+
+#[test]
+fn s1_include_and_exclude_patterns_limit_what_a_root_claims() {
+    // ITEM is `...\cache\a.tmp`.
+    let mut case = Case::new();
+    case.meta.include = Patterns::new(&["*.db"]).unwrap();
+    assert_eq!(code(&mut case), "not_claimed");
+
+    let mut case = Case::new();
+    case.meta.include = Patterns::new(&["*.tmp"]).unwrap();
+    assert_eq!(code(&mut case), "ok");
+
+    let mut case = Case::new();
+    case.meta.exclude = Patterns::new(&["a.tmp"]).unwrap();
+    assert_eq!(code(&mut case), "not_claimed");
+
+    let mut case = Case::new();
+    case.meta.include = Patterns::none();
     assert_eq!(code(&mut case), "not_claimed");
 }
 

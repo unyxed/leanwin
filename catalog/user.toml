@@ -1,0 +1,76 @@
+# User-level temporary files, Explorer caches and crash dumps (docs/CATALOG.md sections 2.1, 2.2).
+# Paths use single-quoted TOML strings so backslashes need no escaping.
+
+[[rule]]
+id = "user.temp"
+name = "Your temporary files"
+group = "Temporary files"
+tier = "safe"
+default_mode = "auto"
+max_mode = "auto"
+kind = "paths"
+roots = ['%LOCALAPPDATA%\Temp']
+include = ["**/*"]
+min_age_hours = 24
+auto_threshold_mb = 500
+evidence = "Windows itself clears this folder (Settings > System > Storage > Temporary files, Storage Sense, Disk Cleanup). Folder observed on Windows 11 25H2. Files in use are skipped by the Guard, and anything touched in the last 24 hours is left alone."
+verified = true
+[rule.explain]
+what = "Short-lived files that programs leave in your temp folder while they work."
+effect = "Nothing you will notice. Files from the last 24 hours and files in use are left alone."
+returns = "Programs create new temp files whenever they need them."
+
+[[rule]]
+id = "windows.thumbcache"
+name = "Thumbnail and icon cache"
+group = "Temporary files"
+tier = "safe"
+default_mode = "ask"
+max_mode = "auto"
+kind = "paths"
+roots = ['%LOCALAPPDATA%\Microsoft\Windows\Explorer']
+include = ["thumbcache_*.db", "iconcache_*.db"]
+apps_closed = []
+auto_threshold_mb = 500
+evidence = "Windows Disk Cleanup offers 'Thumbnails' as a safe category; files observed in this folder on Windows 11 25H2 (thumbcache_*.db and iconcache_*.db). Explorer keeps the live files open, so those are skipped as in use."
+verified = true
+[rule.explain]
+what = "Small pictures Explorer saves so folders full of images and icons open quickly."
+effect = "Folders with many pictures may show their thumbnails a little slower the first time afterwards."
+returns = "Explorer rebuilds them as you browse."
+
+[[rule]]
+id = "crash.user"
+name = "App crash dumps"
+group = "Crash dumps"
+tier = "moderate"
+default_mode = "ask"
+max_mode = "ask"
+kind = "paths"
+roots = ['%LOCALAPPDATA%\CrashDumps']
+include = ["*.dmp"]
+quarantine = false
+quarantine_optout_reason = "Dumps only help diagnose a crash that already happened, and they can be very large."
+evidence = "https://learn.microsoft.com/en-us/windows/win32/wer/collecting-user-mode-dumps (default DumpFolder is %LOCALAPPDATA%\\CrashDumps). Folder observed on Windows 11 25H2."
+verified = true
+[rule.explain]
+what = "Memory snapshots that Windows saves when a program crashes, so the crash can be investigated."
+effect = "You can no longer send an old crash to a developer for analysis. Nothing else changes."
+returns = "A new dump is saved only if a program crashes again."
+
+[[rule]]
+id = "windows.wer"
+name = "Windows error reports (your account)"
+group = "Temporary files"
+tier = "safe"
+default_mode = "ask"
+max_mode = "auto"
+kind = "paths"
+roots = ['%LOCALAPPDATA%\Microsoft\Windows\WER']
+include = ["{ReportArchive,ReportQueue,Temp}/**"]
+enabled = false
+note = "Shipped disabled: the folders do not exist on the owner's PC, so they could not be observed. The shared part under ProgramData needs administrator rights and arrives with M5. Enable after confirming on a PC that has them."
+[rule.explain]
+what = "Reports Windows saved after programs crashed, waiting to be sent to Microsoft."
+effect = "Old crash reports disappear. Nothing else changes."
+returns = "Windows writes a new report only if something crashes again."

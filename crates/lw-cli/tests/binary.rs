@@ -56,3 +56,30 @@ fn version_resource_is_embedded() {
     assert!(contains(&exe, &utf16le("LeanWin")));
     assert!(contains(&exe, &utf16le(env!("CARGO_PKG_VERSION"))));
 }
+
+#[test]
+fn scan_json_lists_the_rules_and_changes_nothing() {
+    let output = Command::cargo_bin("leanwin")
+        .expect("binary exists")
+        .args(["scan", "--json"])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let text = String::from_utf8(output).expect("scan prints UTF-8");
+    assert!(text.contains("\"id\": \"user.temp\""), "{text}");
+    assert!(text.contains("\"total_bytes\""), "{text}");
+}
+
+#[test]
+fn scan_of_an_unknown_rule_fails_with_a_plain_message() {
+    Command::cargo_bin("leanwin")
+        .expect("binary exists")
+        .args(["scan", "--rule", "nope.nope"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains(
+            "There is no rule called `nope.nope`",
+        ));
+}

@@ -73,7 +73,11 @@ impl TestRoot {
                 format!("`{}` would leave the test root", rel.display()),
             ));
         }
-        Ok(self.path().join(rel))
+        // Rebuilt component by component so the result uses backslashes only: `mklink` and the
+        // query handles reject a path that mixes `/` into it.
+        Ok(rel
+            .components()
+            .fold(self.path().to_path_buf(), |acc, c| acc.join(c)))
     }
 
     /// Creates a folder (and its parents) below the root.
@@ -91,6 +95,11 @@ impl TestRoot {
         }
         std::fs::write(&path, contents)?;
         Ok(path)
+    }
+
+    /// Removes a file below the root, to simulate something vanishing between scan and run.
+    pub fn remove(&self, rel: &str) -> io::Result<()> {
+        std::fs::remove_file(self.join(rel)?)
     }
 
     /// Creates `count` small files named `f00000.dat`, ... spread over `fan_out` subfolders of

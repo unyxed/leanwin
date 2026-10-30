@@ -10,10 +10,11 @@ use std::ffi::c_void;
 use windows::Win32::System::Com::CoTaskMemFree;
 use windows::Win32::System::WindowsProgramming::GetUserNameW;
 use windows::Win32::UI::Shell::{
-    FOLDERID_Desktop, FOLDERID_Documents, FOLDERID_Downloads, FOLDERID_Music, FOLDERID_Pictures,
-    FOLDERID_ProgramData, FOLDERID_ProgramFiles, FOLDERID_ProgramFilesX86, FOLDERID_SavedGames,
-    FOLDERID_SkyDrive, FOLDERID_UserProfiles, FOLDERID_Videos, FOLDERID_Windows, KNOWN_FOLDER_FLAG,
-    SHGetKnownFolderPath,
+    FOLDERID_Desktop, FOLDERID_Documents, FOLDERID_Downloads, FOLDERID_LocalAppData,
+    FOLDERID_LocalAppDataLow, FOLDERID_Music, FOLDERID_Pictures, FOLDERID_Profile,
+    FOLDERID_ProgramData, FOLDERID_ProgramFiles, FOLDERID_ProgramFilesX86, FOLDERID_RoamingAppData,
+    FOLDERID_SavedGames, FOLDERID_SkyDrive, FOLDERID_UserProfiles, FOLDERID_Videos,
+    FOLDERID_Windows, KNOWN_FOLDER_FLAG, SHGetKnownFolderPath,
 };
 use windows::core::{GUID, PWSTR};
 
@@ -48,6 +49,14 @@ pub enum KnownFolder {
     SavedGames,
     /// The OneDrive folder of the current user.
     OneDrive,
+    /// The profile folder of the current user, such as `C:\Users\name`.
+    Profile,
+    /// `AppData\Local` of the current user.
+    LocalAppData,
+    /// `AppData\Roaming` of the current user.
+    RoamingAppData,
+    /// `AppData\LocalLow` of the current user.
+    LocalAppDataLow,
 }
 
 impl KnownFolder {
@@ -78,6 +87,10 @@ impl KnownFolder {
             KnownFolder::Downloads => FOLDERID_Downloads,
             KnownFolder::SavedGames => FOLDERID_SavedGames,
             KnownFolder::OneDrive => FOLDERID_SkyDrive,
+            KnownFolder::Profile => FOLDERID_Profile,
+            KnownFolder::LocalAppData => FOLDERID_LocalAppData,
+            KnownFolder::RoamingAppData => FOLDERID_RoamingAppData,
+            KnownFolder::LocalAppDataLow => FOLDERID_LocalAppDataLow,
         }
     }
 }
@@ -150,6 +163,27 @@ mod tests {
                 "{folder:?}: {path}"
             );
             assert!(std::path::Path::new(&path).is_dir(), "{folder:?}: {path}");
+        }
+    }
+
+    #[test]
+    fn the_profile_folders_exist_and_nest_the_way_windows_lays_them_out() {
+        let profile = known_folder(KnownFolder::Profile).unwrap();
+        for (folder, tail) in [
+            (KnownFolder::LocalAppData, "\\AppData\\Local"),
+            (KnownFolder::RoamingAppData, "\\AppData\\Roaming"),
+            (KnownFolder::LocalAppDataLow, "\\AppData\\LocalLow"),
+        ] {
+            let path = known_folder(folder).unwrap();
+            assert!(std::path::Path::new(&path).is_dir(), "{folder:?}: {path}");
+            assert!(
+                path.to_lowercase().starts_with(&profile.to_lowercase()),
+                "{folder:?}: {path} is not below {profile}"
+            );
+            assert!(
+                path.to_lowercase().ends_with(&tail.to_lowercase()),
+                "{path}"
+            );
         }
     }
 

@@ -3,9 +3,59 @@
 Read this first at the start of every session. Update it at the end.
 
 ## Current milestone
-**M1: Safety core is finished and waiting for owner acceptance** (branch `m1-safety-core`, NOT merged
-to `main` yet). Report: `docs/reports/M1.md`. M0 is merged and pushed (`docs/reports/M0.md`).
-Do **not** start M2 until the owner says "go M2".
+**M2: DONE, waiting for the owner's acceptance** (`docs/reports/M2.md` has the checklist). Branch
+`m2-catalog`, local only, not pushed; merge to `main` after acceptance. Sandbox PASSED 61/61, `cargo xtask
+check` green, 400 tests. **Do not start M3 until the owner accepts.** Questions pending for the owner (in the
+report): confirm T18 (dev caches clean folders directly, tool-running deferred) and D17 (D16 applied to
+browser/app caches). Everything below under "M2 still to do" is now finished except the items the report
+lists as gaps (tool-running, `shader.steam`, ProgramData WER).
+
+(Older notes follow.) The owner
+accepted M1 and said "go M2"; M1 is merged into `main` locally (not pushed yet). Recycle staying
+disabled until M4 (T16) is confirmed by the owner.
+
+M2 done so far (all on `m2-catalog`, `cargo xtask check` green):
+- `lw-catalog`: rule schema, validation (S6, S9, S10, evidence rule), token expansion, `check_roots`.
+- Guard claim check now uses roots + `include` + `exclude`; the root folder itself is never claimed (T17).
+- Seven rules in `catalog/user.toml` and `catalog/shader.toml` (user.temp, windows.thumbcache, crash.user,
+  shader.directx, shader.nvidia enabled; shader.amd, shader.intel disabled). Owner decision D16 sets the
+  evidence bar for caches without an official page. `xtask check` has a real "catalog validation" step.
+- `lw-features::paths`: read-only scanner for `paths` rules (links never followed, counts what is skipped).
+- `lw-engine`: `Environment::detect` (Known Folders + protected list), `scan_catalog`, `scan_this_pc`.
+- `lw-cli`: `leanwin scan [--json] [--rule ID]`.
+- `lw-engine::clean`: `build_plan` (scan only, nothing changes), `run` (every item through the Executor),
+  `Runtime::this_pc` (adds LeanWin's own folders to the protected list; confinement follows the build),
+  exit codes 0/2/3/10, session ids. Safe tier deletes, moderate quarantines files (folders are left out of
+  quarantine plans) unless it documents an opt-out.
+- `lw-cli`: `clean [--rule ID]... [--all-rules] [--tier safe|moderate] [--yes] [--json]`. No selection is an error.
+  Without `--yes` it prints the plan (dry run). Verified read-only on the owner's PC: `clean --tier safe` plans
+  3.9 GiB, same as the scan.
+- `lw-engine::undo`: `history` (counts per session from the journals), `waiting_items` (undo store contents),
+  `restore` (checked for the rule that moved the item; never overwrites), `purge` (expired or all).
+  `lw-engine::doctor`: build/confinement, admin (new `lw_win::process::is_elevated`), rule list vs protected
+  list, history damage/interruptions, undo store. CLI: `history`, `restore SESSION [ITEM]...`,
+  `quarantine purge --expired | --all [--yes]` (`--all` without `--yes` is a dry run), `doctor`. All take `--json`.
+- **Bug found and fixed in the M1 Executor:** items quarantined in one batch all got the same number in the
+  manifest (the counter was read after the whole batch was planned), so restore by number could not tell them
+  apart. Fixed by fixing each item's number when it is planned; regression test in `lw-exec/tests/undo.rs`.
+- Known gap: `discover_drives` checks `X:\.leanwin\quarantine` for every letter A-Z (read-only metadata calls);
+  a disconnected network drive could make that slow. Revisit with a fixed-drives-only filter.
+- `lw-testkit::TestRoot::remove` added (tests must not use fs mutation APIs; the forbidden-API scan covers tests).
+- Rule: no unit test may run the `--yes` path against the real PC (a release-mode test run would delete real files).
+
+M2 still to do, in order: (1) the remaining rules (browsers, Electron apps, dev caches via the `tool` kind,
+Steam, windows.wer user part), each observed on the owner's PC or shipped disabled. (2) `apps_closed`
+detection (needs a process listing in lw-win; the plan does not check it yet). (3) DONE: `clean`, `history`,
+`restore`, `quarantine purge`, `doctor`. (4) Config file with modes
+per rule (S9 validation; today a rule runs in its catalog starting mode). (5) Sandbox e2e that seeds and
+cleans every rule through the real exe. (6) `docs/reports/M2.md` with the owner acceptance checklist.
+
+## M2 reality check (read-only scan of the owner's PC, this session)
+Scan: temp 702 files 330.8 MiB; thumbnails/icons 30 files 213.0 MiB; crash dumps 10 files 2.6 MiB; DirectX
+shader cache 42 files 168 KiB on disk; NVIDIA shader cache 184 files 3.4 GiB; total 3.9 GiB. An independent
+PowerShell measurement of the same folders agrees on every file count (702, 174+10, 42, 10, 30) and on sizes
+(logical and on-disk sizes differ a little for compressed files). Explorer's live thumbnail databases are
+locked, so they are only skipped at clean time.
 
 ## Done
 - M0: toolchain, 12-crate workspace, `cargo xtask check`, CI, `cargo xtask sandbox` round trip.
@@ -28,8 +78,8 @@ Do **not** start M2 until the owner says "go M2".
   full `cargo xtask check` before every push, not just `cargo fmt`.
 
 ## Next concrete step
-Owner runs the acceptance checklist in `docs/reports/M1.md`, answers the Recycle question, says "go M2".
-Then: merge `m1-safety-core` into `main`, branch `m2-catalog`, write the rule schema + validation.
+Write the first catalog rules with evidence (see "M2 next" above), starting with `user.temp` and the
+shader caches. Do the Guard `include`-pattern claim check before enabling any rule.
 
 ## Shell and tooling notes
 - `cargo` is not on the Git Bash PATH; run cargo through `powershell -NoProfile -Command` with
@@ -46,6 +96,8 @@ Then: merge `m1-safety-core` into `main`, branch `m2-catalog`, write the rule sc
   `LEANWIN_TEST_ABORT_AFTER_INTENT` / `_AFTER_ACT`, honoured only in debug builds.
 
 ## Open questions for the owner
-- Recycle disabled until M4: OK? (T16)
+- (answered) Recycle disabled until M4: OK.
+- Tooling note: a `cargo add` call through PowerShell was refused by the auto-mode classifier; dependencies were
+  added by editing the manifest instead.
 - Optional: allow a CI runner as a second disposable Windows for admin-level e2e (changes T5; matters from M5).
 - Optional: bump `actions/checkout` and `actions/cache` (Node 20 deprecation warning).

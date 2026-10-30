@@ -74,6 +74,166 @@ try {
     Write-Log "manifest before: $($hashesBefore.Count) hashed files, $($listBefore.Count) listed files"
     Add-Check 'protection manifest was recorded' (($hashesBefore.Count -gt 100) -and ($listBefore.Count -gt 100)) "$($hashesBefore.Count) hashed, $($listBefore.Count) listed"
 
+    # --- M2: seed every enabled rule, plant traps, clean, undo -------------------------------
+    # Drives the real leanwin.exe the way a person would, on a disposable PC (docs/TESTING.md 4).
+    $leanwin = 'C:\lw\dist\leanwin.exe'
+    $tokens = [ordered]@{
+        '%LOCALAPPDATA%' = $env:LOCALAPPDATA
+        '%APPDATA%'      = $env:APPDATA
+        '%LOCALLOW%'     = "$env:USERPROFILE\AppData\LocalLow"
+        '%USERPROFILE%'  = $env:USERPROFILE
+    }
+    function Expand-Tokens([string]$text) {
+        foreach ($k in $tokens.Keys) { $text = $text.Replace($k, $tokens[$k]) }
+        return $text
+    }
+    function Invoke-Leanwin([string[]]$arguments) {
+        # Native stderr must not turn into a script error; the exit code is what we check.
+        $old = $ErrorActionPreference
+        $ErrorActionPreference = 'Continue'
+        $text = (& $leanwin @arguments 2>&1 | Out-String)
+        $code = $LASTEXITCODE
+        $ErrorActionPreference = $old
+        return [pscustomobject]@{ code = $code; text = $text }
+    }
+    function Write-Planted([string]$path, [string]$content, [datetime]$time) {
+        New-Item -ItemType Directory -Force -Path (Split-Path -LiteralPath $path) | Out-Null
+        [IO.File]::WriteAllText($path, $content)
+        (Get-Item -LiteralPath $path -Force).LastWriteTime = $time
+    }
+
+    $seedFile = Get-Content -Raw -LiteralPath 'C:\lw\dist\seeds.json' | ConvertFrom-Json
+    Add-Check 'seed list is shipped' ($seedFile.seeds.Count -ge 10) "$($seedFile.seeds.Count) rules"
+    $started = Get-Date
+    $mustGo = New-Object System.Collections.Generic.List[string]
+    $mustStay = @{}
+    foreach ($seed in $seedFile.seeds) {
+        $root = Expand-Tokens $seed.root
+        $old = $started.AddHours(-1 * [double]$seed.age_hours)
+        foreach ($rel in $seed.files) {
+            $path = Join-Path $root $rel
+            Write-Planted $path "lwseed:$($seed.rule):$rel" $old
+            $mustGo.Add($path)
+        }
+        foreach ($rel in $seed.fresh) {
+            $path = Join-Path $root $rel
+            Write-Planted $path "lwfresh:$($seed.rule):$rel" $started
+            $mustStay[$path] = "lwfresh:$($seed.rule):$rel"
+        }
+        foreach ($kept in $seed.keep) {
+            $path = Expand-Tokens $kept
+            Write-Planted $path "lwkeep:$($seed.rule):$kept" $old
+            $mustStay[$path] = "lwkeep:$($seed.rule):$kept"
+        }
+    }
+    # A read-only, hidden file inside a claimed cache is still junk (D15).
+    $oddFile = "$env:LOCALAPPDATA\Temp\lwseed-readonly-hidden.tmp"
+    Write-Planted $oddFile 'lwseed:odd' $started.AddHours(-48)
+    (Get-Item -LiteralPath $oddFile -Force).Attributes = 'ReadOnly, Hidden'
+    $mustGo.Add($oddFile)
+    # A file in use: it must be skipped, not forced.
+    $lockedFile = "$env:LOCALAPPDATA\Temp\lwseed-locked.tmp"
+    Write-Planted $lockedFile 'lwseed:locked' $started.AddHours(-48)
+    $lock = [IO.File]::Open($lockedFile, 'Open', 'Read', 'None')
+    $mustStay[$lockedFile] = 'lwseed:locked'
+
+    # Traps: links that point at things which must never be touched.
+    $precious = @{}
+    foreach ($target in @("$env:USERPROFILE\Documents\lw-trap-target", "$env:USERPROFILE\Desktop\lw-trap-target")) {
+        $file = Join-Path $target 'precious.txt'
+        Write-Planted $file "precious:$target" $started.AddHours(-48)
+        $precious[$file] = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash
+    }
+    $junctions = @(
+        @{ link = "$env:LOCALAPPDATA\Temp\lwseed-trap-junction"; target = "$env:USERPROFILE\Documents\lw-trap-target" },
+        @{ link = "$env:LOCALAPPDATA\Microsoft\Edge\User Data\Default\Cache\lwseed-trap-junction"; target = "$env:USERPROFILE\Desktop\lw-trap-target" }
+    )
+    foreach ($j in $junctions) {
+        New-Item -ItemType Directory -Force -Path (Split-Path -LiteralPath $j.link) | Out-Null
+        cmd.exe /c mklink /J "$($j.link)" "$($j.target)" | Out-Null
+    }
+    $symlink = "$env:LOCALAPPDATA\pip\Cache\lwseed-trap-symlink.txt"
+    New-Item -ItemType SymbolicLink -Path $symlink -Target "$env:USERPROFILE\Documents\lw-trap-target\precious.txt" -Force | Out-Null
+    Add-Check 'seeds and traps were planted' (($mustGo.Count -gt 20) -and (Test-Path -LiteralPath $symlink)) "$($mustGo.Count) junk files, $($mustStay.Count) must stay"
+
+    $doctor = Invoke-Leanwin @('doctor', '--json')
+    Add-Check 'doctor: healthy before cleaning' ($doctor.code -eq 0) "exit=$($doctor.code)"
+    $scan = Invoke-Leanwin @('scan', '--json')
+    $scanJson = $null
+    try { $scanJson = $scan.text | ConvertFrom-Json } catch { }
+    Add-Check 'scan --json: exit 0 and valid JSON' (($scan.code -eq 0) -and $scanJson) "exit=$($scan.code)"
+    if ($scanJson) {
+        foreach ($seed in $seedFile.seeds) {
+            $line = $scanJson.rules | Where-Object { $_.id -eq $seed.rule }
+            $found = if ($line -and $line.status -eq 'scanned') { [int]$line.files } else { -1 }
+            Add-Check "scan sees the seeds of $($seed.rule)" ($found -ge $seed.files.Count) "found=$found, seeded=$($seed.files.Count)"
+        }
+    }
+
+    # The dry run must not change anything.
+    $before = ($mustGo | Where-Object { Test-Path -LiteralPath $_ }).Count
+    $dry = Invoke-Leanwin @('clean', '--all-rules', '--json')
+    $after = ($mustGo | Where-Object { Test-Path -LiteralPath $_ }).Count
+    Add-Check 'clean without --yes changes nothing' (($dry.code -eq 0) -and ($before -eq $after) -and ($before -eq $mustGo.Count)) "exit=$($dry.code), present before=$before after=$after"
+
+    $clean = Invoke-Leanwin @('clean', '--all-rules', '--yes', '--json')
+    $cleanJson = $null
+    try { $cleanJson = $clean.text | ConvertFrom-Json } catch { Write-Log "clean output was not JSON: $($clean.text)" }
+    Add-Check 'clean --yes: exit 0 or 3 (never refused, never an error)' (@(0, 3) -contains $clean.code) "exit=$($clean.code)"
+    Add-Check 'clean --yes: JSON report with a session' ($cleanJson -and $cleanJson.report.session) "$($cleanJson.report.session)"
+    $lock.Dispose()
+    Write-Log "clean report: $($clean.text)"
+
+    $session = $cleanJson.report.session
+    $stillThere = @($mustGo | Where-Object { Test-Path -LiteralPath $_ })
+    Add-Check 'every seeded junk file is gone from its place' ($stillThere.Count -eq 0) "$($stillThere.Count) left: $(($stillThere | Select-Object -First 5) -join '; ')"
+    foreach ($seed in $seedFile.seeds) {
+        $rep = $cleanJson.report.rules | Where-Object { $_.id -eq $seed.rule }
+        $did = if ($rep) { [int]$rep.deleted + [int]$rep.quarantined } else { -1 }
+        Add-Check "clean handled $($seed.rule)" ($did -ge $seed.files.Count) "did=$did, seeded=$($seed.files.Count)"
+    }
+    $changedKeep = @($mustStay.Keys | Where-Object {
+        (-not (Test-Path -LiteralPath $_)) -or ([IO.File]::ReadAllText($_) -ne $mustStay[$_])
+    })
+    Add-Check 'kept files, fresh files and the locked file are untouched' ($changedKeep.Count -eq 0) "$($changedKeep.Count) changed: $(($changedKeep | Select-Object -First 5) -join '; ')"
+    $lockedLeft = Test-Path -LiteralPath $lockedFile
+    Add-Check 'the file in use was left alone' $lockedLeft ''
+    $preciousChanged = @($precious.Keys | Where-Object {
+        (-not (Test-Path -LiteralPath $_)) -or ((Get-FileHash -LiteralPath $_ -Algorithm SHA256).Hash -ne $precious[$_])
+    })
+    Add-Check 'trap targets behind junctions and links are untouched' (($preciousChanged.Count -eq 0) -and (Test-Path -LiteralPath $symlink)) "$($preciousChanged.Count) changed"
+
+    # Undo: the moderate rule quarantined its two files; bring one back and empty the other.
+    $hist = Invoke-Leanwin @('history', '--json')
+    $histJson = $null
+    try { $histJson = $hist.text | ConvertFrom-Json } catch { }
+    $mine = @(if ($histJson) { @($histJson.sessions | Where-Object { $_.id -eq $session }) })
+    Add-Check 'history lists the session with 2 items moved to the undo store' (($mine.Count -eq 1) -and ($mine[0].quarantined -eq 2)) "quarantined=$($mine[0].quarantined)"
+    $waiting = @(if ($histJson) { @($histJson.waiting_in_undo_store) })
+    $foo = $waiting | Where-Object { $_.original -like '*foo-1.0.0.crate' }
+    $bar = $waiting | Where-Object { $_.original -like '*bar-2.0.0.crate' }
+    Add-Check 'the undo store holds both crates' ($foo -and $bar) "waiting=$($waiting.Count)"
+    if ($foo -and $bar) {
+        $res = Invoke-Leanwin @('restore', $session, [string]$foo.n, '--json')
+        $fooPath = $foo.original
+        Add-Check 'restore brings one item back' (($res.code -eq 0) -and (Test-Path -LiteralPath $fooPath) -and ([IO.File]::ReadAllText($fooPath) -like 'lwseed:dev.cargo-crates:*')) "exit=$($res.code)"
+        $dryPurge = Invoke-Leanwin @('quarantine', 'purge', '--all')
+        $h2 = (Invoke-Leanwin @('history', '--json')).text | ConvertFrom-Json
+        Add-Check 'purge --all without --yes is a dry run' (($dryPurge.code -eq 0) -and (@($h2.waiting_in_undo_store).Count -eq 1)) "exit=$($dryPurge.code), waiting=$(@($h2.waiting_in_undo_store).Count)"
+        $fresh = Invoke-Leanwin @('quarantine', 'purge', '--expired')
+        $h3 = (Invoke-Leanwin @('history', '--json')).text | ConvertFrom-Json
+        Add-Check 'purge --expired keeps items that are not old yet' (($fresh.code -eq 2) -and (@($h3.waiting_in_undo_store).Count -eq 1)) "exit=$($fresh.code)"
+        $purge = Invoke-Leanwin @('quarantine', 'purge', '--all', '--yes')
+        $h4 = (Invoke-Leanwin @('history', '--json')).text | ConvertFrom-Json
+        $barBack = Test-Path -LiteralPath $bar.original
+        Add-Check 'purge --all --yes empties the undo store for good' (($purge.code -eq 0) -and (@($h4.waiting_in_undo_store).Count -eq 0) -and (-not $barBack)) "exit=$($purge.code)"
+    }
+    $final = (Invoke-Leanwin @('history', '--json')).text | ConvertFrom-Json
+    $bad = @($final.sessions | Where-Object { $_.problem -or $_.unfinished -gt 0 })
+    Add-Check 'every journal is complete and readable' (($final.sessions.Count -ge 3) -and ($bad.Count -eq 0)) "$($final.sessions.Count) sessions, $($bad.Count) incomplete"
+    $doctor2 = Invoke-Leanwin @('doctor', '--json')
+    Add-Check 'doctor: healthy after cleaning' ($doctor2.code -eq 0) "exit=$($doctor2.code)"
+
     # --- the test programs -------------------------------------------------------------------
     $programs = Get-ChildItem 'C:\lw\dist\tests' -Filter *.exe -ErrorAction SilentlyContinue | Sort-Object Name
     Add-Check 'test programs were shipped' ($programs.Count -gt 0) "$($programs.Count) programs"

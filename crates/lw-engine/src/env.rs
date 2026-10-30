@@ -6,6 +6,7 @@
 //! refuses to scan or act (S7).
 
 use std::fmt;
+use std::path::PathBuf;
 
 use lw_catalog::Tokens;
 use lw_config::Settings;
@@ -64,9 +65,68 @@ pub struct Environment {
     pub local_app_data: String,
     /// The user's settings (rule modes, keep time); a damaged file turns every rule off.
     pub settings: Settings,
+    /// Where the settings file lives (or would live).
+    pub config_path: PathBuf,
+    /// The folders the user asked to protect, resolved. They are part of `protected`.
+    pub exclusions: Vec<CanonicalPath>,
+    /// Exclusions that could not be resolved (the drive is not connected, say) and so protect
+    /// nothing right now; shown by `doctor` and the settings screen.
+    pub exclusion_problems: Vec<String>,
+}
+
+/// Resolves the exclusions of `settings`. One that cannot be resolved is reported, not fatal: an
+/// unplugged drive must not stop LeanWin from starting, and nothing on it can be reached anyway.
+fn resolve_exclusions(settings: &Settings) -> (Vec<CanonicalPath>, Vec<String>) {
+    let mut resolved = Vec::new();
+    let mut problems = Vec::new();
+    for text in settings.exclusions() {
+        match canonicalize(text) {
+            Ok(path) => resolved.push(path),
+            Err(e) => problems.push(format!(
+                "The protected folder {text} cannot be checked ({e})."
+            )),
+        }
+    }
+    (resolved, problems)
+}
+
+/// The protected list for this PC: the built-in entries plus the user's own folders, LeanWin's
+/// own folders, and the exclusions. Used both for planning and for running, so an exclusion
+/// added after a plan was made still stops that plan at the Guard.
+pub(crate) fn build_protected(
+    layout: &SystemLayout,
+    user_data_folders: &[CanonicalPath],
+    leanwin_roots: Vec<CanonicalPath>,
+    exclusions: &[CanonicalPath],
+) -> Result<ProtectedList, EnvError> {
+    let extra = ExtraProtected {
+        user_data_folders: user_data_folders.to_vec(),
+        leanwin_roots,
+        exclusions: exclusions.to_vec(),
+    };
+    Ok(ProtectedList::new(layout, &extra)?)
 }
 
 impl Environment {
+    /// The same environment with other settings: the exclusions are resolved again and the
+    /// protected list rebuilt, so a folder just excluded is protected from now on.
+    pub fn with_settings(&self, settings: Settings) -> Result<Environment, EnvError> {
+        let (exclusions, exclusion_problems) = resolve_exclusions(&settings);
+        let protected = build_protected(
+            &self.layout,
+            &self.user_data_folders,
+            Vec::new(),
+            &exclusions,
+        )?;
+        Ok(Environment {
+            protected,
+            settings,
+            exclusions,
+            exclusion_problems,
+            ..self.clone()
+        })
+    }
+
     /// Reads the real folders of the user running the program.
     pub fn detect() -> Result<Environment, EnvError> {
         let folder = |f: KnownFolder| -> Result<String, EnvError> { Ok(known_folder(f)?) };
@@ -83,24 +143,25 @@ impl Environment {
         // The user's own data folders are protected from every rule (S13); LeanWin's own
         // folders are added by the Executor, which owns them.
         let user_data_folders = detect_user_data_folders()?;
-        let extra = ExtraProtected {
-            user_data_folders: user_data_folders.clone(),
-            ..ExtraProtected::default()
-        };
         let layout = SystemLayout::detect()?;
-        let protected = ProtectedList::new(&layout, &extra)?;
         // Prove the profile root resolves, so a half-working Windows fails here and not later.
         canonicalize(&folder(KnownFolder::Profile)?)?;
-        let config = std::path::Path::new(&folder(KnownFolder::RoamingAppData)?)
+        let config_path = PathBuf::from(&folder(KnownFolder::RoamingAppData)?)
             .join("LeanWin")
             .join("config.toml");
+        let settings = Settings::load(&config_path);
+        let (exclusions, exclusion_problems) = resolve_exclusions(&settings);
+        let protected = build_protected(&layout, &user_data_folders, Vec::new(), &exclusions)?;
         Ok(Environment {
             tokens,
             protected,
             layout,
             user_data_folders,
             local_app_data: folder(KnownFolder::LocalAppData)?,
-            settings: Settings::load(&config),
+            settings,
+            config_path,
+            exclusions,
+            exclusion_problems,
         })
     }
 }

@@ -4,6 +4,7 @@
 //! Guard immediately before it runs, works through a single open handle, and is journaled before
 //! and after (S5, S11). See `docs/ARCHITECTURE.md` section 7.
 
+pub mod config_store;
 pub mod executor;
 pub mod journal;
 pub mod quarantine;

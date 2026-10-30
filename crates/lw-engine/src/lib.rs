@@ -13,6 +13,7 @@ pub mod doctor;
 pub mod env;
 pub mod found;
 pub mod scan;
+pub mod settings;
 pub mod undo;
 
 #[cfg(test)]
@@ -30,10 +31,14 @@ pub use found::{
 };
 pub use lw_catalog::Catalog;
 pub use lw_catalog::embedded as embedded_catalog;
+pub use lw_config::{ChangeError, Settings, allowed_modes};
 pub use lw_features::now_filetime;
 pub use scan::{
     RuleReport, ScanReport, ScanRequest, ScanRequestError, SkipReport, Status, scan_catalog,
     scan_this_pc,
+};
+pub use settings::{
+    SettingsError, add_exclusion, save as save_settings, set_mode, set_quarantine_days,
 };
 pub use undo::{
     DEFAULT_RETENTION_DAYS, PurgeReport, PurgeScope, RestoreError, RestoreFailure, RestoredItem,

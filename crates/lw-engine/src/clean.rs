@@ -16,8 +16,7 @@ use lw_core::{Mode, Tier};
 use lw_exec::{Done, Executor, Outcome, QuarantineRoots};
 use lw_features::{Claim, Item, TICKS_PER_HOUR, now_filetime, paths};
 use lw_safety::{
-    Action, CanonicalPath, Confinement, ExtraProtected, GuardContext, Limits, ProtectedList,
-    Requester, RuleMeta, canonicalize,
+    Action, CanonicalPath, Confinement, GuardContext, Limits, Requester, RuleMeta, canonicalize,
 };
 use serde::Serialize;
 
@@ -363,21 +362,19 @@ impl Runtime {
             leanwin_roots.push(canonical(root.parent().unwrap_or(&root))?);
             quarantine = quarantine.with_root(drive, root);
         }
-        let extra = ExtraProtected {
-            user_data_folders: env.user_data_folders.clone(),
+        // The exclusions are rebuilt into the list the Guard checks at run time, not only at plan
+        // time, so a folder excluded after a plan was made still stops that plan.
+        let protected = crate::env::build_protected(
+            &env.layout,
+            &env.user_data_folders,
             leanwin_roots,
-            ..ExtraProtected::default()
-        };
-        let protected = ProtectedList::new(&env.layout, &extra)
-            .map_err(|e| EngineError::Environment(e.into()))?;
-        let dev = std::env::var("LEANWIN_DEV").is_ok_and(|v| v == "1");
-        let confinement = Confinement::detect_sandbox()
-            .or_else(|| Confinement::unconfined(dev))
-            .unwrap_or_else(|| Confinement::for_this_build(dev));
+            &env.exclusions,
+        )
+        .map_err(EngineError::Environment)?;
         Ok(Runtime {
             ctx: GuardContext {
                 protected,
-                confinement,
+                confinement: build_confinement(),
                 elevated: false,
                 now,
                 limits: Limits::standard(),
@@ -388,6 +385,15 @@ impl Runtime {
             session: session_id(now, std::process::id()),
         })
     }
+}
+
+/// Where this build may change things: only Windows Sandbox or test roots in a development
+/// build (S16), anywhere in a release build. One answer for the Executor and the settings file.
+pub(crate) fn build_confinement() -> Confinement {
+    let dev = std::env::var("LEANWIN_DEV").is_ok_and(|v| v == "1");
+    Confinement::detect_sandbox()
+        .or_else(|| Confinement::unconfined(dev))
+        .unwrap_or_else(|| Confinement::for_this_build(dev))
 }
 
 fn canonical(path: &std::path::Path) -> Result<CanonicalPath, EngineError> {

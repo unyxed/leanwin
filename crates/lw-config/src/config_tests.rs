@@ -211,3 +211,155 @@ fn a_zero_threshold_is_accepted_and_means_always() {
     );
     assert_eq!(settings.effective(rule(&catalog, "t.safe")).mode, Mode::Ask);
 }
+
+// ---- changing and writing settings (M3) ----
+
+#[test]
+fn a_changed_mode_round_trips_through_the_file_text() {
+    let catalog = catalog();
+    let settings = Settings::defaults()
+        .with_mode(rule(&catalog, "t.safe"), Mode::Auto)
+        .unwrap()
+        .with_mode(rule(&catalog, "t.ask"), Mode::Off)
+        .unwrap()
+        .with_quarantine_days(21)
+        .unwrap();
+    let text = settings.to_toml().unwrap();
+    assert_eq!(Settings::parse(&text), settings, "{text}");
+    assert_eq!(
+        Settings::parse(&text)
+            .effective(rule(&catalog, "t.safe"))
+            .mode,
+        Mode::Auto
+    );
+    assert_eq!(Settings::parse(&text).quarantine_days(), 21);
+}
+
+#[test]
+fn s9_the_writer_refuses_auto_for_a_rule_that_cannot_be_auto() {
+    let catalog = catalog();
+    let refused = Settings::defaults().with_mode(rule(&catalog, "t.ask"), Mode::Auto);
+    assert!(matches!(refused, Err(ChangeError::ModeNotAllowed { .. })));
+    // Nothing about the refused change can reach a file.
+    assert!(!Settings::defaults().to_toml().unwrap().contains("auto"));
+}
+
+#[test]
+fn a_disabled_rule_cannot_be_switched_on() {
+    let catalog = catalog();
+    let refused = Settings::defaults().with_mode(rule(&catalog, "t.off"), Mode::Ask);
+    assert!(matches!(refused, Err(ChangeError::RuleDisabled(_))));
+}
+
+#[test]
+fn allowed_modes_follow_the_catalog_limits() {
+    let catalog = catalog();
+    assert_eq!(
+        allowed_modes(rule(&catalog, "t.safe")),
+        vec![Mode::Off, Mode::Ask, Mode::Auto]
+    );
+    assert_eq!(
+        allowed_modes(rule(&catalog, "t.ask")),
+        vec![Mode::Off, Mode::Ask]
+    );
+    assert_eq!(allowed_modes(rule(&catalog, "t.off")), vec![Mode::Off]);
+}
+
+#[test]
+fn the_keep_time_is_checked_when_it_is_set() {
+    for days in [0, 91, 1000] {
+        assert!(matches!(
+            Settings::defaults().with_quarantine_days(days),
+            Err(ChangeError::DaysOutOfRange)
+        ));
+    }
+    assert_eq!(
+        Settings::defaults()
+            .with_quarantine_days(90)
+            .unwrap()
+            .quarantine_days(),
+        90
+    );
+}
+
+#[test]
+fn s7_a_damaged_file_is_never_overwritten_by_a_change() {
+    let catalog = catalog();
+    for text in [
+        "this is not toml [",
+        "version = 2\n",
+        "version = 1\nsurprise = 1\n",
+    ] {
+        let broken = Settings::parse(text);
+        assert!(matches!(
+            broken.with_mode(rule(&catalog, "t.safe"), Mode::Ask),
+            Err(ChangeError::Blocked(_))
+        ));
+        assert!(matches!(broken.to_toml(), Err(ChangeError::Blocked(_))));
+        assert!(matches!(
+            broken.with_quarantine_days(7),
+            Err(ChangeError::Blocked(_))
+        ));
+        assert!(matches!(
+            broken.with_exclusion(r"D:\Games"),
+            Err(ChangeError::Blocked(_))
+        ));
+    }
+}
+
+#[test]
+fn s7_a_rule_with_an_unreadable_mode_blocks_saving_instead_of_being_dropped() {
+    // Dropping `mode = "Yes"` on save would put the rule back to its default, which may be
+    // stronger than "off", so the writer refuses until the owner fixes the file.
+    let settings = Settings::parse("version = 1\n[rules.\"t.safe\"]\nmode = \"Yes\"\n");
+    assert!(settings.save_blocker().is_some());
+    assert!(matches!(settings.to_toml(), Err(ChangeError::Blocked(_))));
+}
+
+#[test]
+fn exclusions_round_trip_and_duplicates_are_ignored() {
+    let settings = Settings::defaults()
+        .with_exclusion(r"D:\Games")
+        .unwrap()
+        .with_exclusion(r"d:\games")
+        .unwrap()
+        .with_exclusion(r"E:\Work\it's here")
+        .unwrap();
+    assert_eq!(settings.exclusions(), [r"D:\Games", r"E:\Work\it's here"]);
+    let text = settings.to_toml().unwrap();
+    assert_eq!(Settings::parse(&text).exclusions(), settings.exclusions());
+}
+
+#[test]
+fn bad_exclusions_are_refused() {
+    for path in [
+        "",
+        "   ",
+        "Games",
+        r"\\server\share",
+        "D:Games",
+        r"D:\a:stream",
+        r"D:\a*",
+        "D:\\a\u{0}b",
+        r"\\?\GLOBALROOT\x",
+    ] {
+        assert!(
+            matches!(
+                Settings::defaults().with_exclusion(path),
+                Err(ChangeError::BadExclusion(_))
+            ),
+            "{path:?}"
+        );
+    }
+}
+
+#[test]
+fn a_file_with_a_threshold_but_no_mode_keeps_the_threshold_on_save() {
+    let catalog = catalog();
+    let settings = Settings::parse("version = 1\n[rules.\"t.safe\"]\nauto_threshold_mb = 100\n");
+    let text = settings.to_toml().unwrap();
+    assert_eq!(
+        Settings::parse(&text).auto_threshold_mb(rule(&catalog, "t.safe")),
+        Some(100)
+    );
+}

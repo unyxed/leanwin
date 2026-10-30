@@ -69,7 +69,7 @@ kind = "paths"
 roots = ['%LOCALAPPDATA%\Microsoft\Windows\WER']
 include = ["{ReportArchive,ReportQueue,Temp}/**"]
 enabled = false
-note = "Shipped disabled: the folders do not exist on the owner's PC, so they could not be observed. The shared part under ProgramData needs administrator rights and arrives with M5. Enable after confirming on a PC that has them."
+note = "Shipped disabled: the folders do not exist on this PC, so they could not be observed. The shared part under ProgramData needs administrator rights and arrives with M5. Enable after confirming on a PC that has them."
 [rule.explain]
 what = "Reports Windows saved after programs crashed, waiting to be sent to Microsoft."
 effect = "Old crash reports disappear. Nothing else changes."

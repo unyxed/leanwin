@@ -105,7 +105,7 @@ kind = "paths"
 roots = ['%LOCALAPPDATA%\Yarn\Cache']
 include = ["**/*"]
 enabled = false
-note = "Shipped disabled: Yarn's cache folder does not exist on the owner's PC, so it could not be observed. Enable after confirming on a PC that uses Yarn."
+note = "Shipped disabled: Yarn's cache folder does not exist on this PC, so it could not be observed. Enable after confirming on a PC that uses Yarn."
 [rule.explain]
 what = "Packages Yarn downloaded before, kept so installs are faster."
 effect = "The next install of a package Yarn no longer has cached downloads it again."
@@ -122,7 +122,7 @@ kind = "paths"
 roots = ['%LOCALAPPDATA%\NuGet\v3-cache', '%LOCALAPPDATA%\NuGet\plugins-cache']
 include = ["**/*"]
 enabled = false
-note = "Shipped disabled: NuGet's cache folders do not exist on the owner's PC, so they could not be observed. Enable after confirming on a PC that uses .NET."
+note = "Shipped disabled: NuGet's cache folders do not exist on this PC, so they could not be observed. Enable after confirming on a PC that uses .NET."
 [rule.explain]
 what = "Web responses and plug-ins NuGet saved so package lookups are faster."
 effect = "The next restore asks the package server again, which takes a moment."
@@ -140,7 +140,7 @@ roots = ['%LOCALAPPDATA%\UnrealEngine\Common\DerivedDataCache']
 include = ["**/*"]
 apps_closed = ["unrealeditor.exe"]
 enabled = false
-note = "Shipped disabled: no Unreal Engine cache exists on the owner's PC, so it could not be observed. Enable after confirming on a PC that uses Unreal."
+note = "Shipped disabled: no Unreal Engine cache exists on this PC, so it could not be observed. Enable after confirming on a PC that uses Unreal."
 [rule.explain]
 what = "Shaders and converted assets Unreal Engine saved so the editor starts faster."
 effect = "The first editor launch afterwards is slow while shaders compile again."
@@ -158,7 +158,7 @@ roots = ['%LOCALAPPDATA%\Unity\cache']
 include = ["**/*"]
 apps_closed = ["unity.exe", "unityhub.exe"]
 enabled = false
-note = "Shipped disabled: no Unity cache exists on the owner's PC, so it could not be observed. Enable after confirming on a PC that uses Unity."
+note = "Shipped disabled: no Unity cache exists on this PC, so it could not be observed. Enable after confirming on a PC that uses Unity."
 [rule.explain]
 what = "Packages and tool downloads Unity saved so projects open faster."
 effect = "Unity downloads what it needs again the next time it opens a project."
@@ -176,7 +176,7 @@ roots = ['%LOCALAPPDATA%\Microsoft\VisualStudio']
 include = ["*/ComponentModelCache/**"]
 apps_closed = ["devenv.exe"]
 enabled = false
-note = "Shipped disabled: Visual Studio is not installed on the owner's PC, so its folders could not be observed. Enable after confirming on a PC that has it."
+note = "Shipped disabled: Visual Studio is not installed on this PC, so its folders could not be observed. Enable after confirming on a PC that has it."
 [rule.explain]
 what = "A list of Visual Studio parts that it rebuilds when it starts."
 effect = "The next Visual Studio start is a little slower."
@@ -193,7 +193,7 @@ kind = "paths"
 roots = ['%USERPROFILE%\.gradle\caches']
 include = ["**/*"]
 enabled = false
-note = "Shipped disabled: Gradle is not installed on the owner's PC, so its folders could not be observed. Enable after confirming on a PC that uses Gradle."
+note = "Shipped disabled: Gradle is not installed on this PC, so its folders could not be observed. Enable after confirming on a PC that uses Gradle."
 [rule.explain]
 what = "Libraries and build data Gradle downloaded for your projects."
 effect = "Your next build downloads everything again, so you need internet. Offline builds fail until then."
@@ -210,7 +210,7 @@ kind = "paths"
 roots = ['%USERPROFILE%\.m2\repository']
 include = ["**/*"]
 enabled = false
-note = "Shipped disabled: Maven is not installed on the owner's PC, so its folders could not be observed. Enable after confirming on a PC that uses Maven."
+note = "Shipped disabled: Maven is not installed on this PC, so its folders could not be observed. Enable after confirming on a PC that uses Maven."
 [rule.explain]
 what = "Libraries Maven downloaded for your projects."
 effect = "Your next build downloads everything again, so you need internet. Locally installed artifacts are lost."
@@ -227,7 +227,7 @@ kind = "paths"
 roots = ['%USERPROFILE%\.nuget\packages']
 include = ["**/*"]
 enabled = false
-note = "Shipped disabled: the folder does not exist on the owner's PC, so it could not be observed. Enable after confirming on a PC that uses .NET."
+note = "Shipped disabled: the folder does not exist on this PC, so it could not be observed. Enable after confirming on a PC that uses .NET."
 [rule.explain]
 what = "Every NuGet package your .NET projects use, downloaded once."
 effect = "The next restore downloads every package again, so you need internet. Offline builds fail until then."

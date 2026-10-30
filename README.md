@@ -67,6 +67,30 @@ Run these in **PowerShell** (normal, not admin, unless noted).
 
 ---
 
+## Running LeanWin
+
+Build the release version once, then run it from a Windows Terminal window (the screens need a
+terminal; run just `leanwin`):
+
+```powershell
+cargo build --release
+.\target\release\leanwin.exe
+```
+
+To type `leanwin` from any folder, put the folder that holds `leanwin.exe` on your PATH (this
+changes only your own user, no admin needed). Open a **new** terminal window afterwards:
+
+```powershell
+$dir = (Resolve-Path .\target\release).Path
+[Environment]::SetEnvironmentVariable("Path", "$([Environment]::GetEnvironmentVariable('Path','User'));$dir", "User")
+```
+
+A normal `cargo run` or debug build is a development build: it can look at everything but changes
+nothing real. Only the release build cleans for real, so try it on a few safe items first, with the
+undo store (History, then Undo store) as your safety net.
+
+---
+
 ## Kickoff prompt (first session)
 
 ```

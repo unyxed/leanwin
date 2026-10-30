@@ -16,4 +16,4 @@ mod traps;
 
 pub use manifest::{Entry, Manifest, snapshot};
 pub use root::{FakeProfile, MARKER_FILE, TestRoot};
-pub use traps::{Traps, hard_link, junction, symlink_dir, symlink_file};
+pub use traps::{Traps, hard_link, junction, set_attrib, symlink_dir, symlink_file};

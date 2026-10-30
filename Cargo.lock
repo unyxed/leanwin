@@ -456,6 +456,7 @@ dependencies = [
  "lw-core",
  "lw-safety",
  "lw-scan",
+ "lw-testkit",
  "lw-win",
 ]
 

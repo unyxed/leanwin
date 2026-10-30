@@ -20,7 +20,7 @@ mod property_tests;
 
 pub use action::{Action, ActionKind, ItemIdentity};
 pub use canonical::{CanonError, CanonicalPath, canonicalize};
-pub use claim::{PatternError, Patterns, pattern_problem};
+pub use claim::{PatternError, Patterns, claims, pattern_problem};
 pub use confine::{ConfineError, Confinement, TEST_ROOT_MARKER};
 pub use guard::{
     Authorized, GuardContext, Limits, Refusal, Requester, RuleMeta, TargetFacts, Usage, authorize,

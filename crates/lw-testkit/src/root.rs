@@ -73,7 +73,11 @@ impl TestRoot {
                 format!("`{}` would leave the test root", rel.display()),
             ));
         }
-        Ok(self.path().join(rel))
+        // Rebuilt component by component so the result uses backslashes only: `mklink` and the
+        // query handles reject a path that mixes `/` into it.
+        Ok(rel
+            .components()
+            .fold(self.path().to_path_buf(), |acc, c| acc.join(c)))
     }
 
     /// Creates a folder (and its parents) below the root.

@@ -30,6 +30,17 @@ pub fn junction(link: &Path, target: &Path) -> io::Result<()> {
     }
 }
 
+/// Sets or clears a file attribute with the Windows `attrib` command, for example `("+s", path)`
+/// to mark a system file. Tests use it to build the odd-attribute cases of decision D15.
+pub fn set_attrib(flag: &str, path: &Path) -> io::Result<()> {
+    let status = Command::new("attrib").arg(flag).arg(path).status()?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(io::Error::other(format!("attrib {flag} failed")))
+    }
+}
+
 /// Makes a directory symlink. Needs administrator rights or Developer Mode.
 pub fn symlink_dir(link: &Path, target: &Path) -> io::Result<()> {
     std::os::windows::fs::symlink_dir(target, link)

@@ -9,7 +9,8 @@ use std::fmt;
 
 use lw_catalog::Tokens;
 use lw_safety::{
-    CanonError, ExtraProtected, ProtectedList, SystemLayout, canonicalize, detect_user_data_folders,
+    CanonError, CanonicalPath, ExtraProtected, ProtectedList, SystemLayout, canonicalize,
+    detect_user_data_folders,
 };
 use lw_win::WinError;
 use lw_win::known::{KnownFolder, known_folder};
@@ -53,6 +54,13 @@ pub struct Environment {
     pub tokens: Tokens,
     /// The compiled protected list for this PC.
     pub protected: ProtectedList,
+    /// What the protected list was built from, kept so it can be rebuilt with LeanWin's own
+    /// folders (journals, undo store) once the caller knows them.
+    pub layout: SystemLayout,
+    /// The user's own data folders (S13).
+    pub user_data_folders: Vec<CanonicalPath>,
+    /// The user's local app-data folder; LeanWin keeps its journals under it.
+    pub local_app_data: String,
 }
 
 impl Environment {
@@ -71,14 +79,22 @@ impl Environment {
             .with("SYSTEMDRIVE", &drive);
         // The user's own data folders are protected from every rule (S13); LeanWin's own
         // folders are added by the Executor, which owns them.
+        let user_data_folders = detect_user_data_folders()?;
         let extra = ExtraProtected {
-            user_data_folders: detect_user_data_folders()?,
+            user_data_folders: user_data_folders.clone(),
             ..ExtraProtected::default()
         };
-        let protected = ProtectedList::new(&SystemLayout::detect()?, &extra)?;
+        let layout = SystemLayout::detect()?;
+        let protected = ProtectedList::new(&layout, &extra)?;
         // Prove the profile root resolves, so a half-working Windows fails here and not later.
         canonicalize(&folder(KnownFolder::Profile)?)?;
-        Ok(Environment { tokens, protected })
+        Ok(Environment {
+            tokens,
+            protected,
+            layout,
+            user_data_folders,
+            local_app_data: folder(KnownFolder::LocalAppData)?,
+        })
     }
 }
 

@@ -20,7 +20,7 @@ use lw_safety::{
 use lw_win::fs::open_query;
 
 /// Windows `FILETIME` ticks (100 ns) in one hour.
-const TICKS_PER_HOUR: i64 = 36_000_000_000;
+pub const TICKS_PER_HOUR: i64 = 36_000_000_000;
 /// Seconds between 1601-01-01 (the `FILETIME` epoch) and 1970-01-01.
 const EPOCH_GAP_SECS: u64 = 11_644_473_600;
 

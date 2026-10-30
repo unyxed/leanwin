@@ -97,6 +97,11 @@ impl TestRoot {
         Ok(path)
     }
 
+    /// Removes a file below the root, to simulate something vanishing between scan and run.
+    pub fn remove(&self, rel: &str) -> io::Result<()> {
+        std::fs::remove_file(self.join(rel)?)
+    }
+
     /// Creates `count` small files named `f00000.dat`, ... spread over `fan_out` subfolders of
     /// `rel`, and returns the folder. Used for the large-tree tests.
     pub fn fill(&self, rel: &str, count: usize, fan_out: usize) -> io::Result<PathBuf> {

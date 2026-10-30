@@ -8,10 +8,16 @@ use std::fmt;
 
 use lw_catalog::Problem;
 
+pub mod clean;
 pub mod env;
 pub mod scan;
 
+pub use clean::{
+    CleanRequestError, ExitCode, LeftOut, Plan, PlannedRule, Removal, RuleResult, RunReport,
+    Runtime, Selection, build_plan, plan_this_pc, run, session_id,
+};
 pub use env::{EnvError, Environment};
+pub use lw_features::now_filetime;
 pub use scan::{
     RuleReport, ScanReport, ScanRequest, ScanRequestError, SkipReport, Status, scan_catalog,
     scan_this_pc,
@@ -26,6 +32,8 @@ pub enum EngineError {
     Environment(EnvError),
     /// The request itself was wrong.
     Request(ScanRequestError),
+    /// The clean request itself was wrong.
+    Clean(CleanRequestError),
 }
 
 impl fmt::Display for EngineError {
@@ -40,6 +48,7 @@ impl fmt::Display for EngineError {
             }
             EngineError::Environment(e) => write!(f, "{e}"),
             EngineError::Request(e) => write!(f, "{e}"),
+            EngineError::Clean(e) => write!(f, "{e}"),
         }
     }
 }

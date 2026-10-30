@@ -6,4 +6,4 @@
 
 pub mod paths;
 
-pub use paths::{Claim, Finding, Item, ScanError, Skips, now_filetime, scan};
+pub use paths::{Claim, Finding, Item, ScanError, Skips, TICKS_PER_HOUR, now_filetime, scan};

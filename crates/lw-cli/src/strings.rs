@@ -62,6 +62,26 @@ pub const REASON_CHANGED: &str = "changed since the scan";
 pub const REASON_TOO_NEW: &str = "changed too recently";
 /// Reason nothing happened in a test build.
 pub const REASON_CONFINED: &str = "this test build only works in test folders";
+/// Said when the search finds nothing.
+pub const FOUND_NOTHING: &str =
+    "No cache-like folders turned up that LeanWin's rules do not already cover.";
+/// First line of the discover list.
+pub const FOUND_HEADER: &str = "Folders that look like caches but that no rule covers yet. This was a look only; nothing was changed.";
+/// Label before the total of the discover list.
+pub const FOUND_TOTAL: &str = "Together";
+/// How to clean one of the folders found.
+pub const FOUND_HOW_TO: &str = "These are not checked by LeanWin: they are only guessed from their names. To clean one,\ncopy its path and use the clean command with --found \"<path>\" (and --yes to really do it).\nThe files are moved to the undo store, not deleted, so you can bring them back.";
+/// Note in the plan for found folders.
+pub const FOUND_UNDO_NOTE: &str =
+    "Nothing is deleted: the files move to the undo store, which keeps them for";
+/// Help for the discover command.
+pub const DISCOVER_ABOUT: &str = "Find cache-like folders that no rule covers, such as from newly installed programs. Changes nothing.";
+/// Help for `--min-size-mb`.
+pub const MIN_SIZE_HELP: &str = "Only list folders of at least this many MiB (default 1).";
+/// Help for `--found`.
+pub const FOUND_HELP: &str = "Clean a folder from the discover list instead of a rule (repeat for more). Files move to the undo store.";
+/// Said when --found is mixed with rule options.
+pub const FOUND_ALONE: &str = "Use --found on its own, without --rule, --tier or --all-rules.";
 /// Help for `leanwin clean`.
 pub const CLEAN_ABOUT: &str =
     "Clean the chosen rules. Without --yes this is a dry run that changes nothing.";

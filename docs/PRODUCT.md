@@ -131,6 +131,8 @@ plus high-contrast), language (English v1, strings externalized for later transl
 ```
 leanwin                         # opens the TUI
 leanwin scan [--rule ID]... [--json]           # read-only, prints findings
+leanwin discover [--min-size-mb N] [--json]    # read-only: cache-like folders no rule covers (new apps)
+leanwin clean --found <PATH>... [--yes]        # one of those folders; files go to the undo store, never deleted
 leanwin analyze <PATH> [--json] [--top N]      # read-only
 leanwin clean [--rule ID]... [--all-rules] [--tier safe] [--yes]   # without --yes: prints the plan and exits (dry run)
 leanwin auto                    # run Auto rules now (what the schedule runs)

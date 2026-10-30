@@ -10,6 +10,16 @@ report): confirm T18 (dev caches clean folders directly, tool-running deferred) 
 browser/app caches). Everything below under "M2 still to do" is now finished except the items the report
 lists as gaps (tool-running, `shader.steam`, ProgramData WER).
 
+**Update (same day):** the owner said M2 "is fine so far" (they did not run the report's checklist; I ran
+everything safe to run), asked me to merge, push and proceed. M2 is merged into `main` and pushed. They also
+asked that LeanWin see *any* newly installed app's caches and let them verify on the spot: built as
+`leanwin discover` + `clean --found <path> [--yes]` (T20, D18; files go to the undo store, never deleted).
+Sandbox PASSED 67/67 after that. The owner's real-PC clean/restore steps (checklist 4-6) were never run by
+them or me; the sandbox covers the same cycle. **Next: M3 (TUI shell + Clean + Plan/Run/Results + History),
+see ROADMAP; also in M3: a settings screen that can remember a verified found folder as a rule, reword the
+"owner's PC" notes in the shipped-disabled rules to "this PC", and a README line on putting leanwin on PATH.**
+CI of the M2 merge (run 41062804934) was still running when this was written: check `gh run list` first.
+
 (Older notes follow.) The owner
 accepted M1 and said "go M2"; M1 is merged into `main` locally (not pushed yet). Recycle staying
 disabled until M4 (T16) is confirmed by the owner.

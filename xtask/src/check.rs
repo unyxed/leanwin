@@ -1,8 +1,7 @@
 //! `cargo xtask check`: everything CI runs, in one command (docs/ARCHITECTURE.md §12).
 //!
 //! Why it exists: the owner never reads code (D14), so "green" has to mean something. Each step
-//! reports pass / FAIL / skipped / not-yet, and steps that have nothing to check yet say so
-//! instead of quietly counting as passed.
+//! reports pass / FAIL / skipped instead of quietly counting as passed.
 
 use std::path::Path;
 use std::process::{Command, ExitCode};
@@ -16,8 +15,6 @@ enum Outcome {
     Fail(String),
     /// Deliberately not run this time (the user asked for it).
     Skipped(&'static str),
-    /// Nothing to check until a later milestone.
-    NotYet(&'static str),
 }
 
 pub fn run(root: &Path, args: &[String]) -> Result<ExitCode> {
@@ -63,9 +60,11 @@ pub fn run(root: &Path, args: &[String]) -> Result<ExitCode> {
             hook_self_test(root)
         },
     );
+    // Runs only the tests of the embedded catalog (schema, evidence rules, roots vs protected list).
+    // They also run inside `cargo test --workspace`; this line names the result on its own.
     step(
         "catalog validation",
-        Ok(Outcome::NotYet("no catalog until milestone M2")),
+        cargo(root, &["test", "-p", "lw-catalog", "embedded_tests"]),
     );
     step(
         "lw-safety coverage gate",
@@ -86,14 +85,13 @@ pub fn run(root: &Path, args: &[String]) -> Result<ExitCode> {
                 println!("  FAIL     {name}: {why}");
             }
             Outcome::Skipped(why) => println!("  skipped  {name} ({why})"),
-            Outcome::NotYet(why) => println!("  not yet  {name} ({why})"),
         }
     }
     if failed {
         println!("\ncheck FAILED");
         Ok(ExitCode::FAILURE)
     } else {
-        println!("\ncheck passed (skipped and not-yet steps are NOT counted as proof)");
+        println!("\ncheck passed (skipped steps are NOT counted as proof)");
         Ok(ExitCode::SUCCESS)
     }
 }

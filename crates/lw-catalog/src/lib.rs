@@ -17,7 +17,10 @@ pub use tokens::{TOKEN_NAMES, TokenError, Tokens};
 pub use validate::{Catalog, Problem};
 
 /// The catalog files compiled into the program, as `(file name, text)`.
-const EMBEDDED: &[(&str, &str)] = &[];
+const EMBEDDED: &[(&str, &str)] = &[
+    ("user.toml", include_str!("../../../catalog/user.toml")),
+    ("shader.toml", include_str!("../../../catalog/shader.toml")),
+];
 
 /// Parses the embedded catalog. Any problem is returned, never ignored; tests and
 /// `cargo xtask check` fail on it.
@@ -26,12 +29,5 @@ pub fn embedded() -> Result<Catalog, Vec<Problem>> {
 }
 
 #[cfg(test)]
-mod embedded_tests {
-    #[test]
-    fn the_embedded_catalog_is_valid() {
-        if let Err(problems) = super::embedded() {
-            let lines: Vec<String> = problems.iter().map(ToString::to_string).collect();
-            panic!("catalog problems:\n{}", lines.join("\n"));
-        }
-    }
-}
+#[path = "embedded_tests.rs"]
+mod embedded_tests;

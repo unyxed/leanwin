@@ -25,6 +25,17 @@ impl Tier {
     /// Every tier, for exhaustive tests.
     pub const ALL: [Tier; 4] = [Tier::Safe, Tier::Moderate, Tier::System, Tier::Review];
 
+    /// The name used in catalog files and JSON output.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Tier::Safe => "safe",
+            Tier::Moderate => "moderate",
+            Tier::System => "system",
+            Tier::Review => "review",
+        }
+    }
+
     /// True when the tier may ever run unattended (invariant S9): only `Safe`.
     #[must_use]
     pub fn may_be_auto(self) -> bool {
@@ -46,6 +57,16 @@ pub enum Mode {
 impl Mode {
     /// Every mode, for exhaustive tests.
     pub const ALL: [Mode; 3] = [Mode::Off, Mode::Ask, Mode::Auto];
+
+    /// The name used in catalog files, config files and JSON output.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Mode::Off => "off",
+            Mode::Ask => "ask",
+            Mode::Auto => "auto",
+        }
+    }
 }
 
 /// The fixed allowlist of programs a `tool` rule may ask the Executor to run (invariant S6).
@@ -221,5 +242,13 @@ mod tests {
     #[test]
     fn every_mode_is_listed() {
         assert_eq!(Mode::ALL.len(), 3);
+    }
+
+    #[test]
+    fn tiers_and_modes_have_distinct_lower_case_names() {
+        let tiers: Vec<&str> = Tier::ALL.iter().map(|t| t.as_str()).collect();
+        assert_eq!(tiers, ["safe", "moderate", "system", "review"]);
+        let modes: Vec<&str> = Mode::ALL.iter().map(|m| m.as_str()).collect();
+        assert_eq!(modes, ["off", "ask", "auto"]);
     }
 }

@@ -7,23 +7,29 @@ Read this first at the start of every session. Update it at the end.
 accepted M1 and said "go M2"; M1 is merged into `main` locally (not pushed yet). Recycle staying
 disabled until M4 (T16) is confirmed by the owner.
 
-M2 done so far: rule schema + validation in `lw-catalog` (commit 6f658b6): `Catalog::parse`,
-`Catalog::check_roots` (protected-list check of every root), `Tokens` expansion, `ToolId` allowlist in `lw-core`.
-The embedded catalog (`catalog/`, `EMBEDDED` in `lw-catalog/src/lib.rs`) is still EMPTY: no rule has been
-written yet, because each needs evidence (read-only observation or vendor docs) or `enabled = false`.
+M2 done so far (all on `m2-catalog`, `cargo xtask check` green):
+- `lw-catalog`: rule schema, validation (S6, S9, S10, evidence rule), token expansion, `check_roots`.
+- Guard claim check now uses roots + `include` + `exclude`; the root folder itself is never claimed (T17).
+- Seven rules in `catalog/user.toml` and `catalog/shader.toml` (user.temp, windows.thumbcache, crash.user,
+  shader.directx, shader.nvidia enabled; shader.amd, shader.intel disabled). Owner decision D16 sets the
+  evidence bar for caches without an official page. `xtask check` has a real "catalog validation" step.
+- `lw-features::paths`: read-only scanner for `paths` rules (links never followed, counts what is skipped).
+- `lw-engine`: `Environment::detect` (Known Folders + protected list), `scan_catalog`, `scan_this_pc`.
+- `lw-cli`: `leanwin scan [--json] [--rule ID]`.
 
-UPDATE (later in the same session): Guard `include`/`exclude` claim check is done (T17, commit 3c2d2ff).
-Seven rules exist in `catalog/user.toml` and `catalog/shader.toml` (user.temp, windows.thumbcache, crash.user,
-shader.directx, shader.nvidia enabled; shader.amd, shader.intel disabled). `xtask check` has a real "catalog
-validation" step. Owner decision D16 sets the evidence bar for caches without an official page. Remaining rules
-(browsers, Electron apps, dev caches, windows.wer user part, Steam) still to write, each observed first.
-Items (1) and (2) below are therefore partly done.
+M2 still to do, in order: (1) the remaining rules (browsers, Electron apps, dev caches via the `tool` kind,
+Steam, windows.wer user part), each observed on the owner's PC or shipped disabled. (2) `apps_closed`
+detection (needs a process listing in lw-win). (3) The engine's plan + clean path and the CLI commands
+`clean` (dry run unless `--yes`), `history`, `restore`, `quarantine purge`, `doctor`. (4) Config file with modes
+per rule (S9 validation). (5) Sandbox e2e that seeds and cleans every rule. (6) `docs/reports/M2.md` with the
+owner acceptance checklist.
 
-M2 next, in order: (1) first rules (`user.temp`, `shader.*`, `crash.user`, `windows.thumbcache`, browser
-caches...) with evidence; wire `xtask check` "catalog validation" (replace the "not yet" step; use
-`check_roots` with a fake profile). (2) Guard: add `include` patterns to the claim check (M1 leftover,
-required before ANY rule is enabled). (3) `paths` scanner in `lw-features`, `tool` kind, `apps_closed`,
-age filters. (4) CLI commands and config file (Auto validation S9). (5) sandbox e2e that seeds and cleans each rule.
+## M2 reality check (read-only scan of the owner's PC, this session)
+Scan: temp 702 files 330.8 MiB; thumbnails/icons 30 files 213.0 MiB; crash dumps 10 files 2.6 MiB; DirectX
+shader cache 42 files 168 KiB on disk; NVIDIA shader cache 184 files 3.4 GiB; total 3.9 GiB. An independent
+PowerShell measurement of the same folders agrees on every file count (702, 174+10, 42, 10, 30) and on sizes
+(logical and on-disk sizes differ a little for compressed files). Explorer's live thumbnail databases are
+locked, so they are only skipped at clean time.
 
 ## Done
 - M0: toolchain, 12-crate workspace, `cargo xtask check`, CI, `cargo xtask sandbox` round trip.

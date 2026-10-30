@@ -405,9 +405,11 @@ dependencies = [
  "assert_cmd",
  "clap",
  "embed-resource",
+ "lw-core",
  "lw-engine",
  "lw-tui",
  "predicates",
+ "serde_json",
 ]
 
 [[package]]
@@ -433,7 +435,10 @@ dependencies = [
  "lw-safety",
  "lw-scan",
  "lw-sched",
+ "lw-testkit",
  "lw-win",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

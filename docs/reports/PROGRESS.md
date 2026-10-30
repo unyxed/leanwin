@@ -12,6 +12,13 @@ M2 done so far: rule schema + validation in `lw-catalog` (commit 6f658b6): `Cata
 The embedded catalog (`catalog/`, `EMBEDDED` in `lw-catalog/src/lib.rs`) is still EMPTY: no rule has been
 written yet, because each needs evidence (read-only observation or vendor docs) or `enabled = false`.
 
+UPDATE (later in the same session): Guard `include`/`exclude` claim check is done (T17, commit 3c2d2ff).
+Seven rules exist in `catalog/user.toml` and `catalog/shader.toml` (user.temp, windows.thumbcache, crash.user,
+shader.directx, shader.nvidia enabled; shader.amd, shader.intel disabled). `xtask check` has a real "catalog
+validation" step. Owner decision D16 sets the evidence bar for caches without an official page. Remaining rules
+(browsers, Electron apps, dev caches, windows.wer user part, Steam) still to write, each observed first.
+Items (1) and (2) below are therefore partly done.
+
 M2 next, in order: (1) first rules (`user.temp`, `shader.*`, `crash.user`, `windows.thumbcache`, browser
 caches...) with evidence; wire `xtask check` "catalog validation" (replace the "not yet" step; use
 `check_roots` with a fake profile). (2) Guard: add `include` patterns to the claim check (M1 leftover,

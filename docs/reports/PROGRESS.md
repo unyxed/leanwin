@@ -20,6 +20,25 @@ see ROADMAP; also in M3: a settings screen that can remember a verified found fo
 "owner's PC" notes in the shipped-disabled rules to "this PC", and a README line on putting leanwin on PATH.**
 CI of the M2 merge (run 41062804934) was still running when this was written: check `gh run list` first.
 
+### M3 kickoff (read this first in a new session)
+1. `gh run list --branch main --limit 3`: the push of the discovery merge (59ae9ff) triggers a CI run; if it
+   failed, fix that first (earlier CI failures were clean-machine differences in tests, not safety code).
+2. Branch `m3-tui` from `main`. Re-read ROADMAP M3, PRODUCT.md sections 3-4 (UX principles, screens),
+   ARCHITECTURE.md section 9 (TUI), DECISIONS T2 (ratatui + crossterm, `TestBackend` + `insta` snapshots).
+3. `lw-tui` is empty. The engine already exposes what the screens need: `scan_this_pc`, `plan_this_pc` /
+   `build_plan`, `run`, `history`, `waiting_items`, `restore`, `purge`, `doctor`, `found_report` / `plan_found`
+   / `run_found`, `Settings`. The TUI must call these, never the Executor or the filesystem directly.
+4. Plan the work in small slices, each ending with `cargo xtask check` green and a commit: (a) app skeleton
+   (terminal setup/restore, event loop, too-small screen, theme + 16-color mode, help); (b) Home;
+   (c) Clean (rules table with modes, found folders section); (d) Plan -> Run -> Results with live progress
+   and cancel; (e) History & Quarantine (restore/purge); (f) Settings (modes, keep days, exclusions,
+   remember a verified found folder as a rule); (g) snapshots at 80x24 and 160x48 and in 16-color mode.
+5. Hard rules still apply (see CLAUDE.md): never run clean/restore/purge with `--yes` or the TUI's equivalent on
+   the owner's PC; the TUI is exercised in tests with a `TestBackend` and in the sandbox only. Explain
+   product choices to the owner in plain words (they asked for this), keep milestone reports free of code.
+6. Small debts to pay in M3: reword "owner's PC" in shipped-disabled rule notes to "this PC"; README line
+   on putting `leanwin` on PATH; the owner has not yet run checklist steps 4-5 of M2.md on the real PC.
+
 (Older notes follow.) The owner
 accepted M1 and said "go M2"; M1 is merged into `main` locally (not pushed yet). Recycle staying
 disabled until M4 (T16) is confirmed by the owner.

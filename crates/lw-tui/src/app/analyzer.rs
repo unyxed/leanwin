@@ -23,6 +23,8 @@ pub enum AnalyzerTab {
     /// Folder by folder, biggest first.
     #[default]
     Folders,
+    /// The same folder as rectangles whose areas follow the sizes.
+    Map,
     /// The biggest single files.
     Largest,
     /// Space by kind of file.
@@ -30,9 +32,16 @@ pub enum AnalyzerTab {
 }
 
 impl AnalyzerTab {
+    /// True for the two views that show one folder's children.
+    #[must_use]
+    pub fn is_folder_view(self) -> bool {
+        matches!(self, AnalyzerTab::Folders | AnalyzerTab::Map)
+    }
+
     fn next(self) -> AnalyzerTab {
         match self {
-            AnalyzerTab::Folders => AnalyzerTab::Largest,
+            AnalyzerTab::Folders => AnalyzerTab::Map,
+            AnalyzerTab::Map => AnalyzerTab::Largest,
             AnalyzerTab::Largest => AnalyzerTab::Types,
             AnalyzerTab::Types => AnalyzerTab::Folders,
         }
@@ -71,7 +80,7 @@ impl AnalyzerView {
     #[must_use]
     pub fn rows(&self) -> usize {
         match self.tab {
-            AnalyzerTab::Folders => self.folder_rows.len(),
+            AnalyzerTab::Folders | AnalyzerTab::Map => self.folder_rows.len(),
             AnalyzerTab::Largest => self.largest.len(),
             AnalyzerTab::Types => self.types.len(),
         }
@@ -81,7 +90,7 @@ impl AnalyzerView {
     #[must_use]
     pub fn selected(&self) -> Option<NodeId> {
         match self.tab {
-            AnalyzerTab::Folders => self.folder_rows.get(self.cursor).copied(),
+            AnalyzerTab::Folders | AnalyzerTab::Map => self.folder_rows.get(self.cursor).copied(),
             AnalyzerTab::Largest => self.largest.get(self.cursor).copied(),
             AnalyzerTab::Types => None,
         }
@@ -223,7 +232,7 @@ impl App {
                 return self.start_analysis(&target);
             }
             KeyCode::Char('q') | KeyCode::Esc => {
-                if self.analyzer.tab == AnalyzerTab::Folders
+                if self.analyzer.tab.is_folder_view()
                     && self.analyzer.folder != self.analysis_root()
                 {
                     self.analyzer_up();
@@ -251,7 +260,7 @@ impl App {
             return;
         };
         match self.analyzer.tab {
-            AnalyzerTab::Folders => {
+            AnalyzerTab::Folders | AnalyzerTab::Map => {
                 let info = index.info(id);
                 if info.is_dir && !info.is_link && !info.is_cloud && !index.children(id).is_empty()
                 {
@@ -283,7 +292,7 @@ impl App {
             return;
         };
         let index = &analysis.index;
-        if self.analyzer.tab != AnalyzerTab::Folders {
+        if !self.analyzer.tab.is_folder_view() {
             return;
         }
         let from = self.analyzer.folder;

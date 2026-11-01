@@ -108,6 +108,39 @@ impl Theme {
         Style::new().fg(self.pick(Color::Red, (0xe5, 0x5d, 0x5d)))
     }
 
+    /// A treemap tile: one of six fill colors, with text that stays readable on it. Tiles are
+    /// always labeled, so color is a hint and never the only signal.
+    #[must_use]
+    pub fn tile(self, n: usize) -> Style {
+        const BASIC: [(Color, Color); 6] = [
+            (Color::Blue, Color::White),
+            (Color::Green, Color::Black),
+            (Color::Cyan, Color::Black),
+            (Color::Magenta, Color::White),
+            (Color::Yellow, Color::Black),
+            (Color::Red, Color::White),
+        ];
+        type Rgb = (u8, u8, u8);
+        const RGB: [(Rgb, Rgb); 6] = [
+            ((0x2f, 0x5d, 0xa8), (0xff, 0xff, 0xff)),
+            ((0x2f, 0x8a, 0x4f), (0xff, 0xff, 0xff)),
+            ((0x2a, 0x8f, 0xa8), (0xff, 0xff, 0xff)),
+            ((0x8a, 0x4f, 0xa8), (0xff, 0xff, 0xff)),
+            ((0xb0, 0x8a, 0x2a), (0x10, 0x10, 0x10)),
+            ((0xa8, 0x40, 0x40), (0xff, 0xff, 0xff)),
+        ];
+        let n = n % 6;
+        match self.mode {
+            ColorMode::Basic16 => Style::new().bg(BASIC[n].0).fg(BASIC[n].1),
+            ColorMode::TrueColor => {
+                let (bg, fg) = RGB[n];
+                Style::new()
+                    .bg(Color::Rgb(bg.0, bg.1, bg.2))
+                    .fg(Color::Rgb(fg.0, fg.1, fg.2))
+            }
+        }
+    }
+
     /// The row under the cursor.
     #[must_use]
     pub fn selected(self) -> Style {

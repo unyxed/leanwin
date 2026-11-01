@@ -58,9 +58,15 @@ fn inside_a_folder() {
 }
 
 #[test]
-fn largest_files_and_kinds() {
+fn map_largest_files_and_kinds() {
+    screens("analyzer_map", &BOTH, |b, size| {
+        let mut d = analyzer_ready(b, size);
+        d.send(key('v'));
+        d
+    });
     screens("analyzer_largest", &BOTH, |b, size| {
         let mut d = analyzer_ready(b, size);
+        d.send(key('v'));
         d.send(key('v'));
         d
     });
@@ -68,8 +74,22 @@ fn largest_files_and_kinds() {
         let mut d = analyzer_ready(b, size);
         d.send(key('v'));
         d.send(key('v'));
+        d.send(key('v'));
         d
     });
+}
+
+#[test]
+fn map_in_true_color_and_inside_a_folder() {
+    for &(w, h) in &BOTH {
+        let backend = Fake::new();
+        let mut d = driver(&backend, (w, h), ColorMode::TrueColor);
+        d.send(key('5'));
+        d.send(code(KeyCode::Enter));
+        d.send(key('v'));
+        d.send(code(KeyCode::Enter));
+        insta::assert_snapshot!(format!("analyzer_map_true_color_{w}x{h}"), render(&d.app));
+    }
 }
 
 #[test]
@@ -113,6 +133,7 @@ fn navigation_goes_down_up_and_to_where_a_big_file_lives() {
     d.send(code(KeyCode::Backspace));
     assert_eq!(d.app.analyzer.folder_rows[d.app.analyzer.cursor], first);
     // Largest files: Enter shows the file inside its folder, with the cursor on it.
+    d.send(key('v'));
     d.send(key('v'));
     let top = d.app.analyzer.largest[0];
     d.send(code(KeyCode::Enter));

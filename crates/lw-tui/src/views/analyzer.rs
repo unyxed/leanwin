@@ -6,9 +6,10 @@
 
 use std::fmt::Write as _;
 
-use lw_engine::{Analysis, NodeId};
+use lw_engine::{Analysis, Cells, NodeId, category_of, extension_of, treemap_layout};
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
+use ratatui::style::Modifier;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Paragraph, Wrap};
 
@@ -24,6 +25,9 @@ pub(super) fn hints(app: &App) -> &'static str {
         Load::Ready(_) => match app.analyzer.tab {
             AnalyzerTab::Folders => {
                 "Enter open  Left up  v next view  / other folder  r rescan  n new  Esc back"
+            }
+            AnalyzerTab::Map => {
+                "Enter open  Left up  j/k next tile  v next view  / other folder  Esc back"
             }
             AnalyzerTab::Largest => "Enter show where it is  v next view  / other folder  Esc back",
             AnalyzerTab::Types => "v next view  / other folder  r rescan  n new  Esc back",
@@ -200,6 +204,8 @@ fn draw_browse(app: &App, frame: &mut Frame, main: Rect, analysis: &Analysis) {
         Paragraph::new(Line::from(vec![
             tab_span(app, "Folders", a.tab == AnalyzerTab::Folders),
             Span::raw(" "),
+            tab_span(app, "Map", a.tab == AnalyzerTab::Map),
+            Span::raw(" "),
             tab_span(app, "Largest files", a.tab == AnalyzerTab::Largest),
             Span::raw(" "),
             tab_span(app, "By kind", a.tab == AnalyzerTab::Types),
@@ -210,7 +216,7 @@ fn draw_browse(app: &App, frame: &mut Frame, main: Rect, analysis: &Analysis) {
     let (list_area, detail) = split_detail(app, body);
     let index = &analysis.index;
     let title = match a.tab {
-        AnalyzerTab::Folders => clip_middle(
+        AnalyzerTab::Folders | AnalyzerTab::Map => clip_middle(
             &index.path(a.folder),
             usize::from(list_area.width).saturating_sub(6),
         ),
@@ -222,7 +228,15 @@ fn draw_browse(app: &App, frame: &mut Frame, main: Rect, analysis: &Analysis) {
     frame.render_widget(b, list_area);
     let width = usize::from(inner.width);
     let total = index.info(a.folder).total_alloc;
+    if a.tab == AnalyzerTab::Map {
+        draw_map(app, frame, inner, analysis);
+        if let (Some(area), Some(id)) = (detail, a.selected()) {
+            draw_detail(app, frame, area, analysis, id);
+        }
+        return;
+    }
     let lines: Vec<Line<'_>> = match a.tab {
+        AnalyzerTab::Map => Vec::new(),
         AnalyzerTab::Folders => a
             .folder_rows
             .iter()
@@ -275,6 +289,63 @@ fn draw_browse(app: &App, frame: &mut Frame, main: Rect, analysis: &Analysis) {
     }
     if let (Some(area), Some(id)) = (detail, a.selected()) {
         draw_detail(app, frame, area, analysis, id);
+    }
+}
+
+/// The folder's children as colored rectangles. Folders are blue; files take the color of their
+/// kind. The selected tile is bold and marked with `>`, and every tile that fits is labeled.
+fn draw_map(app: &App, frame: &mut Frame, inner: Rect, analysis: &Analysis) {
+    let a = &app.analyzer;
+    let index = &analysis.index;
+    if a.folder_rows.is_empty() || inner.is_empty() {
+        frame.render_widget(
+            Paragraph::new(Line::styled("Nothing here.", app.theme.dim())),
+            inner,
+        );
+        return;
+    }
+    let weights: Vec<u64> = a
+        .folder_rows
+        .iter()
+        .map(|id| index.info(*id).total_alloc)
+        .collect();
+    let tiles = treemap_layout(
+        &weights,
+        Cells {
+            x: u32::from(inner.x),
+            y: u32::from(inner.y),
+            w: u32::from(inner.width),
+            h: u32::from(inner.height),
+        },
+    );
+    for (n, (id, tile)) in a.folder_rows.iter().zip(tiles).enumerate() {
+        if tile.is_empty() {
+            continue;
+        }
+        let to = |v: u32| u16::try_from(v).unwrap_or(u16::MAX);
+        let rect = Rect::new(to(tile.x), to(tile.y), to(tile.w), to(tile.h));
+        let info = index.info(*id);
+        let color = if info.is_dir {
+            0
+        } else {
+            1 + category_of(&extension_of(index.name(*id))) as usize
+        };
+        let mut style = app.theme.tile(color);
+        let selected = n == a.cursor;
+        if selected {
+            style = style.add_modifier(Modifier::BOLD | Modifier::REVERSED);
+        }
+        let mark = if selected { ">" } else { "" };
+        let width = usize::from(rect.width);
+        let mut text = vec![Line::from(clip(
+            &format!("{mark}{}", index.name(*id)),
+            width,
+        ))];
+        if rect.height >= 2 {
+            text.push(Line::from(clip(&bytes(info.total_alloc), width)));
+        }
+        frame.render_widget(Paragraph::new(text).style(style), rect);
+        app.hits.borrow_mut().push((rect, Hit::Row(n)));
     }
 }
 

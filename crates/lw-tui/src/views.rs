@@ -17,6 +17,8 @@ use crate::fmt::{bytes, clip, clip_middle, date_after, days_between, session_lab
 use crate::strings as s;
 use crate::theme::tier_badge;
 
+mod analyzer;
+
 const SIDEBAR_WIDTH: u16 = 14;
 const DETAIL_WIDTH: u16 = 38;
 /// Terminal width from which the detail pane is shown next to the list.
@@ -49,6 +51,7 @@ pub fn draw(app: &App, frame: &mut Frame) {
         Screen::Results => draw_results(app, frame, main),
         Screen::History => draw_history(app, frame, main),
         Screen::Settings => draw_settings(app, frame, main),
+        Screen::Analyzer => analyzer::draw_analyzer(app, frame, main),
     }
     draw_footer(app, frame, footer);
     if let Some(overlay) = &app.overlay {
@@ -79,6 +82,7 @@ fn title_of(screen: Screen) -> &'static str {
         Screen::Results => "Results",
         Screen::History => "History and undo store",
         Screen::Settings => "Settings",
+        Screen::Analyzer => "Analyzer: where the space went",
     }
 }
 
@@ -87,7 +91,7 @@ fn draw_header(app: &App, frame: &mut Frame, area: Rect) {
         Span::styled(format!(" {} ", s::APP_NAME), app.theme.accent()),
         Span::styled(title_of(app.screen), app.theme.text()),
     ];
-    let busy = app.scan.is_loading() || app.found.is_loading();
+    let busy = app.scan.is_loading() || app.found.is_loading() || app.analyzer.state.is_loading();
     if busy {
         spans.push(Span::styled(
             format!("  {} looking...", SPINNER[(app.tick % 4) as usize]),
@@ -126,6 +130,7 @@ fn draw_sidebar(app: &App, frame: &mut Frame, area: Rect) {
             Screen::Home => s::SIDEBAR_HOME,
             Screen::Clean => s::SIDEBAR_CLEAN,
             Screen::History => s::SIDEBAR_HISTORY,
+            Screen::Analyzer => s::SIDEBAR_ANALYZE,
             _ => s::SIDEBAR_SETTINGS,
         };
         let marker = if *screen == active { ">" } else { " " };
@@ -153,7 +158,10 @@ fn draw_sidebar(app: &App, frame: &mut Frame, area: Rect) {
 
 fn hints_for(app: &App) -> &'static str {
     match app.screen {
-        Screen::Home => "Enter clean safe  r rescan  h history  v undo store  f free now  q quit",
+        Screen::Home => {
+            "Enter clean safe  a analyze  r rescan  h history  v undo store  f free  q quit"
+        }
+        Screen::Analyzer => analyzer::hints(app),
         Screen::Clean => {
             "Space tick  a all  n none  c plan  m mode  R remember  Enter about  / filter  ? help"
         }

@@ -98,6 +98,21 @@ fn dispatch(
                     let _ = tx.send(Msg::Reply(Reply::RunDone(result)));
                 });
             }
+            Cmd::Analyze(path) => {
+                cancel.store(false, Ordering::SeqCst);
+                let (backend, tx, cancel) = (Arc::clone(backend), tx.clone(), Arc::clone(cancel));
+                std::thread::spawn(move || {
+                    let progress_tx = tx.clone();
+                    let result = backend.analyze(
+                        &path,
+                        &mut |p| {
+                            let _ = progress_tx.send(Msg::Reply(Reply::AnalyzeProgress(p.clone())));
+                        },
+                        &cancel,
+                    );
+                    let _ = tx.send(Msg::Reply(Reply::Analyzed(result)));
+                });
+            }
             other => {
                 let (backend, tx, cancel) = (Arc::clone(backend), tx.clone(), Arc::clone(cancel));
                 std::thread::spawn(move || {

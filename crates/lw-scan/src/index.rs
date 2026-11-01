@@ -340,6 +340,54 @@ impl Index {
     }
 }
 
+impl Index {
+    /// Builds an index from a list of files without touching any disk: `(path below the root,
+    /// size, size on disk)`. Folders are created as needed. For tests and screens that need a
+    /// believable, deterministic scan result; real scans come from [`crate::scan`].
+    #[must_use]
+    pub fn synthetic(root: &str, files: &[(&str, u64, u64)]) -> Index {
+        let mut raw = Raw {
+            nodes: Vec::new(),
+            names: String::new(),
+            file_ids: Vec::new(),
+        };
+        let add = |raw: &mut Raw, parent: u32, name: &str, flags: u8, size: u64, alloc: u64| {
+            let id = u32::try_from(raw.nodes.len()).unwrap_or(u32::MAX);
+            raw.nodes.push(Node {
+                parent,
+                name_start: u32::try_from(raw.names.len()).unwrap_or(u32::MAX),
+                name_len: u16::try_from(name.len()).unwrap_or(u16::MAX),
+                flags,
+                size,
+                alloc,
+                mtime: 0,
+            });
+            raw.names.push_str(name);
+            raw.file_ids.push(0);
+            id
+        };
+        add(&mut raw, 0, root, DIR, 0, 0);
+        let mut folders: HashMap<String, u32> = HashMap::new();
+        for (path, size, alloc) in files {
+            let mut parent = 0u32;
+            let mut so_far = String::new();
+            let parts: Vec<&str> = path.split('\\').collect();
+            for (i, part) in parts.iter().enumerate() {
+                if i + 1 == parts.len() {
+                    add(&mut raw, parent, part, 0, *size, *alloc);
+                } else {
+                    so_far.push('\\');
+                    so_far.push_str(part);
+                    parent = *folders
+                        .entry(so_far.clone())
+                        .or_insert_with(|| add(&mut raw, parent, part, DIR, 0, 0));
+                }
+            }
+        }
+        Index::build(raw, false)
+    }
+}
+
 /// Compares two names the way users expect to see them listed: case does not matter.
 pub(crate) fn cmp_ignore_case(a: &str, b: &str) -> Ordering {
     a.chars()

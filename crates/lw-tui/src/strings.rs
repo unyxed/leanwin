@@ -18,6 +18,33 @@ pub const SIDEBAR_CLEAN: &str = "Clean";
 pub const SIDEBAR_HISTORY: &str = "History";
 pub const SIDEBAR_SETTINGS: &str = "Settings";
 pub const SIDEBAR_HINT: &str = "? help";
+/// Sidebar entry.
+pub const SIDEBAR_ANALYZE: &str = "Analyze";
+/// Title of the box that asks for a folder to analyze.
+pub const ANALYZE_PATH_TITLE: &str = "Folder or drive to analyze (like D:\\Games)";
+/// Heading of the picker.
+pub const ANALYZE_PICK: &str = "What do you want to look at?";
+/// Under the drive list.
+pub const ANALYZE_PICK_HINT: &str = "Enter scans the drive. Press / to type any folder instead.";
+/// Said while a scan runs.
+pub const ANALYZE_READING: &str =
+    "Reading the disk. Nothing is changed. Esc stops and shows what was found.";
+/// Said after a scan was stopped early.
+pub const ANALYZE_PARTIAL: &str = "Stopped early: these numbers are incomplete.";
+/// Explains the gap between Windows' figure and the count.
+pub const ANALYZE_GAP: &str =
+    "of that needs administrator rights to see (file table, shadow copies, other users' folders).";
+/// Detail pane: a link.
+pub const ANALYZE_IS_LINK: &str = "A link. Shown, but never followed.";
+/// Detail pane: a cloud file.
+pub const ANALYZE_IS_CLOUD: &str = "Stored online. Only what it takes on this PC is counted.";
+/// Detail pane: an unreadable folder.
+pub const ANALYZE_UNREADABLE: &str =
+    "Windows would not let LeanWin open this folder, so its size is unknown.";
+/// Detail pane: a repeated hard link.
+pub const ANALYZE_LINK_COPY: &str =
+    "Same file as another name: its space is counted once, under the other name.";
+
 pub const DEV_BUILD: &str = "development build: changes nothing real";
 pub const NO_ADMIN: &str = "Running without admin rights.";
 pub const ADMIN: &str = "Running as administrator.";

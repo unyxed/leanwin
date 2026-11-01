@@ -61,6 +61,19 @@ pub struct Overview {
     pub confined: bool,
 }
 
+/// How far a scan of a drive or folder has got.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct AnalyzeProgress {
+    /// Files found so far.
+    pub files: u64,
+    /// Folders read so far.
+    pub dirs: u64,
+    /// Space on disk found so far.
+    pub bytes: u64,
+    /// The folder being read.
+    pub current: String,
+}
+
 /// Past sessions and what is waiting in the undo store.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Library {

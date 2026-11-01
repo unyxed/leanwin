@@ -8,7 +8,7 @@ expression: render(&d.app)
 │ 2 Clean    ││D: NTFS [#-----------] 9% of 1.8 TiB, 1.7 TiB free              │
 │ 3 History  │└────────────────────────────────────────────────────────────────┘
 │ 4 Settings │┌ Can be cleaned ────────────────────────────────────────────────┐
-│            ││[safe] Safe                    3.9 GiB one step: Enter          │
+│ 5 Analyze  ││[safe] Safe                    3.9 GiB one step: Enter          │
 │            ││[mod ] Needs your review       3.0 MiB go to Clean              │
 │            ││[sys ] Windows system              0 B later version            │
 │            ││Together 3.9 GiB. This was a look only; nothing was changed.    │
@@ -25,7 +25,7 @@ expression: render(&d.app)
 │            ││                                                                │
 │? help      ││                                                                │
 └────────────┘└────────────────────────────────────────────────────────────────┘
- Enter clean safe  r rescan  h history  v undo store  f free now  q quit
+ Enter clean safe  a analyze  r rescan  h history  v undo store  f free  q quit
 --- styles ---
 A = Style::new().cyan().bg(Color::Reset).underline_color(Color::Reset).bold()
 B = Style::new().fg(Color::Reset).bg(Color::Reset).underline_color(Color::Reset)
@@ -56,4 +56,4 @@ CBBBBBBBBBBBBCCBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBC
 CBBBBBBBBBBBBCCBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBC
 CCCCCCCBBBBBBCCBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBC
 CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC
-CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCBBBBBBBB
+CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCB

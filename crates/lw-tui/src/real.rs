@@ -6,17 +6,18 @@
 //! confinement come from is a [`RuntimeSource`], so the end-to-end test can point a run at a
 //! test root while this PC's source stays the default.
 
-use std::sync::Mutex;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use lw_core::Tier;
 use lw_engine::{
-    Catalog, EngineError, Environment, FoundPlan, FoundReport, Plan, Progress, PurgeReport,
-    PurgeScope, RestoredItem, RunReport, Runtime, ScanReport, Selection, now_filetime,
+    Analysis, Catalog, Control, EngineError, Environment, FoundPlan, FoundReport, Plan, Progress,
+    PurgeReport, PurgeScope, RestoredItem, RunReport, Runtime, ScanReport, Selection, now_filetime,
 };
 
 use crate::backend::{Backend, RunJob, SettingsChange};
-use crate::model::{Library, Overview, RuleInfo};
+use crate::model::{AnalyzeProgress, Library, Overview, RuleInfo};
 
 /// Where a run gets its journal, undo store and Guard context.
 pub trait RuntimeSource: Send + Sync {
@@ -232,6 +233,37 @@ impl Backend for RealBackend {
         let env = self.env()?;
         let runtime = self.runtimes.for_undo(&env).map_err(|e| e.to_string())?;
         lw_engine::purge_items(&runtime, items).map_err(|e| e.to_string())
+    }
+
+    fn analyze(
+        &self,
+        path: &str,
+        observer: &mut dyn FnMut(&AnalyzeProgress),
+        cancel: &AtomicBool,
+    ) -> Result<Arc<Analysis>, String> {
+        let control = Control::new();
+        let result = std::thread::scope(|scope| {
+            let worker =
+                scope.spawn(|| lw_engine::analyze(path, lw_engine::Options::default(), &control));
+            while !worker.is_finished() {
+                if cancel.load(Ordering::SeqCst) {
+                    control.cancel();
+                }
+                observer(&AnalyzeProgress {
+                    files: control.files(),
+                    dirs: control.dirs(),
+                    bytes: control.bytes(),
+                    current: control.current(),
+                });
+                std::thread::sleep(Duration::from_millis(150));
+            }
+            worker.join()
+        });
+        match result {
+            Ok(Ok(analysis)) => Ok(Arc::new(analysis)),
+            Ok(Err(e)) => Err(e.to_string()),
+            Err(_) => Err("The scan stopped unexpectedly.".to_string()),
+        }
     }
 
     fn change(&self, change: SettingsChange) -> Result<Overview, String> {

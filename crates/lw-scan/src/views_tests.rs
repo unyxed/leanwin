@@ -75,6 +75,24 @@ fn categories_add_up_to_the_total() {
 }
 
 #[test]
+fn a_synthetic_index_has_folders_sizes_and_paths() {
+    let index = Index::synthetic(
+        "C:\\Users\\testuser",
+        &[
+            ("Videos\\a.mkv", 900, 1000),
+            ("Videos\\b.mp4", 90, 100),
+            ("notes.txt", 5, 8),
+        ],
+    );
+    assert_eq!(index.stats().total_alloc, 1108);
+    assert_eq!(index.stats().dirs, 2);
+    let kids = biggest_children(&index, index.root());
+    assert_eq!(index.name(kids[0]), "Videos");
+    assert_eq!(index.path(kids[0]), "C:\\Users\\testuser\\Videos");
+    assert_eq!(index.info(kids[0]).files, 2);
+}
+
+#[test]
 fn children_are_ordered_by_size() {
     let (_root, index) = tree();
     let kids = biggest_children(&index, index.root());

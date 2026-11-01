@@ -38,7 +38,9 @@ pub use lw_catalog::embedded as embedded_catalog;
 pub use lw_catalog::{Catalog, Tokens};
 pub use lw_config::{ChangeError, Settings, allowed_modes};
 pub use lw_features::now_filetime;
+pub use lw_scan::views::{TypeRow, biggest_children, by_category, largest_files};
 pub use lw_scan::{Control, Options, ScanError};
+pub use lw_scan::{Index, Info, NodeId};
 pub use scan::{
     RuleReport, ScanReport, ScanRequest, ScanRequestError, SkipReport, Status, scan_catalog,
     scan_this_pc,

@@ -8,7 +8,7 @@ expression: render(&d.app)
 │>2 Clean    ││Held in the undo store: 3.0 MiB. This space is NOT free yet.                                                                                    │
 │ 3 History  ││It sits in a hidden .leanwin folder on the same drive. Free it in History (3), Undo store tab: x frees chosen items, f frees all.               │
 │ 4 Settings ││Session 20261030T120105Z-777                                                                                                                    │
-│            ││                                                                                                                                                │
+│ 5 Analyze  ││                                                                                                                                                │
 │            ││Temporary files                 690 removed, 12 left alone                                                                                      │
 │            ││    12 left alone: in use by a program                                                                                                          │
 │            ││Crash dumps                     10 moved to the undo store                                                                                      │

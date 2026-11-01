@@ -35,6 +35,14 @@ pub fn execute(backend: &dyn Backend, cmd: Cmd, cancel: &AtomicBool, sink: &mut 
         Cmd::Purge(scope) => sink(Reply::Purged(backend.purge(scope))),
         Cmd::Free(items) => sink(Reply::Purged(backend.free(&items))),
         Cmd::Change(change) => sink(Reply::Changed(backend.change(change))),
+        Cmd::Analyze(path) => {
+            let mut progress = Vec::new();
+            let result = backend.analyze(&path, &mut |p| progress.push(p.clone()), cancel);
+            for p in progress {
+                sink(Reply::AnalyzeProgress(p));
+            }
+            sink(Reply::Analyzed(result));
+        }
         Cmd::Cancel | Cmd::Quit => {}
     }
 }

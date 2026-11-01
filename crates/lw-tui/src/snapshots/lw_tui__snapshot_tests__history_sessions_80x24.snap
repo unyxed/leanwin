@@ -8,7 +8,7 @@ expression: render(&d.app)
 │ 2 Clean    ││ 2026-10-29 21:05  removed    702  undo store     10  restored  │
 │>3 History  ││ 2026-10-22 08:00  removed     40  undo store      0  restored  │
 │ 4 Settings ││                                                                │
-│            ││                                                                │
+│ 5 Analyze  ││                                                                │
 │            ││                                                                │
 │            ││                                                                │
 │            ││                                                                │

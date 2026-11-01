@@ -12,6 +12,20 @@ pub fn bytes(n: u64) -> String {
     ByteSize(n).to_string()
 }
 
+/// A count with thousands separators (`412,345`).
+#[must_use]
+pub fn count(n: u64) -> String {
+    let digits = n.to_string();
+    let mut out = String::new();
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    out
+}
+
 /// `2026-10-30 15:30` from a session id like `20261030T153012Z-4242`; the id itself when it
 /// does not look like one.
 #[must_use]
@@ -80,6 +94,14 @@ pub fn clip_middle(text: &str, width: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn counts_get_thousands_separators() {
+        assert_eq!(count(0), "0");
+        assert_eq!(count(999), "999");
+        assert_eq!(count(1000), "1,000");
+        assert_eq!(count(1_234_567), "1,234,567");
+    }
 
     #[test]
     fn session_ids_read_as_dates() {

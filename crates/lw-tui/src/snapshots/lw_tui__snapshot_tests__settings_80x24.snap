@@ -8,7 +8,7 @@ expression: render(&d.app)
 │ 2 Clean    ││ [safe] Thumbnail cache                   Off [Ask] Auto        │
 │ 3 History  ││ [mod ] Crash dumps                       Off [Ask]             │
 │>4 Settings ││ [safe] NVIDIA shader cache               Off [Ask] Auto        │
-│            ││ [safe] AMD shader cache                  [Off]                 │
+│ 5 Analyze  ││ [safe] AMD shader cache                  [Off]                 │
 │            ││ [safe] Microsoft Edge cache              Off [Ask]             │
 │            ││ Undo store keeps things 7 days  (+ / - to change, 1 to 90)     │
 │            ││ Protected: D:\Games                                            │

@@ -3,8 +3,8 @@
 Read this first at the start of every session. Update it at the end.
 
 ## Current milestone
-**M3: DONE, waiting for the owner's acceptance** (`docs/reports/M3.md` has the checklist). Branch `m3-tui`
-(pushed; merge to `main` after acceptance). `cargo xtask check` green (502 tests), sandbox PASSED 68/68.
+**M3: ACCEPTED and merged into `main`** (owner used it, gave feedback that led to per-item freeing and
+start-up clean-up of expired undo items, then said to merge). Branch `m3-tui` is merged; CI green on its last commit. `cargo xtask check` green (502 tests), sandbox PASSED 68/68.
 M2 is accepted and merged.
 
 M3 built: `lw-tui` (Home, Clean, Plan, Run, Results, History, Settings, Help; mouse, resize, 16-color),

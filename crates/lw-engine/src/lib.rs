@@ -13,6 +13,7 @@ pub mod clean;
 pub mod doctor;
 pub mod env;
 pub mod found;
+pub mod review;
 pub mod scan;
 pub mod settings;
 pub mod undo;
@@ -44,6 +45,9 @@ pub use lw_scan::views::{
 };
 pub use lw_scan::{Control, Options, ScanError};
 pub use lw_scan::{Index, Info, NodeId};
+pub use review::{
+    DeleteError, DeletePlan, plan_delete, protection_of, protection_words, run_delete,
+};
 pub use scan::{
     RuleReport, ScanReport, ScanRequest, ScanRequestError, SkipReport, Status, scan_catalog,
     scan_this_pc,

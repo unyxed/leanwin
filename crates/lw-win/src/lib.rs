@@ -6,6 +6,7 @@
 //! Built up piece by piece during milestone M1.
 
 pub mod drives;
+pub mod enumerate;
 pub mod error;
 pub mod fs;
 pub mod known;

@@ -7,6 +7,10 @@
 //! to run it is `cargo xtask fixtures` (elevated), which builds a quiet test volume, runs this
 //! test against it and removes the volume again. It can also be pointed at a real drive:
 //!
+//! On a real drive, folders below online-only cloud folders are counted by the MFT reader (they
+//! are real files in the table) but not by the walker (which never enters them), so those folders
+//! are expected to differ there; the fixture volume has none.
+//!
 //! ```text
 //! $env:LEANWIN_MFT_DRIVE = "C"          # the drive to read
 //! $env:LEANWIN_MFT_TOLERANCE_PCT = "1"  # optional; default 0 (exact), use >0 on a busy drive

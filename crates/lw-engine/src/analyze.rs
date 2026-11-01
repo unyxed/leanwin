@@ -101,12 +101,10 @@ pub fn analyze_with(
                     if p != lw_scan::mft::table::Problems::default() {
                         let gib = |b: u64| lw_core::ByteSize(b).to_string();
                         note = Some(format!(
-                            "File table: {} damaged records; {} names without a valid folder ({}); {} inside link or cloud folders ({}); {} inside unreached folders ({}); {} files with missing data.",
+                            "File table: {} damaged records; {} names without a valid folder ({}); {} inside folders that could not be reached ({}); {} files with missing data.",
                             p.damaged,
                             p.orphans,
                             gib(p.orphan_bytes),
-                            p.under_links,
-                            gib(p.under_links_bytes),
                             p.unreached,
                             gib(p.unreached_bytes),
                             p.incomplete

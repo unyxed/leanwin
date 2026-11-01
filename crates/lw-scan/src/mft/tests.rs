@@ -365,7 +365,7 @@ fn a_file_with_two_names_is_counted_once() {
 }
 
 #[test]
-fn a_junction_is_listed_but_its_children_are_not_entered() {
+fn a_link_folder_with_children_in_the_table_has_them_counted() {
     let (index, _) = scan(
         &[
             root(),
@@ -375,7 +375,10 @@ fn a_junction_is_listed_but_its_children_are_not_entered() {
         64,
     );
     let link = child(&index, 0, "link");
-    assert!(index.info(link).is_link && index.children(link).is_empty());
+    assert!(index.info(link).is_link, "still shown as a link");
+    // Physical files under a reparse-point folder (cloud folders have them) are real space.
+    assert_eq!(index.children(link).len(), 1);
+    assert_eq!(index.info(link).total_alloc, 12288);
     assert_eq!(index.stats().links, 1);
 }
 

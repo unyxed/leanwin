@@ -49,10 +49,6 @@ pub struct Problems {
     pub orphans: u64,
     /// Space on disk of the files behind those names.
     pub orphan_bytes: u64,
-    /// Names inside a link or cloud folder, which are listed but not entered.
-    pub under_links: u64,
-    /// Space on disk of the files behind those names.
-    pub under_links_bytes: u64,
     /// Names inside a folder that was itself never reached.
     pub unreached: u64,
     /// Space on disk of the files behind those names.
@@ -235,7 +231,11 @@ impl Table {
                 ) else {
                     continue;
                 };
-                if child.is_dir && flags & (LINK | CLOUD) == 0 {
+                // Every folder with children is entered, links and cloud folders included: the
+                // table lists physical records, so nothing is followed or downloaded, and a real
+                // junction or symlink simply has no children here. (The walker must not enter
+                // them, S4/S14; it has no table to read.)
+                if child.is_dir {
                     queue.push((id, r.record));
                 }
             }
@@ -255,15 +255,12 @@ impl Table {
             let valid_parent =
                 parent.is_some_and(|p| p.in_use && p.is_dir && p.seq == r.parent_seq);
             let p = &mut self.problems;
-            if !valid_parent {
-                p.orphans += 1;
-                p.orphan_bytes += bytes;
-            } else if reached[r.parent as usize] {
-                p.under_links += 1;
-                p.under_links_bytes += bytes;
-            } else {
+            if valid_parent {
                 p.unreached += 1;
                 p.unreached_bytes += bytes;
+            } else {
+                p.orphans += 1;
+                p.orphan_bytes += bytes;
             }
         }
         (Index::build(raw, cancelled), self.problems)

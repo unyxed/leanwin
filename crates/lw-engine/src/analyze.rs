@@ -7,6 +7,7 @@
 
 use std::time::{Duration, Instant};
 
+use lw_safety::ProtectedList;
 use lw_scan::views::{biggest_children, by_category, by_extension, largest_files};
 use lw_scan::{Control, Index, Options, ScanError, scan};
 use serde::Serialize;
@@ -20,6 +21,26 @@ pub struct Analysis {
     pub elapsed: Duration,
     /// Windows' own figures for the drive, when a whole drive was scanned.
     pub volume: Option<VolumeUse>,
+    /// The protected list, so the screens can show a lock on what LeanWin never removes.
+    pub protection: Option<ProtectedList>,
+}
+
+impl Analysis {
+    /// Adds the protected list used to mark locked entries.
+    #[must_use]
+    pub fn with_protection(mut self, list: ProtectedList) -> Analysis {
+        self.protection = Some(list);
+        self
+    }
+
+    /// Why a user-approved removal of this entry would be refused, in plain words; `None` when it
+    /// would not be (or when no list was attached). Purely lexical, so it is cheap enough to ask
+    /// for every visible row.
+    #[must_use]
+    pub fn protection_of(&self, id: lw_scan::NodeId) -> Option<&'static str> {
+        let list = self.protection.as_ref()?;
+        crate::review::protection_of_text(list, &self.index.path(id))
+    }
 }
 
 /// How full a drive is according to Windows, set against what the scan could count.
@@ -58,6 +79,7 @@ pub fn analyze(path: &str, options: Options, control: &Control) -> Result<Analys
         index,
         elapsed,
         volume,
+        protection: None,
     })
 }
 

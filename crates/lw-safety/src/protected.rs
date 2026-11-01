@@ -506,6 +506,17 @@ impl ProtectedList {
         }
     }
 
+    /// Like [`ProtectedList::check`], for a path given as text. It never produces a
+    /// [`CanonicalPath`] for the caller, so it cannot be used to forge one. Meant for showing a
+    /// lock next to a path the scanner already read from the disk; it is not an authorization.
+    /// `None` means "not protected, or the text is not a usable path".
+    #[must_use]
+    pub fn check_text(&self, text: &str, origin: Origin<'_>) -> Option<ProtectedHit> {
+        let lexical = crate::path::LexicalPath::parse(text).ok()?;
+        let path = CanonicalPath::from_lexical(&lexical).ok()?;
+        self.check(&path, origin).err()
+    }
+
     /// Ids of every entry that refuses `path` for `origin`, in list order.
     fn refusing_ids(&self, path: &CanonicalPath, origin: Origin<'_>) -> Vec<&'static str> {
         self.entries

@@ -23,6 +23,27 @@ fn list() -> ProtectedList {
     ProtectedList::new(&system, &extra).unwrap()
 }
 
+#[test]
+fn text_checks_agree_with_path_checks_and_ignore_unusable_text() {
+    let l = list();
+    assert_eq!(
+        l.check_text("C:\\Windows\\System32\\x.dll", Origin::UserReview)
+            .map(|h| h.id),
+        Some("system-root")
+    );
+    assert!(
+        l.check_text("D:\\Docs\\thesis.pdf", Origin::UserReview)
+            .is_none(),
+        "user data is open to a user-approved review"
+    );
+    assert!(
+        l.check_text("C:\\Temp\\a.tmp", Origin::UserReview)
+            .is_none()
+    );
+    assert!(l.check_text("not a path", Origin::UserReview).is_none());
+    assert!(l.check_text("C:\\a\\..\\b", Origin::UserReview).is_none());
+}
+
 fn rule(id: &str) -> RuleId {
     RuleId::new(id)
 }

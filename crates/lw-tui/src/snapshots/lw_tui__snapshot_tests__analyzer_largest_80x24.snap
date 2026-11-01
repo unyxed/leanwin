@@ -9,14 +9,14 @@ expression: render(&d.app)
 │ 3 History  │2.0 GiB of that needs administrator rights to see (file table,
 │ 4 Settings │shadow copies, other users' folders).
 │>5 Analyze  │┌ The 8 biggest files ───────────────────────────────────────────┐
-│            ││    3.0 GiB  C:\Users\testuser\Videos\holiday.mkv               │
-│            ││    2.0 GiB  C:\pagefile.sys                                    │
-│            ││  600.0 MiB  C:\Windows\System32\big.dll                        │
-│            ││  400.0 MiB  C:\Users\testuser\Videos\clip.mp4                  │
-│            ││   90.0 MiB  C:\Program Files\Tool\tool.exe                     │
-│            ││   20.0 MiB  C:\Windows\Logs\setup.log                          │
-│            ││    8.0 MiB  C:\Users\testuser\Documents\thesis.pdf             │
-│            ││    4.0 KiB  C:\Users\testuser\notes.txt                        │
+│            ││    3.0 GiB      C:\Users\testuser\Videos\holiday.mkv           │
+│            ││    2.0 GiB  [P] C:\pagefile.sys                                │
+│            ││  600.0 MiB  [P] C:\Windows\System32\big.dll                    │
+│            ││  400.0 MiB      C:\Users\testuser\Videos\clip.mp4              │
+│            ││   90.0 MiB  [P] C:\Program Files\Tool\tool.exe                 │
+│            ││   20.0 MiB  [P] C:\Windows\Logs\setup.log                      │
+│            ││    8.0 MiB      C:\Users\testuser\Documents\thesis.pdf         │
+│            ││    4.0 KiB      C:\Users\testuser\notes.txt                    │
 │            ││                                                                │
 │            ││                                                                │
 │            ││                                                                │
@@ -25,7 +25,7 @@ expression: render(&d.app)
 │            ││                                                                │
 │? help      ││                                                                │
 └────────────┘└────────────────────────────────────────────────────────────────┘
- Enter show where it is  v next view  / other folder  Esc back
+ Enter show where  d undo-store  v view  / other folder  Esc back
 --- styles ---
 A = Style::new().cyan().bg(Color::Reset).underline_color(Color::Reset).bold()
 B = Style::new().fg(Color::Reset).bg(Color::Reset).underline_color(Color::Reset)
@@ -38,7 +38,7 @@ CBBBBBBBBBBBBCBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
 CBBBBBBBBBBBBCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCBBBB
 CBBBBBBBBBBBBCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
 CAAAAAAAAAAAACCAAAAAAAAAAAAAAAAAAAAACCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC
-CBBBBBBBBBBBBCCDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDBBBBBBBBBBBBBBBC
+CBBBBBBBBBBBBCCDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDBBBBBBBBBBBC
 CBBBBBBBBBBBBCCBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBC
 CBBBBBBBBBBBBCCBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBC
 CBBBBBBBBBBBBCCBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBC
@@ -54,4 +54,4 @@ CBBBBBBBBBBBBCCBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBC
 CBBBBBBBBBBBBCCBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBC
 CCCCCCCBBBBBBCCBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBC
 CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC
-CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCBBBBBBBBBBBBBBBBBB
+CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCBBBBBBBBBBBBBBB

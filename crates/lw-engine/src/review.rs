@@ -79,6 +79,12 @@ pub fn protection_words(id: &str) -> &'static str {
         "profile-packages" | "profile-start-menu" | "profile-windowsapps" => {
             "Part of how your apps and Start menu work. LeanWin never removes it."
         }
+        "boot" | "bootmgr" | "bootnxt" | "efi" | "recovery" | "sysreset" => {
+            "Needed to start or repair Windows. It is never removed."
+        }
+        "pagefile" | "swapfile" | "hiberfil" => {
+            "Windows manages this file itself (memory paging or hibernation). It is never removed."
+        }
         "virtual-disk" => {
             "A virtual disk (WSL, Docker or a virtual machine). Removing it would delete a whole \
              system, so LeanWin never does."
@@ -94,6 +100,15 @@ pub fn protection_words(id: &str) -> &'static str {
 pub fn protection_of(list: &ProtectedList, path: &CanonicalPath) -> Option<&'static str> {
     list.check(path, Origin::UserReview)
         .err()
+        .map(|hit| protection_words(hit.id))
+}
+
+/// Like [`protection_of`], for a path given as text that the scan has already read from the disk
+/// (the analyzer's own index). Display only: the real check is made again from the disk when a
+/// removal is planned and when it runs. `None` also when the text is not a usable path.
+#[must_use]
+pub fn protection_of_text(list: &ProtectedList, path: &str) -> Option<&'static str> {
+    list.check_text(path, Origin::UserReview)
         .map(|hit| protection_words(hit.id))
 }
 
@@ -153,13 +168,13 @@ pub fn plan_delete(env: &Environment, path: &str) -> Result<DeletePlan, DeleteEr
     }
     let gathered = gather(&canonical.to_string())
         .ok_or_else(|| DeleteError::NotFound(canonical.to_string()))?;
-    plan_from(&env.protected, &canonical, gathered)
+    plan_from(&env.protected, &canonical, &gathered)
 }
 
 fn plan_from(
     list: &ProtectedList,
     chosen: &CanonicalPath,
-    gathered: Gathered,
+    gathered: &Gathered,
 ) -> Result<DeletePlan, DeleteError> {
     let mut protected = 0u64;
     let items: Vec<Item> = gathered

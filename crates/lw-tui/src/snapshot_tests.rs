@@ -346,19 +346,23 @@ fn analysis(root: &str) -> Analysis {
             used: counted + 2 * GIB,
             not_counted: 2 * GIB,
         }),
+        protection: None,
     }
+    .with_protection(lw_engine::Environment::detect().unwrap().protected)
 }
 
 /// A backend with made-up answers. It remembers the mode changes it was given.
 pub(crate) struct Fake {
     overview: Mutex<Overview>,
-    runs: Mutex<Vec<String>>,
+    pub(crate) runs: Mutex<Vec<String>>,
     /// The scopes purges were asked with.
     purges: Mutex<Vec<String>>,
     /// How many items a start-up (expired) purge reports removing.
     expired: u64,
     /// The paths analyses were asked for.
     pub(crate) analyses: Mutex<Vec<String>>,
+    /// The paths analyzer removals were planned for.
+    pub(crate) deletes: Mutex<Vec<String>>,
 }
 
 impl Fake {
@@ -372,6 +376,7 @@ impl Fake {
             runs: Mutex::new(Vec::new()),
             purges: Mutex::new(Vec::new()),
             analyses: Mutex::new(Vec::new()),
+            deletes: Mutex::new(Vec::new()),
             expired,
         }
     }
@@ -393,17 +398,23 @@ impl Backend for Fake {
     fn plan_found(&self, _paths: &[String]) -> Result<FoundPlan, String> {
         Ok(FoundPlan::display_only(found().folders))
     }
+    fn plan_delete(&self, path: &str) -> Result<lw_engine::DeletePlan, String> {
+        self.deletes.lock().unwrap().push(path.to_string());
+        Ok(lw_engine::DeletePlan::display_only(path, true, 2, 3 * GIB))
+    }
     fn run(
         &self,
         job: RunJob,
         observer: &mut dyn FnMut(&Progress),
         _cancel: &AtomicBool,
     ) -> Result<RunReport, String> {
+        let from_analyzer = matches!(job, RunJob::Delete(_));
         self.runs.lock().unwrap().push(match job {
             RunJob::Rules {
                 confirmed_large, ..
             } => format!("rules large={}", confirmed_large.len()),
             RunJob::Found(_) => "found".to_string(),
+            RunJob::Delete(plan) => format!("delete {}", plan.path),
         });
         observer(&Progress {
             rule: "Temporary files".into(),
@@ -414,7 +425,11 @@ impl Backend for Fake {
             freed_bytes: 90 * MIB,
             quarantined_bytes: 0,
         });
-        Ok(run_report())
+        let mut report = run_report();
+        if from_analyzer {
+            report.rules[0].id = "analyzer".into();
+        }
+        Ok(report)
     }
     fn library(&self) -> Result<Library, String> {
         Ok(library())

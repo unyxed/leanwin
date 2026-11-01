@@ -11,8 +11,8 @@ use std::sync::Arc;
 
 use lw_core::Mode;
 use lw_engine::{
-    Analysis, FoundPlan, FoundReport, Plan, PlanEntry, Progress, PurgeReport, PurgeScope,
-    RestoredItem, RunReport, ScanReport, Status,
+    Analysis, DeletePlan, FoundPlan, FoundReport, Plan, PlanEntry, Progress, PurgeReport,
+    PurgeScope, RestoredItem, RunReport, ScanReport, Status,
 };
 use ratatui::crossterm::event::{
     KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
@@ -123,6 +123,8 @@ pub enum Reply {
     AnalyzeProgress(AnalyzeProgress),
     /// The end of an analyzer scan.
     Analyzed(Result<Arc<Analysis>, String>),
+    /// What moving the analyzer pick would do.
+    DeletePlan(Result<DeletePlan, String>),
 }
 
 /// An input to the app.
@@ -174,6 +176,8 @@ pub enum Cmd {
     Change(SettingsChange),
     /// Scan a drive or folder for the analyzer.
     Analyze(String),
+    /// Plan moving something picked in the analyzer to the undo store.
+    PlanDelete(String),
     /// Leave the program.
     Quit,
 }
@@ -211,6 +215,8 @@ pub enum ConfirmAction {
     PurgeAll,
     /// Remove exactly these undo-store items for good.
     FreeItems(Vec<(String, u64)>),
+    /// Move the analyzer pick to the undo store.
+    DeletePicked,
 }
 
 /// What the text box is for.
@@ -673,6 +679,9 @@ impl App {
             }
             Reply::RunDone(Ok(report)) => {
                 self.run = None;
+                if report.rules.iter().any(|r| r.id == "analyzer") {
+                    self.analyzer.stale = true;
+                }
                 self.results = Some(ResultsView {
                     report,
                     details: false,
@@ -728,6 +737,7 @@ impl App {
                 }
             }
             Reply::Analyzed(r) => self.on_analyzed(r),
+            Reply::DeletePlan(r) => self.on_delete_plan(r),
             Reply::Changed(Ok(overview)) => {
                 self.overview = Load::Ready(overview);
                 self.toast = Some(s::SAVED.to_string());
@@ -1328,6 +1338,7 @@ impl App {
         let total_items = match &job {
             RunJob::Rules { plan, .. } => plan.rules.iter().map(|r| r.files + r.folders).sum(),
             RunJob::Found(plan) => plan.folders.iter().map(|f| f.folder.files).sum(),
+            RunJob::Delete(plan) => plan.files,
         };
         self.run = Some(RunView {
             progress: None,
@@ -1646,6 +1657,10 @@ impl App {
                     .map(|(session, items)| Cmd::Restore { session, items })
                     .collect()
             }
+            ConfirmAction::DeletePicked => match self.analyzer.pending_delete.take() {
+                Some(plan) => self.begin_run(RunJob::Delete(plan), true),
+                None => Vec::new(),
+            },
             ConfirmAction::PurgeAll => vec![Cmd::Purge(PurgeScope::All)],
             ConfirmAction::FreeItems(items) => {
                 self.history.selected.clear();

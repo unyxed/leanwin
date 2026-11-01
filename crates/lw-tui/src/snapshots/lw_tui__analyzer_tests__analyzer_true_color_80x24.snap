@@ -9,10 +9,10 @@ expression: render(&d.app)
 │ 3 History  │2.0 GiB of that needs administrator rights to see (file table,
 │ 4 Settings │shadow copies, other users' folders).
 │>5 Analyze  │┌ C:\ ───────────────────────────────────────────────────────────┐
-│            ││ #####-----  55%    3.4 GiB        4  Users\                    │
-│            ││ ###-------  32%    2.0 GiB        1  pagefile.sys              │
-│            ││ ----------   9%  620.0 MiB        2  Windows\                  │
-│            ││ ----------   1%   90.0 MiB        1  Program Files\            │
+│            ││ #####-----  55%    3.4 GiB        4  [P] Users\                │
+│            ││ ###-------  32%    2.0 GiB        1  [P] pagefile.sys          │
+│            ││ ----------   9%  620.0 MiB        2  [P] Windows\              │
+│            ││ ----------   1%   90.0 MiB        1  [P] Program Files\        │
 │            ││                                                                │
 │            ││                                                                │
 │            ││                                                                │
@@ -25,7 +25,7 @@ expression: render(&d.app)
 │            ││                                                                │
 │? help      ││                                                                │
 └────────────┘└────────────────────────────────────────────────────────────────┘
- Enter open  Left up  v next view  / other folder  r rescan  n new  Esc back
+ Enter open  Left up  d undo-store  v view  / other folder  r rescan  Esc back
 --- styles ---
 A = Style::new().fg(Color::Rgb(79, 193, 233)).bg(Color::Reset).underline_color(Color::Reset).bold()
 B = Style::new().fg(Color::Reset).bg(Color::Reset).underline_color(Color::Reset)
@@ -54,4 +54,4 @@ CBBBBBBBBBBBBCCBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBC
 CBBBBBBBBBBBBCCBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBC
 CCCCCCCBBBBBBCCBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBC
 CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC
-CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCBBBB
+CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCBB

@@ -42,7 +42,7 @@ fn links_are_counted_and_never_entered() {
             .iter()
             .all(|i| !i.identity.path.to_string().contains("sentinel"))
     );
-    assert!(traps.changes().unwrap().is_empty());
+    assert_eq!(traps.changes().unwrap().len(), 0);
 }
 
 #[test]

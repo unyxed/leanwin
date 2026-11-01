@@ -12,8 +12,9 @@ use std::time::Duration;
 
 use lw_core::Tier;
 use lw_engine::{
-    Analysis, Catalog, Control, EngineError, Environment, FoundPlan, FoundReport, Plan, Progress,
-    PurgeReport, PurgeScope, RestoredItem, RunReport, Runtime, ScanReport, Selection, now_filetime,
+    Analysis, Catalog, Control, DeletePlan, EngineError, Environment, FoundPlan, FoundReport, Plan,
+    Progress, PurgeReport, PurgeScope, RestoredItem, RunReport, Runtime, ScanReport, Selection,
+    now_filetime,
 };
 
 use crate::backend::{Backend, RunJob, SettingsChange};
@@ -25,6 +26,8 @@ pub trait RuntimeSource: Send + Sync {
     fn for_plan(&self, env: &Environment, plan: &Plan) -> Result<Runtime, EngineError>;
     /// For a clean of found folders.
     fn for_found(&self, env: &Environment, plan: &FoundPlan) -> Result<Runtime, EngineError>;
+    /// For an analyzer removal.
+    fn for_delete(&self, env: &Environment, plan: &DeletePlan) -> Result<Runtime, EngineError>;
     /// For history, restore and purge.
     fn for_undo(&self, env: &Environment) -> Result<Runtime, EngineError>;
 }
@@ -39,6 +42,9 @@ impl RuntimeSource for ThisPc {
     }
     fn for_found(&self, env: &Environment, plan: &FoundPlan) -> Result<Runtime, EngineError> {
         Runtime::for_found(env, plan, now_filetime())
+    }
+    fn for_delete(&self, env: &Environment, plan: &DeletePlan) -> Result<Runtime, EngineError> {
+        Runtime::for_delete(env, plan, now_filetime())
     }
     fn for_undo(&self, env: &Environment) -> Result<Runtime, EngineError> {
         Runtime::for_undo(env, now_filetime())
@@ -164,6 +170,11 @@ impl Backend for RealBackend {
         lw_engine::plan_found(&self.catalog, &env, paths).map_err(|e| e.to_string())
     }
 
+    fn plan_delete(&self, path: &str) -> Result<DeletePlan, String> {
+        let env = self.env()?;
+        lw_engine::plan_delete(&env, path).map_err(|e| e.to_string())
+    }
+
     fn run(
         &self,
         job: RunJob,
@@ -189,6 +200,13 @@ impl Backend for RealBackend {
                     cancel,
                 )
                 .map_err(|e| e.to_string())
+            }
+            RunJob::Delete(plan) => {
+                let runtime = self
+                    .runtimes
+                    .for_delete(&env, &plan)
+                    .map_err(|e| e.to_string())?;
+                lw_engine::run_delete(&plan, &runtime).map_err(|e| e.to_string())
             }
             RunJob::Found(plan) => {
                 let runtime = self
@@ -241,6 +259,7 @@ impl Backend for RealBackend {
         observer: &mut dyn FnMut(&AnalyzeProgress),
         cancel: &AtomicBool,
     ) -> Result<Arc<Analysis>, String> {
+        let protection = self.env()?.protected;
         let control = Control::new();
         let result = std::thread::scope(|scope| {
             let worker =
@@ -260,7 +279,7 @@ impl Backend for RealBackend {
             worker.join()
         });
         match result {
-            Ok(Ok(analysis)) => Ok(Arc::new(analysis)),
+            Ok(Ok(analysis)) => Ok(Arc::new(analysis.with_protection(protection))),
             Ok(Err(e)) => Err(e.to_string()),
             Err(_) => Err("The scan stopped unexpectedly.".to_string()),
         }

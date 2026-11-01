@@ -10,8 +10,8 @@ use std::sync::atomic::AtomicBool;
 
 use lw_core::Mode;
 use lw_engine::{
-    Analysis, FoundPlan, FoundReport, Plan, Progress, PurgeReport, PurgeScope, RestoredItem,
-    RunReport, ScanReport,
+    Analysis, DeletePlan, FoundPlan, FoundReport, Plan, Progress, PurgeReport, PurgeScope,
+    RestoredItem, RunReport, ScanReport,
 };
 
 use crate::model::{AnalyzeProgress, Library, Overview};
@@ -29,6 +29,8 @@ pub enum RunJob {
     },
     /// A clean of found folders; the files go to the undo store.
     Found(FoundPlan),
+    /// Something picked in the analyzer; the files go to the undo store.
+    Delete(DeletePlan),
 }
 
 /// A change to the settings.
@@ -63,6 +65,8 @@ pub trait Backend: Send + Sync {
     fn plan(&self, rule_ids: &[String]) -> Result<Plan, String>;
     /// Plans a clean of found folders (read-only).
     fn plan_found(&self, paths: &[String]) -> Result<FoundPlan, String>;
+    /// Plans moving a file or folder picked in the analyzer to the undo store (read-only).
+    fn plan_delete(&self, path: &str) -> Result<DeletePlan, String>;
     /// Runs a job, reporting progress and stopping between batches when `cancel` is set.
     fn run(
         &self,

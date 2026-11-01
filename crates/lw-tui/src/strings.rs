@@ -41,6 +41,56 @@ pub const ANALYZE_IS_CLOUD: &str = "Stored online. Only what it takes on this PC
 /// Detail pane: an unreadable folder.
 pub const ANALYZE_UNREADABLE: &str =
     "Windows would not let LeanWin open this folder, so its size is unknown.";
+/// Title of the question before an analyzer removal.
+pub const DELETE_TITLE: &str = "Move this to the undo store?";
+/// Shown after an analyzer removal, until the next scan.
+pub const ANALYZE_STALE: &str = "You removed something since this scan. Press r to scan again.";
+/// Detail pane: why an entry has a lock.
+pub const ANALYZE_LOCKED: &str = "Protected: ";
+/// Detail pane: a protected entry cannot be removed.
+pub const ANALYZE_NOT_REMOVABLE: &str = "LeanWin will not remove this.";
+
+/// The question before an analyzer removal, in plain words.
+#[must_use]
+pub fn delete_body(plan: &lw_engine::DeletePlan, days: u32) -> Vec<String> {
+    let what = if plan.is_dir {
+        format!("{} files in {}", plan.files, plan.path)
+    } else {
+        plan.path.clone()
+    };
+    let mut lines = vec![
+        what,
+        format!("They take {} on disk.", crate::fmt::bytes(plan.bytes)),
+        String::new(),
+        format!(
+            "Nothing is deleted. The files move to LeanWin's undo store and stay there for {days} days; \
+             History (or u on the results) brings them back."
+        ),
+    ];
+    if plan.is_dir {
+        lines.push("Empty folders stay where they are.".to_string());
+    }
+    let mut left = Vec::new();
+    for (n, what) in [
+        (plan.protected, "protected files"),
+        (plan.system, "system files"),
+        (plan.cloud, "online-only files"),
+        (plan.links, "links"),
+        (plan.unreadable, "unreadable entries"),
+    ] {
+        if n > 0 {
+            left.push(format!("{n} {what}"));
+        }
+    }
+    if !left.is_empty() {
+        lines.push(String::new());
+        lines.push(format!("Left alone: {}.", left.join(", ")));
+    }
+    lines.push(String::new());
+    lines.push("y move them    n keep them".to_string());
+    lines
+}
+
 /// Detail pane: a repeated hard link.
 pub const ANALYZE_LINK_COPY: &str =
     "Same file as another name: its space is counted once, under the other name.";

@@ -8,7 +8,8 @@ use std::collections::HashSet;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use lw_engine::{
-    Catalog, EngineError, Environment, FoundPlan, Plan, Runtime, Settings, Tokens, now_filetime,
+    Catalog, DeletePlan, EngineError, Environment, FoundPlan, Plan, Runtime, Settings, Tokens,
+    now_filetime,
 };
 use lw_exec::QuarantineRoots;
 use lw_safety::{Confinement, GuardContext, Limits, canonicalize};
@@ -88,6 +89,9 @@ impl RuntimeSource for InRoot {
         self.runtime(env)
     }
     fn for_found(&self, env: &Environment, _plan: &FoundPlan) -> Result<Runtime, EngineError> {
+        self.runtime(env)
+    }
+    fn for_delete(&self, env: &Environment, _plan: &DeletePlan) -> Result<Runtime, EngineError> {
         self.runtime(env)
     }
     fn for_undo(&self, env: &Environment) -> Result<Runtime, EngineError> {
@@ -257,4 +261,88 @@ fn freeing_one_undo_item_deletes_only_that_item() {
     d.send(press('y'));
     let back = [&one, &two].iter().filter(|p| p.exists()).count();
     assert_eq!(back, 1, "only the item that was not freed is restored");
+}
+
+/// Scans the test root through the Analyzer screen (a real scan), then picks `name` in the list.
+fn analyze_and_pick(d: &mut Driver<'_>, root: &TestRoot, name: &str) {
+    d.send(press('5'));
+    d.send(press('/'));
+    for c in root.path().to_string_lossy().chars() {
+        d.send(press(c));
+    }
+    d.send(enter());
+    let analysis = d
+        .app
+        .analyzer
+        .state
+        .ready()
+        .expect("the scan finished")
+        .clone();
+    let at = d
+        .app
+        .analyzer
+        .folder_rows
+        .iter()
+        .position(|id| analysis.index.name(*id) == name)
+        .expect("the folder is listed");
+    d.app.analyzer.cursor = at;
+}
+
+#[test]
+fn analyzer_pick_moves_files_to_the_undo_store_and_can_be_undone() {
+    let root = TestRoot::new().unwrap();
+    let big = root.write("stuff/big.bin", &vec![7u8; 20_000]).unwrap();
+    let small = root.write("stuff/deep/small.txt", b"hello").unwrap();
+    let other = root.write("untouched/file.txt", b"stay").unwrap();
+    let backend = backend_in(&root);
+    let mut d = Driver::start(app(), &backend);
+
+    analyze_and_pick(&mut d, &root, "stuff");
+    assert!(big.exists() && small.exists(), "scanning changes nothing");
+    d.send(press('d'));
+    assert!(d.app.overlay.is_some(), "it asks first");
+    assert!(big.exists() && small.exists(), "asking changes nothing");
+    d.send(press('y'));
+    assert_eq!(d.app.screen, Screen::Results);
+    assert!(
+        !big.exists() && !small.exists(),
+        "both files left their place"
+    );
+    assert!(other.exists(), "a neighbouring folder is untouched");
+    let report = &d.app.results.as_ref().unwrap().report;
+    assert_eq!(report.rules[0].quarantined, 2);
+    assert_eq!(report.rules[0].deleted, 0, "nothing is deleted outright");
+
+    // Back on the Analyzer the numbers are marked out of date.
+    d.send(press('5'));
+    assert!(d.app.analyzer.stale);
+
+    // The undo store holds exactly those two files; undo brings them back.
+    d.send(press('3'));
+    assert_eq!(d.app.library.ready().unwrap().waiting.len(), 2);
+    d.send(press('u'));
+    d.send(press('y'));
+    assert!(big.exists() && small.exists(), "undo puts them back");
+}
+
+#[test]
+fn analyzer_refuses_a_virtual_disk_with_a_reason_and_changes_nothing() {
+    let root = TestRoot::new().unwrap();
+    let disk = root.write("vm/disk.vhdx", &[1u8; 4096]).unwrap();
+    let backend = backend_in(&root);
+    let mut d = Driver::start(app(), &backend);
+    analyze_and_pick(&mut d, &root, "vm");
+    d.send(enter()); // into the vm folder
+    d.app.analyzer.cursor = 0;
+    d.send(press('d'));
+    assert!(
+        d.app.overlay.is_none(),
+        "no question for something protected"
+    );
+    let toast = d.app.toast.clone().unwrap_or_default();
+    assert!(
+        toast.starts_with("Protected: ") && toast.contains("virtual disk"),
+        "{toast}"
+    );
+    assert!(disk.exists());
 }

@@ -173,6 +173,15 @@ fn every_protection_id_has_its_own_words() {
         "virtual-disk",
         "leanwin-own-folder",
         "user-exclusion",
+        "boot",
+        "bootmgr",
+        "bootnxt",
+        "efi",
+        "recovery",
+        "sysreset",
+        "pagefile",
+        "swapfile",
+        "hiberfil",
     ] {
         assert_ne!(
             protection_words(id),

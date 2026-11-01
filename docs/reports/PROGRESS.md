@@ -20,9 +20,13 @@ Done on `m4-analyzer`:
    views Folders, Map (squarified treemap, `lw-scan::treemap`), Largest files (top 1000), By kind; detail pane at 100+ cols.
    Snapshots at 80x24 and 160x48, 16-colour and true-colour. Home has no analyzer card (PRODUCT 4.1 does not list one).
 
-Next, in order: (6) analyzer delete: Recycle via `IFileOperation` per T16 (tests only in sandbox/CI), Guard path for
-user-approved items, quarantine fallback for items too big for the bin, "why protected" query for the lock icon;
-(7) MFT reader (own parser vs `ntfs` crate: decide and record as a T row), VHDX fixtures via `cargo xtask fixtures`;
+6. Analyzer delete (owner decision: undo store first, Recycle Bin later). `d` on a row: protected entries give their
+   reason (lock `[P]` shown on rows and in the detail pane; `lw-safety::ProtectedList::check_text` is display-only);
+   otherwise a plan (`lw-features::review::gather` + `lw-engine::review`) and a question; `y` moves the files to the undo
+   store as user-approved review items (never deleted outright), results screen, undo via `u`. Folders stay in place.
+   `.vhdx`, vaults, Windows, etc. are refused. End-to-end test with the real backend in a confined root.
+
+Next, in order: (7) MFT reader (own parser vs `ntfs` crate: decide and record as a T row), VHDX fixtures via `cargo xtask fixtures`;
 (8) measure time + memory, write `docs/reports/M4.md`. Not done: partial results browsable while scanning
 (only progress + Esc-to-stop-and-show), memory measurement, SSD/HDD thread choice, "Why is this here?" link to Clean.
 

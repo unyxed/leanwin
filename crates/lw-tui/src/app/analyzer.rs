@@ -7,10 +7,14 @@
 
 use std::sync::Arc;
 
-use lw_engine::{Analysis, NodeId, TypeRow, biggest_children, by_category, largest_files};
+use lw_engine::{
+    Analysis, DeletePlan, NodeId, TypeRow, biggest_children, by_category, largest_files,
+};
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
 
-use super::{App, Cmd, Focus, InputPurpose, InputState, Load, Overlay, Screen, step};
+use super::{
+    App, Cmd, Confirm, ConfirmAction, Focus, InputPurpose, InputState, Load, Overlay, Screen, step,
+};
 use crate::model::AnalyzeProgress;
 use crate::strings as s;
 
@@ -73,6 +77,10 @@ pub struct AnalyzerView {
     pub cursor: usize,
     /// Cursor over the drives while choosing.
     pub picker: usize,
+    /// What the open question will do when answered yes.
+    pub pending_delete: Option<DeletePlan>,
+    /// True after a removal: the numbers on screen no longer match the disk.
+    pub stale: bool,
 }
 
 impl AnalyzerView {
@@ -219,6 +227,7 @@ impl App {
             KeyCode::Down | KeyCode::Char('j') => self.analyzer_move(1),
             KeyCode::Enter | KeyCode::Right | KeyCode::Char('l') => self.analyzer_open(),
             KeyCode::Left | KeyCode::Backspace | KeyCode::Char('h' | 'u') => self.analyzer_up(),
+            KeyCode::Char('d') => return self.analyzer_ask_delete(),
             KeyCode::Char('v') => {
                 self.analyzer.tab = self.analyzer.tab.next();
                 self.analyzer.cursor = 0;
@@ -244,6 +253,38 @@ impl App {
             _ => {}
         }
         Vec::new()
+    }
+
+    /// `d`: plan moving the entry under the cursor to the undo store. A protected entry gets its
+    /// reason instead, with no question asked.
+    fn analyzer_ask_delete(&mut self) -> Vec<Cmd> {
+        let Some(analysis) = self.analyzer.state.ready().cloned() else {
+            return Vec::new();
+        };
+        let Some(id) = self.analyzer.selected() else {
+            return Vec::new();
+        };
+        if let Some(why) = analysis.protection_of(id) {
+            self.toast = Some(format!("{}{why}", s::ANALYZE_LOCKED));
+            return Vec::new();
+        }
+        vec![Cmd::PlanDelete(analysis.index.path(id))]
+    }
+
+    /// The plan for the pick arrived: show it and ask.
+    pub(super) fn on_delete_plan(&mut self, result: Result<DeletePlan, String>) {
+        match result {
+            Ok(plan) => {
+                let days = self.overview.ready().map_or(7, |o| o.quarantine_days);
+                self.overlay = Some(Overlay::Confirm(Confirm {
+                    title: s::DELETE_TITLE.to_string(),
+                    body: s::delete_body(&plan, days),
+                    action: ConfirmAction::DeletePicked,
+                }));
+                self.analyzer.pending_delete = Some(plan);
+            }
+            Err(e) => self.toast = Some(e),
+        }
     }
 
     fn analysis_root(&self) -> NodeId {

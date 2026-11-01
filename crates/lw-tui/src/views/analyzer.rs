@@ -24,12 +24,14 @@ pub(super) fn hints(app: &App) -> &'static str {
         Load::Loading => "Esc stop and show what was found",
         Load::Ready(_) => match app.analyzer.tab {
             AnalyzerTab::Folders => {
-                "Enter open  Left up  v next view  / other folder  r rescan  n new  Esc back"
+                "Enter open  Left up  d undo-store  v view  / other folder  r rescan  Esc back"
             }
             AnalyzerTab::Map => {
-                "Enter open  Left up  j/k next tile  v next view  / other folder  Esc back"
+                "Enter open  Left up  d undo-store  j/k tile  v view  / other folder  Esc back"
             }
-            AnalyzerTab::Largest => "Enter show where it is  v next view  / other folder  Esc back",
+            AnalyzerTab::Largest => {
+                "Enter show where  d undo-store  v view  / other folder  Esc back"
+            }
             AnalyzerTab::Types => "v next view  / other folder  r rescan  n new  Esc back",
         },
         _ => "Enter scan  / type a folder  Esc back",
@@ -179,6 +181,9 @@ fn summary(app: &App, analysis: &Analysis) -> Vec<Line<'static>> {
             app.theme.dim(),
         ));
     }
+    if app.analyzer.stale {
+        second.push(Line::styled(s::ANALYZE_STALE, app.theme.warn()));
+    }
     let mut lines = vec![Line::from(first)];
     lines.extend(second);
     lines
@@ -247,8 +252,13 @@ fn draw_browse(app: &App, frame: &mut Frame, main: Rect, analysis: &Analysis) {
             .iter()
             .map(|id| {
                 let size = rpad(&bytes(index.info(*id).alloc), 10);
-                let path = clip_middle(&index.path(*id), width.saturating_sub(12));
-                Line::from(format!(" {size}  {path}"))
+                let lock = if analysis.protection_of(*id).is_some() {
+                    "[P] "
+                } else {
+                    "    "
+                };
+                let path = clip_middle(&index.path(*id), width.saturating_sub(16));
+                Line::from(format!(" {size}  {lock}{path}"))
             })
             .collect(),
         AnalyzerTab::Types => {
@@ -368,8 +378,13 @@ fn folder_line(analysis: &Analysis, id: NodeId, folder_total: u64, width: usize)
     } else {
         ""
     };
+    let lock = if analysis.protection_of(id).is_some() {
+        "[P] "
+    } else {
+        "    "
+    };
     let name_width = width.saturating_sub(37);
-    let name = format!("{}{mark}{note}", index.name(id));
+    let name = format!("{lock}{}{mark}{note}", index.name(id));
     Line::from(format!(
         " {} {:>3}% {} {:>8}  {}",
         small_bar(info.total_alloc, folder_total),
@@ -409,6 +424,13 @@ fn draw_detail(app: &App, frame: &mut Frame, area: Rect, analysis: &Analysis, id
         )));
     }
     lines.push(Line::from(""));
+    if let Some(why) = analysis.protection_of(id) {
+        lines.push(Line::styled(
+            format!("{}{why}", s::ANALYZE_LOCKED),
+            app.theme.warn(),
+        ));
+        lines.push(Line::styled(s::ANALYZE_NOT_REMOVABLE, app.theme.dim()));
+    }
     for (on, text) in [
         (info.is_link, s::ANALYZE_IS_LINK),
         (info.is_cloud, s::ANALYZE_IS_CLOUD),

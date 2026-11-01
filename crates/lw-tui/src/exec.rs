@@ -16,6 +16,7 @@ pub fn execute(backend: &dyn Backend, cmd: Cmd, cancel: &AtomicBool, sink: &mut 
         Cmd::LoadOverview => sink(Reply::Overview(backend.overview())),
         Cmd::Scan => sink(Reply::Scan(backend.scan())),
         Cmd::Found => sink(Reply::Found(backend.found())),
+        Cmd::PlanDelete(path) => sink(Reply::DeletePlan(backend.plan_delete(&path))),
         Cmd::Plan(ids) => sink(Reply::Plan(backend.plan(&ids))),
         Cmd::PlanFound(paths) => sink(Reply::PlanFound(backend.plan_found(&paths))),
         Cmd::Run(job) => {

@@ -47,6 +47,16 @@ pub struct Problems {
     pub damaged: u64,
     /// Names whose parent folder is gone, reused or not a folder.
     pub orphans: u64,
+    /// Space on disk of the files behind those names.
+    pub orphan_bytes: u64,
+    /// Names inside a link or cloud folder, which are listed but not entered.
+    pub under_links: u64,
+    /// Space on disk of the files behind those names.
+    pub under_links_bytes: u64,
+    /// Names inside a folder that was itself never reached.
+    pub unreached: u64,
+    /// Space on disk of the files behind those names.
+    pub unreached_bytes: u64,
     /// Records whose attributes live in other records that could not be read (so their size is
     /// unknown and counted as zero).
     pub incomplete: u64,
@@ -136,6 +146,7 @@ impl Table {
     /// Builds the tree below `root_name` (such as `C:\`). Only names whose parent is a live folder
     /// are kept; links and cloud files are listed but their children are not entered.
     #[must_use]
+    #[allow(clippy::too_many_lines)] // one pass over the table, clearer kept together
     pub fn into_index(mut self, root_name: &str, cancelled: bool) -> (Index, Problems) {
         // Records that depend on an attribute list but never got their data are incomplete.
         for (i, pending) in self.pending_list.iter().enumerate() {
@@ -175,6 +186,8 @@ impl Table {
         let mut queue: Vec<(u32, u32)> = vec![(0, ROOT)]; // (node, record)
         let mut at = 0;
         let mut kept = vec![false; self.names.len()];
+        let mut reached = vec![false; n];
+        reached[ROOT as usize] = true;
         while at < queue.len() {
             let (node, record) = queue[at];
             at += 1;
@@ -193,6 +206,7 @@ impl Table {
                     continue;
                 }
                 kept[name_idx as usize] = true;
+                reached[r.record as usize] = true;
                 let mut flags = 0u8;
                 if child.is_dir {
                     flags |= DIR;
@@ -227,13 +241,31 @@ impl Table {
             }
         }
         // A name that was never reached is an orphan (its folder is gone or was reused).
-        let reached_records: usize = kept.iter().filter(|k| **k).count();
-        let live_names = self
-            .names
-            .iter()
-            .filter(|r| self.slots[r.record as usize].in_use && r.record != ROOT)
-            .count();
-        self.problems.orphans = live_names.saturating_sub(reached_records) as u64;
+        for (i, r) in self.names.iter().enumerate() {
+            let slot = self.slots[r.record as usize];
+            if kept[i] || !slot.in_use || r.record == ROOT {
+                continue;
+            }
+            let bytes = if slot.is_dir {
+                0
+            } else {
+                slot.allocated + slot.extra
+            };
+            let parent = self.slots.get(r.parent as usize);
+            let valid_parent =
+                parent.is_some_and(|p| p.in_use && p.is_dir && p.seq == r.parent_seq);
+            let p = &mut self.problems;
+            if !valid_parent {
+                p.orphans += 1;
+                p.orphan_bytes += bytes;
+            } else if reached[r.parent as usize] {
+                p.under_links += 1;
+                p.under_links_bytes += bytes;
+            } else {
+                p.unreached += 1;
+                p.unreached_bytes += bytes;
+            }
+        }
         (Index::build(raw, cancelled), self.problems)
     }
 }

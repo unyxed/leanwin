@@ -98,10 +98,18 @@ pub fn analyze_with(
                 Ok(done) => {
                     reserved = done.reserved_bytes;
                     let p = done.problems;
-                    if p.damaged + p.orphans + p.incomplete > 0 {
+                    if p != lw_scan::mft::table::Problems::default() {
+                        let gib = |b: u64| lw_core::ByteSize(b).to_string();
                         note = Some(format!(
-                            "File table: {} damaged records, {} names without a folder, {} files with missing data (not counted).",
-                            p.damaged, p.orphans, p.incomplete
+                            "File table: {} damaged records; {} names without a valid folder ({}); {} inside link or cloud folders ({}); {} inside unreached folders ({}); {} files with missing data.",
+                            p.damaged,
+                            p.orphans,
+                            gib(p.orphan_bytes),
+                            p.under_links,
+                            gib(p.under_links_bytes),
+                            p.unreached,
+                            gib(p.unreached_bytes),
+                            p.incomplete
                         ));
                     }
                     mft_index = Some(done.index);

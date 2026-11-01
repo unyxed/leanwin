@@ -2,7 +2,32 @@
 
 Read this first at the start of every session. Update it at the end.
 
-## Current milestone
+## Current milestone: M4 (Analyzer), branch `m4-analyzer`, in progress
+CI on main was green at start (run 41298277552). `cargo xtask check` green after every slice below.
+
+Done on `m4-analyzer`:
+1. `lw-win::enumerate`: bulk folder listing (`FileIdExtdDirectoryInfo`, fallback `FindFirstFileExW`). T25: listed
+   sizes can be stale for files being written (1 in ~400 seen in System32); file IDs are exact.
+2. `lw-scan`: parallel walker (std threads, no new deps), compact `Index`, hard links counted once under the
+   smallest path (deterministic, same answer for 1 or 8 threads), links/cloud files listed not entered.
+3. `lw-scan::views`: largest files, by category, by extension, biggest children.
+4. `lw-engine::analyze` + `leanwin analyze PATH [--top N] [--json]`.
+   **Measured (unelevated, this PC, C:\):** 8.9 s for 791,438 files / 275,500 folders; counted 135.3 GiB vs 154.6 GiB
+   in use per Windows (gap 19.3 GiB = 12.5%). The gap is expected without admin (569 folders unreadable, file table,
+   shadow copies); the 1% target needs the MFT reader. Memory not measured yet.
+
+Next, in order: (5) TUI Analyzer screen (tree / largest / by type / treemap) + Home card, snapshots at both sizes
+and 16-colour; (6) analyzer delete: Recycle via `IFileOperation` per T16 (tests only in sandbox/CI), Guard path for
+user-approved items, quarantine fallback for items too big for the bin, "why protected" query for the lock icon;
+(7) MFT reader (own parser vs `ntfs` crate: decide and record as a T row), VHDX fixtures via `cargo xtask fixtures`;
+(8) measure time + memory, write `docs/reports/M4.md`. Not done: partial results browsable while scanning
+(walker only reports progress so far), memory measurement, treemap layout, SSD/HDD thread choice.
+
+**Needs the owner (admin, I am not elevated):** (a) run `cargo xtask fixtures` once it exists (VHDX test volumes);
+(b) later, an elevated MFT scan of C: for the done-when numbers; (c) save the output of
+`DISM /Online /Cleanup-Image /AnalyzeComponentStore` to `tests/fixtures/tools/raw/` (WinSxS ground truth).
+
+## Previous milestone
 **M3: ACCEPTED and merged into `main`** (owner used it, gave feedback that led to per-item freeing and
 start-up clean-up of expired undo items, then said to merge). Branch `m3-tui` is merged; CI green on its last commit. `cargo xtask check` green (502 tests), sandbox PASSED 68/68.
 M2 is accepted and merged.

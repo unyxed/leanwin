@@ -62,6 +62,7 @@ fn a_whole_drive_is_compared_with_what_windows_reports() {
         free: 40,
         used: 60,
         not_counted: 10,
+        reserved: 0,
     };
     let summary = lw_engine::Summary {
         root: "C:\\".to_string(),

@@ -146,6 +146,8 @@ pub const TOP_HELP: &str = "How many rows to show in each list.";
 pub const ANALYZE_TITLE: &str = "Space on";
 /// Why part of a drive cannot be counted.
 pub const ANALYZE_NOT_VISIBLE: &str = "system data that needs administrator rights to open (file table, shadow copies, other users' folders)";
+/// Explains the reserved storage line.
+pub const ANALYZE_RESERVED: &str = "kept free by Windows for updates (reserved storage)";
 /// Shown when the scan was stopped early.
 pub const ANALYZE_PARTIAL: &str = "The scan was stopped early, so these numbers are incomplete.";
 /// Heading of the folder list.

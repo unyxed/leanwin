@@ -345,6 +345,7 @@ fn analysis(root: &str) -> Analysis {
             free: 953 * GIB - counted - 2 * GIB,
             used: counted + 2 * GIB,
             not_counted: 2 * GIB,
+            reserved: 0,
         }),
         protection: None,
         method: "walker",

@@ -34,6 +34,8 @@ pub struct NtfsData {
     pub mft_start_lcn: u64,
     /// Bytes of the `$MFT` that hold records.
     pub mft_valid_data_length: u64,
+    /// Bytes NTFS has reserved (Windows' reserved storage for updates); 0 when not reported.
+    pub reserved_bytes: u64,
 }
 
 /// An open raw volume, closed when dropped.
@@ -104,6 +106,9 @@ impl RawVolume {
             bytes_per_file_record: d.BytesPerFileRecordSegment,
             mft_start_lcn: u64::try_from(d.MftStartLcn).map_err(|_| bad())?,
             mft_valid_data_length: u64::try_from(d.MftValidDataLength).map_err(|_| bad())?,
+            reserved_bytes: u64::try_from(d.TotalReserved)
+                .unwrap_or(0)
+                .saturating_mul(u64::from(d.BytesPerCluster)),
         })
     }
 

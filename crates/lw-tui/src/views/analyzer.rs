@@ -166,6 +166,12 @@ fn summary(app: &App, analysis: &Analysis) -> Vec<Line<'static>> {
     let mut second = Vec::new();
     if let Some(v) = &analysis.volume {
         let _ = write!(first, "; Windows says {} is in use", bytes(v.used));
+        if v.reserved > 0 {
+            second.push(Line::styled(
+                format!("{} {}", bytes(v.reserved), s::ANALYZE_RESERVED),
+                app.theme.dim(),
+            ));
+        }
         if v.not_counted > 0 {
             second.push(Line::styled(
                 format!("{} {}", bytes(v.not_counted), s::ANALYZE_GAP),

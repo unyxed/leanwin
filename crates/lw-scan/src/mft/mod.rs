@@ -83,6 +83,8 @@ pub struct MftScan {
     pub index: Index,
     /// What did not add up while reading.
     pub problems: Problems,
+    /// Space NTFS keeps reserved for Windows (reserved storage), in bytes; not part of any file.
+    pub reserved_bytes: u64,
 }
 
 /// Bytes read per call: a multiple of any cluster and record size in use.
@@ -176,7 +178,11 @@ pub fn scan_volume(letter: char, control: &Control) -> Result<MftScan, MftError>
     let (table, cancelled) = read_table(&mut volume, geometry, control)?;
     let (index, problems) =
         table.into_index(&format!("{}:\\", letter.to_ascii_uppercase()), cancelled);
-    Ok(MftScan { index, problems })
+    Ok(MftScan {
+        index,
+        problems,
+        reserved_bytes: data.reserved_bytes,
+    })
 }
 
 #[cfg(test)]

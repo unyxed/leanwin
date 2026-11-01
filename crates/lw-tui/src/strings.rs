@@ -34,6 +34,8 @@ pub const ANALYZE_PARTIAL: &str = "Stopped early: these numbers are incomplete."
 /// Explains the gap between Windows' figure and the count.
 pub const ANALYZE_GAP: &str =
     "of that needs administrator rights to see (file table, shadow copies, other users' folders).";
+/// Explains the reserved storage line.
+pub const ANALYZE_RESERVED: &str = "is kept free by Windows for updates (reserved storage).";
 /// Detail pane: a link.
 pub const ANALYZE_IS_LINK: &str = "A link. Shown, but never followed.";
 /// Detail pane: a cloud file.

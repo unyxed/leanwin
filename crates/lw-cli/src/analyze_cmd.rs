@@ -100,6 +100,14 @@ pub fn render(s: &Summary) -> String {
             ByteSize(v.used),
             ByteSize(v.total)
         );
+        if v.reserved > 0 {
+            let _ = writeln!(
+                out,
+                "  Reserved       {}  {}",
+                ByteSize(v.reserved),
+                strings::ANALYZE_RESERVED
+            );
+        }
         let _ = writeln!(
             out,
             "  Not visible    {}  {}",

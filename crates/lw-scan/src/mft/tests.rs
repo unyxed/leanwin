@@ -530,3 +530,16 @@ fn a_sparse_extra_stream_counts_what_is_stored_not_what_it_could_hold() {
     let (index, _) = scan(&[root(), (30, file)], 64);
     assert_eq!(index.info(child(&index, 0, "usn")).alloc, 8192);
 }
+
+#[test]
+fn the_bad_cluster_file_is_bookkeeping_and_takes_no_space() {
+    // `$BadClus` (record 8) keeps a sparse stream as long as the volume; nothing is stored in it.
+    let mut bad_stream = non_resident(0x80, 0, 1 << 40, 1 << 40, &[0x01, 1, 0]);
+    bad_stream[9] = 4;
+    let bad = Rec::file(1)
+        .with(std_info(0x6, 0))
+        .with(file_name(5, 5, 1, "$BadClus"))
+        .with(bad_stream);
+    let (index, _) = scan(&[root(), (8, bad)], 64);
+    assert_eq!(index.info(child(&index, 0, "$BadClus")).alloc, 0);
+}

@@ -59,6 +59,8 @@ pub struct VolumeUse {
     /// `used - counted`: space in use that the scan cannot see (system metadata such as the MFT,
     /// shadow copies, folders this user may not open, and the page file when it is hidden).
     pub not_counted: u64,
+    /// Space Windows keeps reserved for updates (only known when the file table was read).
+    pub reserved: u64,
 }
 
 /// How to read the disk.
@@ -89,10 +91,19 @@ pub fn analyze_with(
     let mut note = None;
     let mut used_method = "walker";
     let mut mft_index = None;
+    let mut reserved = 0u64;
     if method != Method::Walker {
         match whole_drive(path) {
             Some(letter) => match lw_scan::mft::scan_volume(letter, control) {
                 Ok(done) => {
+                    reserved = done.reserved_bytes;
+                    let p = done.problems;
+                    if p.damaged + p.orphans + p.incomplete > 0 {
+                        note = Some(format!(
+                            "File table: {} damaged records, {} names without a folder, {} files with missing data (not counted).",
+                            p.damaged, p.orphans, p.incomplete
+                        ));
+                    }
                     mft_index = Some(done.index);
                     used_method = "mft";
                 }
@@ -124,7 +135,10 @@ pub fn analyze_with(
             total: drive.total_bytes,
             free: drive.free_bytes,
             used,
-            not_counted: used.saturating_sub(index.stats().total_alloc),
+            not_counted: used
+                .saturating_sub(index.stats().total_alloc)
+                .saturating_sub(reserved),
+            reserved,
         })
     });
     Ok(Analysis {

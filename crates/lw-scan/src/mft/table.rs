@@ -12,6 +12,8 @@ use crate::mft::record::Record;
 
 /// The root folder is always record 5.
 const ROOT: u32 = 5;
+/// The record number of `$BadClus`.
+const BAD_CLUSTERS: u64 = 8;
 /// `FILE_ATTRIBUTE_REPARSE_POINT` and the cloud-placeholder bits (same rule as the walker).
 const REPARSE: u32 = 0x400;
 const CLOUD_BITS: u32 = 0x1000 | 0x4_0000 | 0x40_0000;
@@ -98,7 +100,11 @@ impl Table {
         if rec.has_attribute_list && rec.base == 0 {
             self.pending_list[o] = true;
         }
-        self.slots[o].extra += rec.extra_alloc;
+        // `$BadClus` (record 8) holds a sparse stream as long as the whole volume that stores
+        // nothing: it is bookkeeping, not space.
+        if number != BAD_CLUSTERS {
+            self.slots[o].extra += rec.extra_alloc;
+        }
         if let Some(data) = rec.data {
             let slot = &mut self.slots[o];
             if !slot.has_data {

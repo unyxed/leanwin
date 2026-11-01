@@ -131,3 +131,23 @@ pub const DOCTOR_HEALTHY: &str = "Everything looks fine.";
 /// Doctor verdict, not healthy.
 pub const DOCTOR_PROBLEMS: &str =
     "Something needs attention: LeanWin will not clean until it is fixed.";
+
+/// Help for the analyze command.
+pub const ANALYZE_ABOUT: &str =
+    "Show where the space went on a drive or in a folder. Changes nothing.";
+/// Help for analyze's path argument.
+pub const ANALYZE_PATH_HELP: &str = "A drive like C: or a full folder path like C:\\Users.";
+/// Help for `--top`.
+pub const TOP_HELP: &str = "How many rows to show in each list.";
+/// Title line of the analyze report.
+pub const ANALYZE_TITLE: &str = "Space on";
+/// Why part of a drive cannot be counted.
+pub const ANALYZE_NOT_VISIBLE: &str = "system data that needs administrator rights to open (file table, shadow copies, other users' folders)";
+/// Shown when the scan was stopped early.
+pub const ANALYZE_PARTIAL: &str = "The scan was stopped early, so these numbers are incomplete.";
+/// Heading of the folder list.
+pub const ANALYZE_FOLDERS: &str = "Biggest folders and files here";
+/// Heading of the file list.
+pub const ANALYZE_FILES: &str = "Biggest single files";
+/// Heading of the type list.
+pub const ANALYZE_TYPES: &str = "By kind of file";

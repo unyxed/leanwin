@@ -1,5 +1,6 @@
 //! `leanwin.exe` entry point: argument parsing and exit codes only; the work lives in `lw-engine`.
 
+mod analyze_cmd;
 mod clean_cmd;
 mod discover_cmd;
 mod doctor_cmd;
@@ -29,6 +30,8 @@ enum Command {
     Clean(CleanArgs),
     #[command(about = strings::DISCOVER_ABOUT)]
     Discover(DiscoverArgs),
+    #[command(about = strings::ANALYZE_ABOUT)]
+    Analyze(AnalyzeArgs),
     #[command(about = strings::HISTORY_ABOUT)]
     History(JsonArgs),
     #[command(about = strings::RESTORE_ABOUT)]
@@ -79,6 +82,16 @@ struct CleanArgs {
 struct DiscoverArgs {
     #[arg(long, value_name = "MIB", help = strings::MIN_SIZE_HELP)]
     min_size_mb: Option<u64>,
+    #[arg(long, help = strings::JSON_HELP)]
+    json: bool,
+}
+
+#[derive(Args)]
+struct AnalyzeArgs {
+    #[arg(value_name = "PATH", help = strings::ANALYZE_PATH_HELP)]
+    path: String,
+    #[arg(long, value_name = "N", default_value_t = 20, help = strings::TOP_HELP)]
+    top: usize,
     #[arg(long, help = strings::JSON_HELP)]
     json: bool,
 }
@@ -181,6 +194,9 @@ fn main() -> ExitCode {
         Some(Command::Discover(args)) => {
             finish(discover_cmd::discover_command(args.min_size_mb, args.json))
         }
+        Some(Command::Analyze(args)) => finish(analyze_cmd::analyze_command(
+            &args.path, args.top, args.json,
+        )),
         Some(Command::History(args)) => finish(undo_cmd::history_command(args.json)),
         Some(Command::Restore(args)) => finish(undo_cmd::restore_command(
             &args.session,

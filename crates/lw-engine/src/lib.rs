@@ -8,6 +8,7 @@ use std::fmt;
 
 use lw_catalog::Problem;
 
+pub mod analyze;
 pub mod clean;
 pub mod doctor;
 pub mod env;
@@ -21,6 +22,7 @@ mod run_tests;
 #[cfg(test)]
 mod test_support;
 
+pub use analyze::{Analysis, Entry, Group, Summary, Totals, VolumeUse, analyze, summarize};
 pub use clean::{
     CleanRequestError, ExitCode, LeftOut, Plan, PlanEntry, PlannedRule, Progress, Removal,
     RuleResult, RunReport, Runtime, Selection, build_plan, build_plan_with, plan_this_pc, run,
@@ -36,6 +38,7 @@ pub use lw_catalog::embedded as embedded_catalog;
 pub use lw_catalog::{Catalog, Tokens};
 pub use lw_config::{ChangeError, Settings, allowed_modes};
 pub use lw_features::now_filetime;
+pub use lw_scan::{Control, Options, ScanError};
 pub use scan::{
     RuleReport, ScanReport, ScanRequest, ScanRequestError, SkipReport, Status, scan_catalog,
     scan_this_pc,

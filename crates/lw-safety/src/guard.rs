@@ -93,6 +93,13 @@ impl Limits {
             max_bytes: MAX_BYTES_PER_RULE,
         }
     }
+
+    /// True when one rule touching `items` items and `bytes` bytes is unusually large, so the
+    /// plan screen must ask for an explicit confirmation before the Guard lets it run.
+    #[must_use]
+    pub fn exceeded_by(&self, items: u64, bytes: u64) -> bool {
+        items > self.max_items || bytes > self.max_bytes
+    }
 }
 
 #[cfg(test)]

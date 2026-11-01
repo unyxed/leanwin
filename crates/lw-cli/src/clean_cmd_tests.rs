@@ -75,6 +75,7 @@ fn the_report_uses_plain_words_for_every_kind_of_leftover() {
         rules: vec![result],
         freed_bytes: 5 * 1024 * 1024,
         quarantined_bytes: 1024 * 1024,
+        cancelled: false,
     };
     let text = render_report(&report);
     assert!(text.starts_with(strings::RUN_HEADER));
@@ -97,6 +98,7 @@ fn a_report_with_nothing_held_leaves_out_the_undo_line() {
         rules: vec![run_result(0)],
         freed_bytes: 0,
         quarantined_bytes: 0,
+        cancelled: false,
     };
     let text = render_report(&report);
     assert!(text.contains(strings::NOTHING_TO_CLEAN));

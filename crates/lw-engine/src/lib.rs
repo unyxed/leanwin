@@ -13,14 +13,18 @@ pub mod doctor;
 pub mod env;
 pub mod found;
 pub mod scan;
+pub mod settings;
 pub mod undo;
 
+#[cfg(test)]
+mod run_tests;
 #[cfg(test)]
 mod test_support;
 
 pub use clean::{
-    CleanRequestError, ExitCode, LeftOut, Plan, PlannedRule, Removal, RuleResult, RunReport,
-    Runtime, Selection, build_plan, build_plan_with, plan_this_pc, run, run_with, session_id,
+    CleanRequestError, ExitCode, LeftOut, Plan, PlanEntry, PlannedRule, Progress, Removal,
+    RuleResult, RunReport, Runtime, Selection, build_plan, build_plan_with, plan_this_pc, run,
+    run_observed, run_with, running_programs, session_id,
 };
 pub use doctor::{Check, DoctorReport, Level, doctor};
 pub use env::{EnvError, Environment};
@@ -28,16 +32,21 @@ pub use found::{
     DEFAULT_MIN_BYTES, FoundError, FoundFolder, FoundPlan, FoundPlanFolder, FoundReport,
     found_report, plan_found, run_found,
 };
-pub use lw_catalog::Catalog;
 pub use lw_catalog::embedded as embedded_catalog;
+pub use lw_catalog::{Catalog, Tokens};
+pub use lw_config::{ChangeError, Settings, allowed_modes};
 pub use lw_features::now_filetime;
 pub use scan::{
     RuleReport, ScanReport, ScanRequest, ScanRequestError, SkipReport, Status, scan_catalog,
     scan_this_pc,
 };
+pub use settings::{
+    SettingsError, add_exclusion, forget_found, remember_found, save as save_settings, set_mode,
+    set_quarantine_days,
+};
 pub use undo::{
     DEFAULT_RETENTION_DAYS, PurgeReport, PurgeScope, RestoreError, RestoreFailure, RestoredItem,
-    SessionSummary, WaitingItem, history, purge, restore, waiting_items,
+    SessionSummary, WaitingItem, history, purge, purge_items, restore, waiting_items,
 };
 
 /// Why an engine operation failed before it could produce an answer.
@@ -71,3 +80,18 @@ impl fmt::Display for EngineError {
 }
 
 impl std::error::Error for EngineError {}
+
+/// One fixed drive and how full it is (read-only).
+pub use lw_win::drives::DriveInfo;
+
+/// The fixed drives of this PC; empty when Windows would not say.
+#[must_use]
+pub fn fixed_drives() -> Vec<DriveInfo> {
+    lw_win::drives::fixed_drives().unwrap_or_default()
+}
+
+/// True when LeanWin runs with administrator rights; `false` also when Windows would not say.
+#[must_use]
+pub fn is_elevated() -> bool {
+    lw_win::process::is_elevated().unwrap_or(false)
+}

@@ -45,7 +45,7 @@ include = [
 ]
 apps_closed = ["chrome.exe"]
 enabled = false
-note = "Shipped disabled: Chrome is not installed on the owner's PC, so its folders could not be observed. Same layout as Edge (Chromium). Enable after confirming on a PC that has Chrome."
+note = "Shipped disabled: Chrome is not installed on this PC, so its folders could not be observed. Same layout as Edge (Chromium). Enable after confirming on a PC that has Chrome."
 [rule.explain]
 what = "Web pages, scripts and graphics data that Chrome keeps so sites open faster."
 effect = "Sites may load a little slower the first time you visit them again. You stay signed in."
@@ -67,7 +67,7 @@ include = [
 ]
 apps_closed = ["brave.exe"]
 enabled = false
-note = "Shipped disabled: Brave is not installed on the owner's PC, so its folders could not be observed. Same layout as Edge (Chromium). Enable after confirming on a PC that has Brave."
+note = "Shipped disabled: Brave is not installed on this PC, so its folders could not be observed. Same layout as Edge (Chromium). Enable after confirming on a PC that has Brave."
 [rule.explain]
 what = "Web pages, scripts and graphics data that Brave keeps so sites open faster."
 effect = "Sites may load a little slower the first time you visit them again. You stay signed in."
@@ -85,7 +85,7 @@ roots = ['%LOCALAPPDATA%\Mozilla\Firefox\Profiles']
 include = ["*/{cache2,startupCache,jumpListCache}/**"]
 apps_closed = ["firefox.exe"]
 enabled = false
-note = "Shipped disabled: Firefox is not installed on the owner's PC, so its folders could not be observed. Enable after confirming on a PC that has Firefox."
+note = "Shipped disabled: Firefox is not installed on this PC, so its folders could not be observed. Enable after confirming on a PC that has Firefox."
 [rule.explain]
 what = "Web pages and start-up data that Firefox keeps so sites and the browser open faster."
 effect = "Sites may load a little slower the first time you visit them again. You stay signed in."
@@ -141,7 +141,7 @@ roots = ['%APPDATA%\Code']
 include = ["{Cache,CachedData,Code Cache,GPUCache,DawnGraphiteCache,DawnWebGPUCache}/**"]
 apps_closed = ["code.exe"]
 enabled = false
-note = "Shipped disabled: VS Code is not installed on the owner's PC, so its folders could not be observed. Enable after confirming on a PC that has it."
+note = "Shipped disabled: VS Code is not installed on this PC, so its folders could not be observed. Enable after confirming on a PC that has it."
 [rule.explain]
 what = "Compiled scripts and web data that VS Code keeps so it starts faster."
 effect = "VS Code may start a little slower once."
@@ -159,7 +159,7 @@ roots = ['%APPDATA%\Slack']
 include = ["{Cache,Code Cache,GPUCache,DawnGraphiteCache,DawnWebGPUCache}/**"]
 apps_closed = ["slack.exe"]
 enabled = false
-note = "Shipped disabled: Slack is not installed on the owner's PC, so its folders could not be observed. Enable after confirming on a PC that has it."
+note = "Shipped disabled: Slack is not installed on this PC, so its folders could not be observed. Enable after confirming on a PC that has it."
 [rule.explain]
 what = "Images, files and graphics data that Slack keeps so chats load faster."
 effect = "Pictures in old chats may take a moment to load again."
@@ -177,7 +177,7 @@ roots = ['%APPDATA%\Cursor']
 include = ["{Cache,CachedData,Code Cache,GPUCache,DawnGraphiteCache,DawnWebGPUCache}/**"]
 apps_closed = ["cursor.exe"]
 enabled = false
-note = "Shipped disabled: Cursor is not installed on the owner's PC, so its folders could not be observed. Enable after confirming on a PC that has it."
+note = "Shipped disabled: Cursor is not installed on this PC, so its folders could not be observed. Enable after confirming on a PC that has it."
 [rule.explain]
 what = "Compiled scripts and web data that Cursor keeps so it starts faster."
 effect = "Cursor may start a little slower once."
@@ -195,7 +195,7 @@ roots = ['%LOCALAPPDATA%\Spotify']
 include = ["{Storage,Data}/**"]
 apps_closed = ["spotify.exe"]
 enabled = false
-note = "Shipped disabled: the Spotify desktop app is not installed on the owner's PC, so its folders could not be observed. Offline downloads live in Data, so this rule must stay Ask. Enable after confirming on a PC that has it."
+note = "Shipped disabled: the Spotify desktop app is not installed on this PC, so its folders could not be observed. Offline downloads live in Data, so this rule must stay Ask. Enable after confirming on a PC that has it."
 [rule.explain]
 what = "Songs Spotify saved for faster playback, and any songs you downloaded for offline listening."
 effect = "Downloaded songs disappear and must be downloaded again. Streaming works as before."

@@ -28,3 +28,10 @@ embed-resource = "3.0.12"
 [dev-dependencies]
 assert_cmd = "2.2.2"
 predicates = "3.1.4"
+# The end-to-end test of the screens runs the real engine against a confined test folder, so it
+# needs the Guard's and the Executor's types to build that folder's runtime (lw-cli may depend on
+# lw-exec; lw-tui may not).
+lw-exec = { workspace = true }
+lw-safety = { workspace = true }
+lw-testkit = { workspace = true }
+ratatui = "0.30.2"

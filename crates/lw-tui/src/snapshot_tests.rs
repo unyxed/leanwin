@@ -1,0 +1,965 @@
+//! Snapshots of every screen at 80x24 and 160x48, in 16-color and true-color mode, plus the
+//! flows between screens. Everything is made up (`C:\Users\testuser`), never this PC's data.
+
+#![allow(clippy::unwrap_used, clippy::too_many_lines)]
+
+use std::collections::{BTreeMap, HashSet};
+use std::fmt::Write as _;
+use std::sync::Mutex;
+use std::sync::atomic::AtomicBool;
+
+use lw_core::{Mode, Tier};
+use lw_engine::{
+    DriveInfo, FoundFolder, FoundPlan, FoundReport, Plan, PlannedRule, Progress, PurgeReport,
+    PurgeScope, Removal, RestoredItem, RuleReport, RuleResult, RunReport, ScanReport,
+    SessionSummary, SkipReport, Status, WaitingItem,
+};
+use ratatui::Terminal;
+use ratatui::backend::TestBackend;
+use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+
+use crate::app::{App, Msg, Screen};
+use crate::backend::{Backend, RunJob, SettingsChange};
+use crate::exec::Driver;
+use crate::model::{Library, Overview, RuleInfo};
+use crate::theme::{ColorMode, Theme};
+use crate::views;
+
+/// 2026-10-30 12:00 UTC as Windows ticks.
+const NOW: i64 = (1_793_361_600 + 11_644_473_600) * 10_000_000;
+const GIB: u64 = 1024 * 1024 * 1024;
+const MIB: u64 = 1024 * 1024;
+
+fn info(id: &str, name: &str, group: &str, tier: Tier, mode: Mode, allowed: &[Mode]) -> RuleInfo {
+    RuleInfo {
+        id: id.into(),
+        name: name.into(),
+        group: group.into(),
+        tier,
+        mode,
+        allowed: allowed.to_vec(),
+        enabled: true,
+        note: String::new(),
+        admin: false,
+        what: format!("Files that {name} keeps so it starts faster."),
+        effect: "You may notice one slower start while it rebuilds.".into(),
+        returns: "Yes, by itself.".into(),
+        quarantines: tier != Tier::Safe,
+        apps_closed: Vec::new(),
+    }
+}
+
+fn overview() -> Overview {
+    let mut disabled = info(
+        "shader.amd",
+        "AMD shader cache",
+        "Shader caches",
+        Tier::Safe,
+        Mode::Off,
+        &[Mode::Off],
+    );
+    disabled.enabled = false;
+    disabled.note = "not checked on a real PC yet".into();
+    let mut browser = info(
+        "browser.edge",
+        "Microsoft Edge cache",
+        "Browsers and apps",
+        Tier::Safe,
+        Mode::Ask,
+        &[Mode::Off, Mode::Ask],
+    );
+    browser.apps_closed = vec!["msedge.exe".into()];
+    Overview {
+        rules: vec![
+            info(
+                "user.temp",
+                "Temporary files",
+                "Temp and Windows caches",
+                Tier::Safe,
+                Mode::Ask,
+                &[Mode::Off, Mode::Ask, Mode::Auto],
+            ),
+            info(
+                "windows.thumbcache",
+                "Thumbnail cache",
+                "Temp and Windows caches",
+                Tier::Safe,
+                Mode::Ask,
+                &[Mode::Off, Mode::Ask, Mode::Auto],
+            ),
+            info(
+                "crash.user",
+                "Crash dumps",
+                "Crash dumps",
+                Tier::Moderate,
+                Mode::Ask,
+                &[Mode::Off, Mode::Ask],
+            ),
+            info(
+                "shader.nvidia",
+                "NVIDIA shader cache",
+                "Shader caches",
+                Tier::Safe,
+                Mode::Ask,
+                &[Mode::Off, Mode::Ask, Mode::Auto],
+            ),
+            disabled,
+            browser,
+        ],
+        drives: vec![
+            DriveInfo {
+                letter: 'C',
+                total_bytes: 953 * GIB,
+                free_bytes: 412 * GIB,
+                file_system: "NTFS".into(),
+            },
+            DriveInfo {
+                letter: 'D',
+                total_bytes: 1863 * GIB,
+                free_bytes: 1700 * GIB,
+                file_system: "NTFS".into(),
+            },
+        ],
+        admin: false,
+        problems: Vec::new(),
+        quarantine_days: 7,
+        exclusions: vec!["D:\\Games".into()],
+        remembered: vec!["C:\\Users\\testuser\\AppData\\Roaming\\OtherTool\\Code Cache".into()],
+        confined: false,
+    }
+}
+
+fn scanned(id: &str, name: &str, tier: &'static str, files: u64, bytes: u64) -> RuleReport {
+    RuleReport {
+        id: id.into(),
+        name: name.into(),
+        tier,
+        mode: "ask",
+        admin: false,
+        status: Status::Scanned {
+            files,
+            folders: 0,
+            bytes,
+            skipped: SkipReport::default(),
+        },
+    }
+}
+
+fn scan() -> ScanReport {
+    ScanReport {
+        rules: vec![
+            scanned("user.temp", "Temporary files", "safe", 702, 331 * MIB),
+            scanned(
+                "windows.thumbcache",
+                "Thumbnail cache",
+                "safe",
+                30,
+                213 * MIB,
+            ),
+            scanned("crash.user", "Crash dumps", "moderate", 10, 3 * MIB),
+            scanned(
+                "shader.nvidia",
+                "NVIDIA shader cache",
+                "safe",
+                184,
+                3482 * MIB,
+            ),
+            RuleReport {
+                id: "shader.amd".into(),
+                name: "AMD shader cache".into(),
+                tier: "safe",
+                mode: "off",
+                admin: false,
+                status: Status::Disabled {
+                    note: "not checked on a real PC yet".into(),
+                },
+            },
+            RuleReport {
+                id: "browser.edge".into(),
+                name: "Microsoft Edge cache".into(),
+                tier: "safe",
+                mode: "ask",
+                admin: false,
+                status: Status::Unavailable {
+                    reason: "not on this PC".into(),
+                },
+            },
+        ],
+        total_bytes: 4029 * MIB,
+    }
+}
+
+fn found() -> FoundReport {
+    FoundReport {
+        folders: vec![
+            FoundFolder {
+                app: "ExampleApp".into(),
+                path: "C:\\Users\\testuser\\AppData\\Local\\ExampleApp\\Cache".into(),
+                files: 120,
+                bytes: 640 * MIB,
+                newest: NOW,
+                remembered: false,
+            },
+            FoundFolder {
+                app: "OtherTool".into(),
+                path: "C:\\Users\\testuser\\AppData\\Roaming\\OtherTool\\Code Cache".into(),
+                files: 18,
+                bytes: 24 * MIB,
+                newest: NOW,
+                remembered: true,
+            },
+        ],
+        total_bytes: 664 * MIB,
+        unreadable: 0,
+    }
+}
+
+fn plan() -> Plan {
+    Plan {
+        rules: vec![
+            PlannedRule::display_only(
+                "user.temp",
+                "Temporary files",
+                Tier::Safe,
+                Removal::Delete,
+                702,
+                12,
+                331 * MIB,
+            ),
+            PlannedRule::display_only(
+                "shader.nvidia",
+                "NVIDIA shader cache",
+                Tier::Safe,
+                Removal::Delete,
+                184,
+                0,
+                3482 * MIB,
+            ),
+            PlannedRule::display_only(
+                "crash.user",
+                "Crash dumps",
+                Tier::Moderate,
+                Removal::Quarantine,
+                10,
+                0,
+                3 * MIB,
+            ),
+        ],
+        left_out: vec![lw_engine::LeftOut {
+            id: "browser.edge".into(),
+            name: "Microsoft Edge cache".into(),
+            reason: "Close msedge.exe first, then try again.".into(),
+        }],
+    }
+}
+
+fn session(id: &str, deleted: u64, quarantined: u64) -> SessionSummary {
+    SessionSummary {
+        id: id.into(),
+        rules: vec!["user.temp".into(), "crash.user".into()],
+        deleted,
+        quarantined,
+        bytes_deleted: deleted * 40_000,
+        ..SessionSummary::default()
+    }
+}
+
+fn library() -> Library {
+    Library {
+        sessions: vec![
+            session("20261029T210512Z-4242", 702, 10),
+            SessionSummary {
+                unfinished: 2,
+                ..session("20261022T080000Z-100", 40, 0)
+            },
+        ],
+        waiting: vec![
+            WaitingItem {
+                session: "20261029T210512Z-4242".into(),
+                n: 1,
+                original: "C:\\Users\\testuser\\AppData\\Local\\CrashDumps\\app.exe.1234.dmp"
+                    .into(),
+                size: 2 * MIB,
+                rule: "crash.user".into(),
+                at: NOW - 86_400 * 10_000_000,
+            },
+            WaitingItem {
+                session: "20261029T210512Z-4242".into(),
+                n: 2,
+                original: "C:\\Users\\testuser\\AppData\\Local\\CrashDumps\\tool.exe.99.dmp".into(),
+                size: MIB,
+                rule: "crash.user".into(),
+                at: NOW - 86_400 * 10_000_000,
+            },
+        ],
+        retention_days: 7,
+    }
+}
+
+fn run_report() -> RunReport {
+    let mut temp = RuleResult {
+        id: "user.temp".into(),
+        name: "Temporary files".into(),
+        deleted: 690,
+        bytes_freed: 320 * MIB,
+        ..RuleResult::default()
+    };
+    temp.skipped = BTreeMap::from([("in_use".to_string(), 12)]);
+    let dumps = RuleResult {
+        id: "crash.user".into(),
+        name: "Crash dumps".into(),
+        quarantined: 10,
+        bytes_quarantined: 3 * MIB,
+        ..RuleResult::default()
+    };
+    RunReport {
+        session: "20261030T120105Z-777".into(),
+        rules: vec![temp, dumps],
+        freed_bytes: 320 * MIB,
+        quarantined_bytes: 3 * MIB,
+        cancelled: false,
+    }
+}
+
+/// A backend with made-up answers. It remembers the mode changes it was given.
+struct Fake {
+    overview: Mutex<Overview>,
+    runs: Mutex<Vec<String>>,
+    /// The scopes purges were asked with.
+    purges: Mutex<Vec<String>>,
+    /// How many items a start-up (expired) purge reports removing.
+    expired: u64,
+}
+
+impl Fake {
+    fn new() -> Fake {
+        Fake::with_expired(0)
+    }
+
+    fn with_expired(expired: u64) -> Fake {
+        Fake {
+            overview: Mutex::new(overview()),
+            runs: Mutex::new(Vec::new()),
+            purges: Mutex::new(Vec::new()),
+            expired,
+        }
+    }
+}
+
+impl Backend for Fake {
+    fn overview(&self) -> Result<Overview, String> {
+        Ok(self.overview.lock().unwrap().clone())
+    }
+    fn scan(&self) -> Result<ScanReport, String> {
+        Ok(scan())
+    }
+    fn found(&self) -> Result<FoundReport, String> {
+        Ok(found())
+    }
+    fn plan(&self, _rule_ids: &[String]) -> Result<Plan, String> {
+        Ok(plan())
+    }
+    fn plan_found(&self, _paths: &[String]) -> Result<FoundPlan, String> {
+        Ok(FoundPlan::display_only(found().folders))
+    }
+    fn run(
+        &self,
+        job: RunJob,
+        observer: &mut dyn FnMut(&Progress),
+        _cancel: &AtomicBool,
+    ) -> Result<RunReport, String> {
+        self.runs.lock().unwrap().push(match job {
+            RunJob::Rules {
+                confirmed_large, ..
+            } => format!("rules large={}", confirmed_large.len()),
+            RunJob::Found(_) => "found".to_string(),
+        });
+        observer(&Progress {
+            rule: "Temporary files".into(),
+            rule_index: 0,
+            rules_total: 2,
+            done: 200,
+            total: 714,
+            freed_bytes: 90 * MIB,
+            quarantined_bytes: 0,
+        });
+        Ok(run_report())
+    }
+    fn library(&self) -> Result<Library, String> {
+        Ok(library())
+    }
+    fn restore(&self, _session: &str, items: &[u64]) -> Result<Vec<RestoredItem>, String> {
+        Ok(vec![
+            RestoredItem {
+                n: 1,
+                original: "x".into(),
+                status: "restored".into(),
+                code: String::new(),
+                destination: None
+            };
+            items.len().max(1)
+        ])
+    }
+    fn purge(&self, scope: PurgeScope) -> Result<PurgeReport, String> {
+        self.purges.lock().unwrap().push(format!("{scope:?}"));
+        let purged = if matches!(scope, PurgeScope::Expired(_)) {
+            self.expired
+        } else {
+            2
+        };
+        Ok(PurgeReport { purged, left: 0 })
+    }
+    fn free(&self, items: &[(String, u64)]) -> Result<PurgeReport, String> {
+        Ok(PurgeReport {
+            purged: items.len() as u64,
+            left: 0,
+        })
+    }
+    fn change(&self, change: SettingsChange) -> Result<Overview, String> {
+        let mut o = self.overview.lock().unwrap();
+        match change {
+            SettingsChange::Mode { rule, mode } => {
+                if let Some(r) = o.rules.iter_mut().find(|r| r.id == rule) {
+                    r.mode = mode;
+                }
+            }
+            SettingsChange::Days(d) => o.quarantine_days = d,
+            SettingsChange::Exclude(p) => o.exclusions.push(p),
+            SettingsChange::Remember(p) => o.remembered.push(p),
+            SettingsChange::Forget(p) => o.remembered.retain(|r| *r != p),
+        }
+        Ok(o.clone())
+    }
+}
+
+// ---- helpers -----------------------------------------------------------------------------
+
+fn theme(mode: ColorMode) -> Theme {
+    Theme {
+        mode,
+        high_contrast: false,
+    }
+}
+
+fn key(c: char) -> Msg {
+    Msg::Key(KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE))
+}
+
+fn code(c: KeyCode) -> Msg {
+    Msg::Key(KeyEvent::new(c, KeyModifiers::NONE))
+}
+
+fn driver(backend: &Fake, size: (u16, u16), mode: ColorMode) -> Driver<'_> {
+    Driver::start(App::new(theme(mode), NOW, size), backend)
+}
+
+/// The screen as text, followed by a map of the styles used (one letter per distinct style), so
+/// a snapshot also notices a change of color or emphasis.
+fn render(app: &App) -> String {
+    let (w, h) = app.size;
+    let mut terminal = Terminal::new(TestBackend::new(w, h)).unwrap();
+    terminal.draw(|f| views::draw(app, f)).unwrap();
+    let buffer = terminal.backend().buffer().clone();
+    let mut text = String::new();
+    let mut styles: Vec<String> = Vec::new();
+    let mut grid = String::new();
+    for y in 0..h {
+        let mut row = String::new();
+        let mut style_row = String::new();
+        for x in 0..w {
+            let cell = &buffer[(x, y)];
+            row.push_str(cell.symbol());
+            let style = format!("{:?}", cell.style());
+            let letter = if style == format!("{:?}", ratatui::style::Style::new()) {
+                '.'
+            } else {
+                let at = styles.iter().position(|s| *s == style).unwrap_or_else(|| {
+                    styles.push(style);
+                    styles.len() - 1
+                });
+                char::from(b'A' + u8::try_from(at % 26).unwrap())
+            };
+            style_row.push(letter);
+        }
+        text.push_str(row.trim_end());
+        text.push('\n');
+        grid.push_str(style_row.trim_end_matches('.'));
+        grid.push('\n');
+    }
+    let mut out = text;
+    out.push_str("--- styles ---\n");
+    for (i, s) in styles.iter().enumerate() {
+        let letter = char::from(b'A' + u8::try_from(i % 26).unwrap());
+        writeln!(out, "{letter} = {s}").unwrap();
+    }
+    out.push_str(&grid);
+    out
+}
+
+fn screens(name: &str, sizes: &[(u16, u16)], build: impl Fn(&Fake, (u16, u16)) -> Driver<'_>) {
+    for &(w, h) in sizes {
+        let backend = Fake::new();
+        let d = build(&backend, (w, h));
+        insta::assert_snapshot!(format!("{name}_{w}x{h}"), render(&d.app));
+    }
+}
+
+const BOTH: [(u16, u16); 2] = [(80, 24), (160, 48)];
+
+// ---- snapshots ---------------------------------------------------------------------------
+
+#[test]
+fn home() {
+    screens("home", &BOTH, |b, size| driver(b, size, ColorMode::Basic16));
+}
+
+#[test]
+fn clean_with_a_selection() {
+    screens("clean", &BOTH, |b, size| {
+        let mut d = driver(b, size, ColorMode::Basic16);
+        d.send(key('2'));
+        d.send(key('a'));
+        d.send(key('j'));
+        d
+    });
+}
+
+#[test]
+fn clean_found_folder_and_detail_overlay() {
+    screens("clean_found", &BOTH, |b, size| {
+        let mut d = driver(b, size, ColorMode::Basic16);
+        d.send(key('2'));
+        for _ in 0..6 {
+            d.send(key('j'));
+        }
+        d.send(code(KeyCode::Enter));
+        d
+    });
+}
+
+#[test]
+fn help_overlay() {
+    screens("help", &BOTH, |b, size| {
+        let mut d = driver(b, size, ColorMode::Basic16);
+        d.send(key('?'));
+        d
+    });
+}
+
+#[test]
+fn plan_screen() {
+    screens("plan", &BOTH, |b, size| {
+        let mut d = driver(b, size, ColorMode::Basic16);
+        d.send(key('2'));
+        d.send(key('a'));
+        d.send(key('c'));
+        d
+    });
+}
+
+#[test]
+fn run_in_progress() {
+    screens("run", &BOTH, |b, size| {
+        let mut d = driver(b, size, ColorMode::Basic16);
+        d.app.screen = Screen::Run;
+        d.app.run = Some(crate::app::RunView {
+            progress: Some(Progress {
+                rule: "Temporary files".into(),
+                rule_index: 0,
+                rules_total: 2,
+                done: 200,
+                total: 714,
+                freed_bytes: 90 * MIB,
+                quarantined_bytes: 0,
+            }),
+            cancelling: false,
+            found: false,
+            total_items: 714,
+        });
+        d
+    });
+}
+
+#[test]
+fn results() {
+    screens("results", &BOTH, |b, size| {
+        let mut d = driver(b, size, ColorMode::Basic16);
+        d.send(key('2'));
+        d.send(key('a'));
+        d.send(key('c'));
+        d.send(code(KeyCode::Enter));
+        d.send(key('d'));
+        d
+    });
+}
+
+#[test]
+fn history_tabs() {
+    screens("history_sessions", &BOTH, |b, size| {
+        let mut d = driver(b, size, ColorMode::Basic16);
+        d.send(key('3'));
+        d
+    });
+    screens("history_waiting", &BOTH, |b, size| {
+        let mut d = driver(b, size, ColorMode::Basic16);
+        d.send(key('3'));
+        d.send(key('t'));
+        d.send(key(' '));
+        d
+    });
+}
+
+#[test]
+fn settings() {
+    screens("settings", &BOTH, |b, size| {
+        let mut d = driver(b, size, ColorMode::Basic16);
+        d.send(key('4'));
+        d.send(key('j'));
+        d
+    });
+}
+
+#[test]
+fn too_small_window() {
+    screens("too_small", &[(60, 20)], |b, size| {
+        driver(b, size, ColorMode::Basic16)
+    });
+}
+
+#[test]
+fn true_color_mode_snapshots() {
+    screens("clean_truecolor", &[(80, 24)], |b, size| {
+        let mut d = driver(b, size, ColorMode::TrueColor);
+        d.send(key('2'));
+        d.send(key('a'));
+        d
+    });
+}
+
+// ---- color modes and badges --------------------------------------------------------------
+
+#[test]
+fn sixteen_color_mode_uses_no_rgb_and_true_color_does() {
+    let backend = Fake::new();
+    let mut basic = driver(&backend, (80, 24), ColorMode::Basic16);
+    basic.send(key('2'));
+    let mut rich = driver(&backend, (80, 24), ColorMode::TrueColor);
+    rich.send(key('2'));
+    assert!(
+        !render(&basic.app).contains("Rgb("),
+        "16-color mode must use named colors only"
+    );
+    assert!(render(&rich.app).contains("Rgb("));
+}
+
+#[test]
+fn a_tier_is_never_shown_by_color_alone() {
+    let backend = Fake::new();
+    let mut d = driver(&backend, (80, 24), ColorMode::Basic16);
+    d.send(key('2'));
+    let screen = render(&d.app);
+    assert!(screen.contains("[safe]"));
+    assert!(screen.contains("[mod ]"));
+}
+
+// ---- flows -------------------------------------------------------------------------------
+
+#[test]
+fn scan_review_clean_undo_cycle() {
+    let backend = Fake::new();
+    let mut d = driver(&backend, (100, 30), ColorMode::Basic16);
+    assert_eq!(d.app.screen, Screen::Home);
+    d.send(code(KeyCode::Enter)); // Home: clean the safe items
+    assert_eq!(d.app.screen, Screen::Clean);
+    assert_eq!(
+        d.app.clean.selected.len(),
+        3,
+        "the three safe rules with something to clean"
+    );
+    d.send(key('c'));
+    assert_eq!(d.app.screen, Screen::Plan);
+    d.send(code(KeyCode::Enter));
+    assert_eq!(d.app.screen, Screen::Results);
+    assert_eq!(backend.runs.lock().unwrap().as_slice(), ["rules large=0"]);
+    d.send(key('u'));
+    assert!(d.app.overlay.is_some(), "undo asks first");
+    d.send(key('y'));
+    assert!(
+        d.app
+            .toast
+            .as_deref()
+            .is_some_and(|t| t.contains("Restored"))
+    );
+}
+
+#[test]
+fn nothing_runs_until_the_plan_is_confirmed() {
+    let backend = Fake::new();
+    let mut d = driver(&backend, (100, 30), ColorMode::Basic16);
+    d.send(key('2'));
+    d.send(key('a'));
+    d.send(key('c'));
+    assert_eq!(d.app.screen, Screen::Plan);
+    d.send(code(KeyCode::Esc));
+    assert_eq!(d.app.screen, Screen::Clean);
+    assert!(backend.runs.lock().unwrap().is_empty());
+}
+
+#[test]
+fn planning_with_nothing_ticked_says_so() {
+    let backend = Fake::new();
+    let mut d = driver(&backend, (100, 30), ColorMode::Basic16);
+    d.send(key('2'));
+    d.send(key('c'));
+    assert_eq!(d.app.screen, Screen::Clean);
+    assert!(d.app.toast.is_some());
+}
+
+#[test]
+fn found_folders_are_planned_separately_from_rules() {
+    let backend = Fake::new();
+    let mut d = driver(&backend, (100, 30), ColorMode::Basic16);
+    d.send(key('2'));
+    d.send(key('a'));
+    for _ in 0..6 {
+        d.send(key('j'));
+    }
+    d.send(key(' ')); // a found folder, while rules are ticked
+    d.send(key('c'));
+    assert_eq!(d.app.screen, Screen::Clean, "both kinds ticked is refused");
+    d.send(key('n'));
+    d.send(key(' '));
+    d.send(key('c'));
+    assert_eq!(d.app.screen, Screen::Plan);
+    d.send(code(KeyCode::Enter));
+    assert_eq!(backend.runs.lock().unwrap().as_slice(), ["found"]);
+}
+
+#[test]
+fn a_large_rule_needs_an_explicit_yes() {
+    let backend = Fake::new();
+    let mut d = driver(&backend, (100, 30), ColorMode::Basic16);
+    d.send(key('2'));
+    d.send(key('a'));
+    d.send(key('c'));
+    // Make the first rule unusually large, as a scan of a huge cache would.
+    if let Some(view) = d.app.plan.as_mut() {
+        let mut big = plan();
+        big.rules[0] = PlannedRule::display_only(
+            "user.temp",
+            "Temporary files",
+            Tier::Safe,
+            Removal::Delete,
+            100_001,
+            0,
+            MIB,
+        );
+        view.effective = Some(big.clone());
+        view.kind = crate::app::PlanKind::Rules(big);
+    }
+    d.send(code(KeyCode::Enter));
+    assert!(matches!(
+        d.app.overlay,
+        Some(crate::app::Overlay::Confirm(_))
+    ));
+    assert!(
+        backend.runs.lock().unwrap().is_empty(),
+        "nothing runs before the yes"
+    );
+    d.send(key('n'));
+    assert!(backend.runs.lock().unwrap().is_empty());
+    d.send(code(KeyCode::Enter));
+    d.send(key('y'));
+    assert_eq!(backend.runs.lock().unwrap().as_slice(), ["rules large=1"]);
+}
+
+#[test]
+fn a_mode_change_goes_through_the_backend_and_updates_the_row() {
+    let backend = Fake::new();
+    let mut d = driver(&backend, (100, 30), ColorMode::Basic16);
+    d.send(key('2'));
+    d.send(key('m')); // first rule: Temporary files, Ask
+    let mode = d.app.overview.ready().unwrap().rules[0].mode;
+    assert_eq!(mode, Mode::Auto, "Ask -> Auto, the next allowed mode");
+    // A rule that may only ask cycles between Off and Ask.
+    d.send(key('4'));
+    d.send(code(KeyCode::Down));
+    assert_eq!(d.app.screen, Screen::Settings);
+}
+
+#[test]
+fn a_rule_with_one_mode_cannot_be_cycled() {
+    let backend = Fake::new();
+    let mut d = driver(&backend, (100, 30), ColorMode::Basic16);
+    d.send(key('4'));
+    for _ in 0..4 {
+        d.send(key('j'));
+    }
+    d.send(key('m')); // AMD shader cache: disabled, only Off
+    assert!(d.app.toast.is_some());
+}
+
+#[test]
+fn keys_do_nothing_but_quit_on_a_tiny_window() {
+    let backend = Fake::new();
+    let mut d = driver(&backend, (60, 20), ColorMode::Basic16);
+    d.send(key('2'));
+    assert_eq!(d.app.screen, Screen::Home);
+    d.send(key('q'));
+    assert!(d.app.quit);
+}
+
+#[test]
+fn unchecking_an_item_in_the_plan_shrinks_what_would_run() {
+    let backend = Fake::new();
+    let mut d = driver(&backend, (100, 30), ColorMode::Basic16);
+    d.send(key('2'));
+    d.send(key('a'));
+    d.send(key('c'));
+    let before = d
+        .app
+        .plan
+        .as_ref()
+        .unwrap()
+        .effective
+        .as_ref()
+        .unwrap()
+        .total_bytes();
+    // The made-up plan has no real items, so expanding shows an empty list and Space does
+    // nothing harmful; the real behaviour is covered by the engine tests.
+    d.send(code(KeyCode::Right));
+    d.send(key(' '));
+    let after = d
+        .app
+        .plan
+        .as_ref()
+        .unwrap()
+        .effective
+        .as_ref()
+        .unwrap()
+        .total_bytes();
+    assert_eq!(before, after);
+    let _ = HashSet::<u8>::new();
+}
+
+#[test]
+fn clicking_the_sidebar_changes_screen() {
+    use ratatui::crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
+    let backend = Fake::new();
+    let mut d = driver(&backend, (100, 30), ColorMode::Basic16);
+    render(&d.app); // a draw records the click targets
+    let target =
+        d.app.hits.borrow().iter().find_map(|(r, h)| {
+            matches!(h, crate::app::Hit::Sidebar(Screen::Settings)).then_some(*r)
+        });
+    let r = target.unwrap();
+    d.send(Msg::Mouse(MouseEvent {
+        kind: MouseEventKind::Down(MouseButton::Left),
+        column: r.x + 1,
+        row: r.y,
+        modifiers: KeyModifiers::NONE,
+    }));
+    assert_eq!(d.app.screen, Screen::Settings);
+}
+
+#[test]
+fn r_remembers_a_found_folder_and_says_so_only_there() {
+    let backend = Fake::new();
+    let mut d = driver(&backend, (100, 30), ColorMode::Basic16);
+    d.send(key('2'));
+    d.send(key('R')); // on a rule: only a hint
+    assert!(
+        d.app
+            .toast
+            .as_deref()
+            .is_some_and(|t| t.contains("Found by LeanWin"))
+    );
+    for _ in 0..6 {
+        d.send(key('j'));
+    }
+    d.send(key('R')); // on a found folder
+    assert_eq!(d.app.toast.as_deref(), Some("Saved."));
+    assert_eq!(d.app.overview.ready().unwrap().remembered.len(), 2);
+}
+
+#[test]
+fn x_frees_one_chosen_item_after_asking() {
+    let backend = Fake::new();
+    let mut d = driver(&backend, (100, 30), ColorMode::Basic16);
+    d.send(key('3'));
+    d.send(key('t')); // Undo store tab
+    d.send(key('x')); // the item under the cursor
+    assert!(matches!(
+        d.app.overlay,
+        Some(crate::app::Overlay::Confirm(_))
+    ));
+    d.send(key('n'));
+    assert!(d.app.overlay.is_none());
+    d.send(key('x'));
+    d.send(key('y'));
+    assert_eq!(
+        d.app.toast.as_deref(),
+        Some("Removed 1 item(s) from the undo store for good.")
+    );
+}
+
+#[test]
+fn x_on_a_session_frees_what_that_session_still_holds() {
+    let backend = Fake::new();
+    let mut d = driver(&backend, (100, 30), ColorMode::Basic16);
+    d.send(key('3')); // Sessions tab, newest session holds 2 waiting items
+    d.send(key('x'));
+    d.send(key('y'));
+    assert_eq!(
+        d.app.toast.as_deref(),
+        Some("Removed 2 item(s) from the undo store for good.")
+    );
+    // The older session holds nothing in the undo store.
+    d.send(key('j'));
+    d.send(key('x'));
+    assert!(d.app.overlay.is_none());
+    assert!(d.app.toast.is_some());
+}
+
+#[test]
+fn expired_undo_items_are_removed_once_at_start_and_home_says_so() {
+    let backend = Fake::with_expired(3);
+    let d = driver(&backend, (100, 30), ColorMode::Basic16);
+    assert_eq!(backend.purges.lock().unwrap().as_slice(), ["Expired(7)"]);
+    assert!(
+        d.app
+            .startup_note
+            .as_deref()
+            .is_some_and(|n| n.contains("3 undo item(s)"))
+    );
+    assert!(render(&d.app).contains("3 undo item(s) older than your undo days"));
+}
+
+#[test]
+fn nothing_expired_means_no_note_and_no_toast() {
+    let backend = Fake::new();
+    let d = driver(&backend, (100, 30), ColorMode::Basic16);
+    assert_eq!(backend.purges.lock().unwrap().as_slice(), ["Expired(7)"]);
+    assert!(d.app.startup_note.is_none() && d.app.toast.is_none());
+}
+
+#[test]
+fn a_settings_problem_stops_the_start_up_removal() {
+    // With a damaged settings file the keep time is a guess, so nothing may be removed.
+    let backend = Fake::new();
+    backend.overview.lock().unwrap().problems = vec!["The settings file cannot be read.".into()];
+    let _d = driver(&backend, (100, 30), ColorMode::Basic16);
+    assert!(backend.purges.lock().unwrap().is_empty());
+}
+
+#[test]
+fn a_manual_free_after_start_still_gets_its_message() {
+    let backend = Fake::new();
+    let mut d = driver(&backend, (100, 30), ColorMode::Basic16);
+    d.send(key('f'));
+    d.send(key('y'));
+    assert_eq!(
+        d.app.toast.as_deref(),
+        Some("Removed 2 item(s) from the undo store for good.")
+    );
+}

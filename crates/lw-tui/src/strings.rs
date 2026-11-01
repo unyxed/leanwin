@@ -1,0 +1,270 @@
+//! Every word the screens show, in one place so it can be translated later.
+//! Tone: calm, plain, honest (docs/PRODUCT.md section 3). No scare words.
+
+use lw_core::Mode;
+use lw_engine::{FoundFolder, SessionSummary, WaitingItem};
+
+use crate::fmt::{bytes, session_label};
+use crate::model::RuleInfo;
+
+// ---- chrome ----------------------------------------------------------------------------
+
+pub const APP_NAME: &str = "LeanWin";
+pub const TOO_SMALL: &str = "This window is too small.";
+pub const TOO_SMALL_HELP: &str =
+    "LeanWin needs at least 80 columns by 24 rows. Make the window bigger, or press q to quit.";
+pub const SIDEBAR_HOME: &str = "Home";
+pub const SIDEBAR_CLEAN: &str = "Clean";
+pub const SIDEBAR_HISTORY: &str = "History";
+pub const SIDEBAR_SETTINGS: &str = "Settings";
+pub const SIDEBAR_HINT: &str = "? help";
+pub const DEV_BUILD: &str = "development build: changes nothing real";
+pub const NO_ADMIN: &str = "Running without admin rights.";
+pub const ADMIN: &str = "Running as administrator.";
+
+// ---- toasts and errors ------------------------------------------------------------------
+
+pub const SAVED: &str = "Saved.";
+pub const NOTHING_TO_CLEAN: &str = "Nothing to clean there right now.";
+pub const NOTHING_LEFT: &str = "Every item is unchecked, so there is nothing to clean.";
+pub const UNDO_STORE_EMPTY: &str = "The undo store is empty.";
+pub const CANNOT_TICK: &str = "Nothing to clean here, or this rule is off.";
+pub const ONLY_ONE_MODE: &str = "This rule has only one mode it may use.";
+pub const TICK_SOMETHING: &str = "Tick something first (Space), or press a to tick everything.";
+pub const NOT_BOTH: &str = "Clean rules and found folders one at a time.";
+pub const NOTHING_TO_UNDO: &str = "Nothing from that session is waiting in the undo store.";
+pub const TICK_ITEMS: &str = "Tick items first (Space).";
+pub const RUN_FAILED: &str = "The clean stopped because LeanWin could not keep its journal:";
+pub const REMEMBER_HINT: &str = "R works on a folder under 'Found by LeanWin'.";
+pub const FILTER_TITLE: &str = "Show only names containing";
+pub const EXCLUDE_TITLE: &str = "Folder to protect (for example D:\\Games)";
+
+#[must_use]
+pub fn restored_toast(back: usize, left: usize) -> String {
+    if left == 0 {
+        format!("Restored {back} item(s) to where they came from.")
+    } else {
+        format!("Restored {back} item(s); {left} could not be put back (see History).")
+    }
+}
+
+#[must_use]
+pub fn purged_toast(purged: u64, left: u64) -> String {
+    if left == 0 {
+        format!("Removed {purged} item(s) from the undo store for good.")
+    } else {
+        format!("Removed {purged} item(s); {left} could not be removed.")
+    }
+}
+
+// ---- confirmations -----------------------------------------------------------------------
+
+#[must_use]
+pub fn startup_purged(n: u64) -> String {
+    format!("On start, {n} undo item(s) older than your undo days were removed for good.")
+}
+
+pub const NOTHING_TO_FREE: &str = "Nothing is waiting there to free.";
+pub const FREE_TITLE: &str = "Free these for good?";
+#[must_use]
+pub fn free_body(n: usize, size: u64) -> Vec<String> {
+    vec![
+        format!(
+            "{n} item(s), {}, will be removed from the undo store for good.",
+            bytes(size)
+        ),
+        "That frees the space, and they can no longer be brought back.".to_string(),
+        String::new(),
+        "y = remove them for good    n = keep them".to_string(),
+    ]
+}
+
+pub const PURGE_TITLE: &str = "Free the undo store now?";
+#[must_use]
+pub fn purge_body(n: usize) -> Vec<String> {
+    vec![
+        format!(
+            "{n} item(s) are waiting in the undo store. All of them (from every session) will be removed for good."
+        ),
+        "This is the only thing in LeanWin that cannot be undone.".to_string(),
+        String::new(),
+        "y = remove them for good    n = keep them".to_string(),
+    ]
+}
+
+pub const LARGE_TITLE: &str = "This is unusually large";
+#[must_use]
+pub fn large_body(rules: &[String]) -> Vec<String> {
+    vec![
+        format!(
+            "{} touches more than 100,000 items or 200 GiB.",
+            rules.join(", ")
+        ),
+        "That is far more than a normal clean. Check the plan again before you go on.".to_string(),
+        String::new(),
+        "y = I checked, continue    n = go back".to_string(),
+    ]
+}
+
+pub const UNDO_TITLE: &str = "Undo this session?";
+#[must_use]
+pub fn undo_body(session: &str) -> Vec<String> {
+    vec![
+        format!(
+            "Everything moved to the undo store in {} goes back to where it was.",
+            session_label(session)
+        ),
+        "Anything that already exists there is left alone, never overwritten.".to_string(),
+        String::new(),
+        "y = bring it back    n = cancel".to_string(),
+    ]
+}
+
+pub const RESTORE_TITLE: &str = "Bring these items back?";
+#[must_use]
+pub fn restore_body(n: usize) -> Vec<String> {
+    vec![
+        format!(
+            "{n} item(s) go back to where they came from. Anything already there is left alone."
+        ),
+        String::new(),
+        "y = bring them back    n = cancel".to_string(),
+    ]
+}
+
+// ---- details ----------------------------------------------------------------------------
+
+#[must_use]
+pub fn mode_word(mode: Mode) -> &'static str {
+    match mode {
+        Mode::Off => "Off",
+        Mode::Ask => "Ask",
+        Mode::Auto => "Auto",
+    }
+}
+
+#[must_use]
+pub fn rule_detail(rule: &RuleInfo, found: (u64, u64)) -> Vec<String> {
+    let mut lines = vec![
+        "What is this?".to_string(),
+        format!("  {}", rule.what),
+        "What happens if I remove it?".to_string(),
+        format!("  {}", rule.effect),
+        "Will it come back?".to_string(),
+        format!("  {}", rule.returns),
+        String::new(),
+    ];
+    if rule.enabled {
+        lines.push(format!("Mode: {}", mode_word(rule.mode)));
+        lines.push(if rule.quarantines {
+            "Removed files are moved to the undo store first.".to_string()
+        } else {
+            "Removed files are deleted (they regenerate by themselves).".to_string()
+        });
+        lines.push(format!(
+            "Found now: {} item(s), {}",
+            found.0,
+            bytes(found.1)
+        ));
+    } else {
+        lines.push(format!("Switched off in this version: {}", rule.note));
+    }
+    if rule.admin {
+        lines.push("Needs administrator rights.".to_string());
+    }
+    if !rule.apps_closed.is_empty() {
+        lines.push(format!("Close first: {}", rule.apps_closed.join(", ")));
+    }
+    lines
+}
+
+#[must_use]
+pub fn found_detail(folder: &FoundFolder) -> Vec<String> {
+    vec![
+        "No rule covers this folder; it only looks like a cache.".to_string(),
+        format!("App: {}", folder.app),
+        format!("Folder: {}", folder.path),
+        format!("{} file(s), {}", folder.files, bytes(folder.bytes)),
+        String::new(),
+        "Cleaning it moves the files to the undo store; nothing is deleted outright.".to_string(),
+    ]
+}
+
+#[must_use]
+pub fn session_detail(session: &SessionSummary, waiting: &[&WaitingItem]) -> Vec<String> {
+    let mut lines = vec![
+        format!("Session {}", session.id),
+        format!(
+            "Removed for good: {} item(s), {}",
+            session.deleted,
+            bytes(session.bytes_deleted)
+        ),
+        format!("Moved to the undo store: {}", session.quarantined),
+        format!("Brought back: {}", session.restored),
+        format!(
+            "Left alone: {}   kept safe by LeanWin: {}   failed: {}",
+            session.skipped, session.refused, session.failed
+        ),
+    ];
+    if session.unfinished > 0 {
+        lines.push(format!(
+            "{} action(s) were interrupted; History shows what Windows says happened.",
+            session.unfinished
+        ));
+    }
+    if let Some(problem) = &session.problem {
+        lines.push(format!("Journal problem: {problem}"));
+    }
+    if !session.rules.is_empty() {
+        lines.push(format!("Rules: {}", session.rules.join(", ")));
+    }
+    lines.push(String::new());
+    if waiting.is_empty() {
+        lines.push("Nothing from this session is waiting in the undo store.".to_string());
+    } else {
+        lines.push(format!("Waiting in the undo store ({}):", waiting.len()));
+        for item in waiting.iter().take(12) {
+            lines.push(format!("  {}  {}", bytes(item.size), item.original));
+        }
+        if waiting.len() > 12 {
+            lines.push(format!("  ... and {} more", waiting.len() - 12));
+        }
+    }
+    lines
+}
+
+/// Why an item was not removed, in words (unknown codes are shown as they are).
+#[must_use]
+pub fn reason_words(code: &str) -> String {
+    match code {
+        "in_use" => "in use by a program",
+        "app_running" => "the app was open",
+        "gone" => "already gone",
+        "not_empty" => "folder not empty",
+        "changed_since_scan" => "changed since the scan",
+        "too_new" => "too new to clean",
+        "outside_confinement" => "development build, changes nothing real",
+        other => other,
+    }
+    .to_string()
+}
+
+// ---- help ---------------------------------------------------------------------------------
+
+pub const HELP_TITLE: &str = "Help";
+pub const HELP_KEYS: &[&str] = &[
+    "Up/Down or j/k   move          Enter   open / run",
+    "Space            tick          Tab     switch sidebar / main",
+    "1-4              jump to Home, Clean, History, Settings",
+    "/ filter   s sort   m change mode   a tick all   n untick all",
+    "c                plan a clean from what is ticked    R  remember a found folder",
+    "Esc or q         back           ?       this help      Ctrl+C  quit",
+    "Mouse: click a row or a sidebar entry; the wheel scrolls.",
+];
+pub const HELP_GLOSSARY: &[&str] = &[
+    "Safe     comes back by itself. Deleted, nothing to undo.",
+    "Mod      you lose something small. Moved to the undo store first.",
+    "Ask      shows a plan and waits for you.     Off  never touched.",
+    "Undo store   where removed files wait (default 7 days) before",
+    "         they are really gone. Restore them from History.",
+];

@@ -83,3 +83,12 @@ fn scan_of_an_unknown_rule_fails_with_a_plain_message() {
             "There is no rule called `nope.nope`",
         ));
 }
+
+#[test]
+fn bare_leanwin_without_a_terminal_explains_instead_of_drawing() {
+    Command::cargo_bin("leanwin")
+        .expect("binary exists")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("need a terminal"));
+}

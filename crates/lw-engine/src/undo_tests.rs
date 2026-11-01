@@ -178,6 +178,35 @@ fn purging_everything_empties_the_store_for_good() {
 }
 
 #[test]
+fn freeing_chosen_items_leaves_the_others_waiting() {
+    let (root, _catalog, env) = after_a_clean();
+    let runtime = runtime_for(&root, &env, "p1");
+    let waiting = waiting_items(&runtime.quarantine).unwrap();
+    assert_eq!(waiting.len(), 2);
+    let chosen = vec![(waiting[0].session.clone(), waiting[0].n)];
+    let report = purge_items(&runtime, &chosen).unwrap();
+    assert_eq!((report.purged, report.left), (1, 0));
+    let left = waiting_items(&runtime.quarantine).unwrap();
+    assert_eq!(left.len(), 1);
+    assert_ne!((left[0].session.clone(), left[0].n), chosen[0]);
+    // Asking again for the same item is counted, not an error.
+    let second = runtime_for(&root, &env, "p2");
+    let again = purge_items(&second, &chosen).unwrap();
+    assert_eq!((again.purged, again.left), (0, 1));
+}
+
+#[test]
+fn an_expiry_purge_with_nothing_expired_does_nothing_and_writes_no_session() {
+    let (root, _catalog, env) = after_a_clean();
+    let runtime = runtime_for(&root, &env, "p-quiet");
+    let before = history(&root.path().join("journal")).unwrap().len();
+    let report = purge(&runtime, PurgeScope::Expired(DEFAULT_RETENTION_DAYS)).unwrap();
+    assert_eq!((report.purged, report.left), (0, 0));
+    assert_eq!(history(&root.path().join("journal")).unwrap().len(), before);
+    assert_eq!(waiting_items(&runtime.quarantine).unwrap().len(), 2);
+}
+
+#[test]
 fn old_items_expire_after_the_retention_days() {
     let (root, _catalog, env) = after_a_clean();
     let mut runtime = runtime_for(&root, &env, "p1");

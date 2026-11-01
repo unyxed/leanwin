@@ -612,3 +612,72 @@ fn recovering_a_clean_journal_changes_nothing() {
     assert!(recovery::recover(exec.journal_path()).unwrap().is_empty());
     assert_eq!(fs::read(exec.journal_path()).unwrap(), before);
 }
+
+#[test]
+fn chosen_items_are_purged_alone_and_the_rest_stay_restorable() {
+    let f = fixture();
+    let a = f.root.write("cache\\a.tmp", b"a").unwrap();
+    let b = f.root.write("cache\\b.tmp", b"b").unwrap();
+    let c = f.root.write("cache\\c.tmp", b"c").unwrap();
+    let mut exec = f.executor("s-pick");
+    let stored_a = quarantine(&f, &mut exec, &a);
+    let stored_b = quarantine(&f, &mut exec, &b);
+    let stored_c = quarantine(&f, &mut exec, &c);
+
+    // Item 2 is freed for good; 1 and 3 are untouched.
+    let done = exec.purge_items("s-pick", &[2]).unwrap();
+    assert_eq!(done.len(), 1);
+    assert!(
+        matches!(done[0], Outcome::Done(Done::Purged)),
+        "{:?}",
+        done[0]
+    );
+    assert!(!stored_b.exists());
+    assert!(stored_a.exists() && stored_c.exists());
+    let entries = manifest(&f, "s-pick");
+    assert_eq!(lw_exec::quarantine::fate(&entries, 2), Some("purged"));
+    assert_eq!(lw_exec::quarantine::fate(&entries, 1), None);
+
+    // Asking again, or for something that is not there, is a harmless skip.
+    let again = exec.purge_items("s-pick", &[2, 9]).unwrap();
+    assert!(
+        matches!(again[0], Outcome::Skipped("already_purged")),
+        "{:?}",
+        again[0]
+    );
+    assert!(
+        matches!(again[1], Outcome::Skipped("not_in_manifest")),
+        "{:?}",
+        again[1]
+    );
+    let unknown = exec.purge_items("s-nope", &[1]).unwrap();
+    assert!(matches!(unknown[0], Outcome::Skipped("not_in_manifest")));
+
+    // The others can still be brought back.
+    let back = exec.restore("s-pick", 1, Requester::Rule(&f.meta)).unwrap();
+    assert!(matches!(back, Outcome::Done(_)), "{back:?}");
+    assert!(a.exists());
+    assert_eq!(unfinished(&records(&exec)), Vec::<u64>::new());
+}
+
+#[test]
+fn s2_choosing_items_cannot_reach_outside_the_undo_store() {
+    let f = fixture();
+    let victim = f
+        .root
+        .write("cache\\victim.txt", b"not quarantined")
+        .unwrap();
+    let id = identity(&victim);
+    let session = f.quarantine_dir.join("s-forged2");
+    fs::create_dir_all(&session).unwrap();
+    let forged = json!({
+        "n": 1, "original": f.cache.join("elsewhere.txt").display().to_string(),
+        "stored": victim.display().to_string(), "size": id.size, "last_write": id.last_write,
+        "requester": "test.cache", "at": 0,
+    });
+    fs::write(session.join("manifest.jsonl"), format!("{forged}\n")).unwrap();
+    let mut exec = f.executor("s-forged2-run");
+    let out = exec.purge_items("s-forged2", &[1]).unwrap();
+    assert_eq!(refusal_code(&out[0]), "not_in_quarantine");
+    assert_eq!(fs::read(&victim).unwrap(), b"not quarantined");
+}

@@ -795,3 +795,15 @@ fn the_standard_limits_match_the_spec() {
     assert_eq!(l.max_items(), 100_000);
     assert_eq!(l.max_bytes(), 200 * 1024 * 1024 * 1024);
 }
+
+#[test]
+fn exceeded_by_says_when_a_rule_is_big_enough_to_need_confirmation() {
+    let limits = Limits::for_test(10, 1000);
+    assert!(!limits.exceeded_by(10, 1000));
+    assert!(limits.exceeded_by(11, 0));
+    assert!(limits.exceeded_by(0, 1001));
+    let standard = Limits::standard();
+    assert!(!standard.exceeded_by(100_000, 0));
+    assert!(standard.exceeded_by(100_001, 0));
+    assert!(standard.exceeded_by(0, 200 * 1024 * 1024 * 1024 + 1));
+}

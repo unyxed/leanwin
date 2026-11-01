@@ -6,9 +6,16 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+# ratatui is the terminal UI library (decision T2); it re-exports its crossterm backend, so there
+# is no separate crossterm entry to keep in step. insta is for the screen snapshots only.
+# lw-tui may not depend on lw-exec (checked by `cargo xtask check`): it only talks to lw-engine.
 [dependencies]
 lw-core = { workspace = true }
 lw-engine = { workspace = true }
+ratatui = "0.30.2"
+
+[dev-dependencies]
+insta = "1.49.0"
 
 [lints]
 workspace = true

@@ -137,7 +137,8 @@ pub fn catalog_check(catalog: &Catalog, env: &Environment) -> Check {
 /// Whether the settings file is understood.
 #[must_use]
 pub fn settings_check(catalog: &Catalog, env: &Environment) -> Check {
-    let problems = env.settings.problems(catalog);
+    let mut problems = env.settings.problems(catalog);
+    problems.extend(env.exclusion_problems.iter().cloned());
     if problems.is_empty() {
         check(
             "settings",

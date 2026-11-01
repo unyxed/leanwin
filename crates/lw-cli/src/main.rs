@@ -137,13 +137,26 @@ fn finish(result: Result<Output, String>) -> ExitCode {
     }
 }
 
+/// Bare `leanwin`: the interactive screens, when there is a terminal to show them in.
+fn open_screens() -> ExitCode {
+    use std::io::IsTerminal;
+    if !std::io::stdout().is_terminal() || !std::io::stdin().is_terminal() {
+        println!("{}", strings::NEEDS_A_TERMINAL);
+        return ExitCode::SUCCESS;
+    }
+    match lw_tui::run_this_pc() {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(message) => {
+            eprintln!("{message}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
 fn main() -> ExitCode {
     let cli = Cli::parse();
     match cli.command {
-        None => {
-            println!("{}", strings::NOT_BUILT_YET);
-            ExitCode::SUCCESS
-        }
+        None => open_screens(),
         Some(Command::Scan(args)) => {
             finish(scan_cmd::run(args.json, args.rule).map(|text| Output { text, code: 0 }))
         }

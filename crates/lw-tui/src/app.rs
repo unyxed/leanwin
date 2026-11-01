@@ -375,6 +375,17 @@ pub enum Focus {
     Main,
 }
 
+/// The removal of expired undo items that happens once when LeanWin starts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StartupPurge {
+    /// Waiting for the settings to be read.
+    NotYet,
+    /// Asked for; the answer has not come back.
+    Asked,
+    /// Finished (or not needed).
+    Done,
+}
+
 /// Everything the screens show.
 #[derive(Debug)]
 pub struct App {
@@ -418,6 +429,10 @@ pub struct App {
     pub quit: bool,
     /// Click targets recorded by the last draw.
     pub hits: RefCell<Vec<(Rect, Hit)>>,
+    /// Where the start-up removal of expired undo items is.
+    pub startup_purge: StartupPurge,
+    /// What the start-up removal did, shown on Home.
+    pub startup_note: Option<String>,
 }
 
 impl App {
@@ -445,6 +460,8 @@ impl App {
             settings_cursor: 0,
             quit: false,
             hits: RefCell::new(Vec::new()),
+            startup_purge: StartupPurge::NotYet,
+            startup_note: None,
         }
     }
 
@@ -601,7 +618,18 @@ impl App {
     fn on_reply(&mut self, reply: Reply) -> Vec<Cmd> {
         let mut cmds = Vec::new();
         match reply {
-            Reply::Overview(r) => self.overview = ready_or_failed(r),
+            Reply::Overview(r) => {
+                self.overview = ready_or_failed(r);
+                // Once per start: remove undo items older than the user's keep time. Skipped when
+                // the settings have any problem, because then the keep time is a guess (S7).
+                if self.startup_purge == StartupPurge::NotYet
+                    && let Some(o) = self.overview.ready()
+                    && o.problems.is_empty()
+                {
+                    self.startup_purge = StartupPurge::Asked;
+                    cmds.push(Cmd::Purge(PurgeScope::Expired(o.quarantine_days)));
+                }
+            }
             Reply::Scan(r) => {
                 self.scan = ready_or_failed(r);
                 self.forget_vanished_selection();
@@ -654,8 +682,21 @@ impl App {
                 self.scan = Load::Loading;
                 cmds.extend([Cmd::LoadLibrary, Cmd::Scan]);
             }
+            Reply::Purged(Err(e)) if self.startup_purge == StartupPurge::Asked => {
+                // The quiet start-up removal failed; say nothing now, a later manual one speaks.
+                self.startup_purge = StartupPurge::Done;
+                let _ = e;
+            }
             Reply::Restored(Err(e)) | Reply::Purged(Err(e)) | Reply::Changed(Err(e)) => {
                 self.toast = Some(e);
+            }
+            Reply::Purged(Ok(report)) if self.startup_purge == StartupPurge::Asked => {
+                self.startup_purge = StartupPurge::Done;
+                if report.purged > 0 {
+                    self.startup_note = Some(s::startup_purged(report.purged));
+                    self.library = Load::Loading;
+                    cmds.push(Cmd::LoadLibrary);
+                }
             }
             Reply::Purged(Ok(report)) => {
                 self.toast = Some(s::purged_toast(report.purged, report.left));

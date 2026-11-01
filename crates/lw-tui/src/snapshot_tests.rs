@@ -325,13 +325,23 @@ fn run_report() -> RunReport {
 struct Fake {
     overview: Mutex<Overview>,
     runs: Mutex<Vec<String>>,
+    /// The scopes purges were asked with.
+    purges: Mutex<Vec<String>>,
+    /// How many items a start-up (expired) purge reports removing.
+    expired: u64,
 }
 
 impl Fake {
     fn new() -> Fake {
+        Fake::with_expired(0)
+    }
+
+    fn with_expired(expired: u64) -> Fake {
         Fake {
             overview: Mutex::new(overview()),
             runs: Mutex::new(Vec::new()),
+            purges: Mutex::new(Vec::new()),
+            expired,
         }
     }
 }
@@ -390,8 +400,14 @@ impl Backend for Fake {
             items.len().max(1)
         ])
     }
-    fn purge(&self, _scope: PurgeScope) -> Result<PurgeReport, String> {
-        Ok(PurgeReport { purged: 2, left: 0 })
+    fn purge(&self, scope: PurgeScope) -> Result<PurgeReport, String> {
+        self.purges.lock().unwrap().push(format!("{scope:?}"));
+        let purged = if matches!(scope, PurgeScope::Expired(_)) {
+            self.expired
+        } else {
+            2
+        };
+        Ok(PurgeReport { purged, left: 0 })
     }
     fn free(&self, items: &[(String, u64)]) -> Result<PurgeReport, String> {
         Ok(PurgeReport {
@@ -903,4 +919,47 @@ fn x_on_a_session_frees_what_that_session_still_holds() {
     d.send(key('x'));
     assert!(d.app.overlay.is_none());
     assert!(d.app.toast.is_some());
+}
+
+#[test]
+fn expired_undo_items_are_removed_once_at_start_and_home_says_so() {
+    let backend = Fake::with_expired(3);
+    let d = driver(&backend, (100, 30), ColorMode::Basic16);
+    assert_eq!(backend.purges.lock().unwrap().as_slice(), ["Expired(7)"]);
+    assert!(
+        d.app
+            .startup_note
+            .as_deref()
+            .is_some_and(|n| n.contains("3 undo item(s)"))
+    );
+    assert!(render(&d.app).contains("3 undo item(s) older than your undo days"));
+}
+
+#[test]
+fn nothing_expired_means_no_note_and_no_toast() {
+    let backend = Fake::new();
+    let d = driver(&backend, (100, 30), ColorMode::Basic16);
+    assert_eq!(backend.purges.lock().unwrap().as_slice(), ["Expired(7)"]);
+    assert!(d.app.startup_note.is_none() && d.app.toast.is_none());
+}
+
+#[test]
+fn a_settings_problem_stops_the_start_up_removal() {
+    // With a damaged settings file the keep time is a guess, so nothing may be removed.
+    let backend = Fake::new();
+    backend.overview.lock().unwrap().problems = vec!["The settings file cannot be read.".into()];
+    let _d = driver(&backend, (100, 30), ColorMode::Basic16);
+    assert!(backend.purges.lock().unwrap().is_empty());
+}
+
+#[test]
+fn a_manual_free_after_start_still_gets_its_message() {
+    let backend = Fake::new();
+    let mut d = driver(&backend, (100, 30), ColorMode::Basic16);
+    d.send(key('f'));
+    d.send(key('y'));
+    assert_eq!(
+        d.app.toast.as_deref(),
+        Some("Removed 2 item(s) from the undo store for good.")
+    );
 }

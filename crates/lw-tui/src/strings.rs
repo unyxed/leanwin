@@ -59,6 +59,11 @@ pub fn purged_toast(purged: u64, left: u64) -> String {
 
 // ---- confirmations -----------------------------------------------------------------------
 
+#[must_use]
+pub fn startup_purged(n: u64) -> String {
+    format!("On start, {n} undo item(s) older than your undo days were removed for good.")
+}
+
 pub const NOTHING_TO_FREE: &str = "Nothing is waiting there to free.";
 pub const FREE_TITLE: &str = "Free these for good?";
 #[must_use]

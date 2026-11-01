@@ -317,6 +317,15 @@ pub fn purge(runtime: &Runtime, scope: PurgeScope) -> io::Result<PurgeReport> {
             .saturating_mul(24)
             .saturating_mul(TICKS_PER_HOUR),
     };
+    // Nothing to remove: do nothing, and leave no empty session in the history. This runs on
+    // every start-up, so a quiet run must be quiet.
+    if matches!(scope, PurgeScope::Expired(_))
+        && !waiting_items(&runtime.quarantine)?
+            .iter()
+            .any(|w| runtime.ctx.now.saturating_sub(w.at) >= retention)
+    {
+        return Ok(PurgeReport::default());
+    }
     let mut executor = Executor::new(
         &runtime.ctx,
         &runtime.journal_dir,

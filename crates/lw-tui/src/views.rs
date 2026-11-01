@@ -392,6 +392,9 @@ fn draw_undo_card(app: &App, frame: &mut Frame, area: Rect) {
 
 fn draw_last_card(app: &App, frame: &mut Frame, area: Rect) {
     let mut lines = Vec::new();
+    if let Some(note) = &app.startup_note {
+        lines.push(Line::styled(note.clone(), app.theme.warn()));
+    }
     match &app.library {
         Load::Ready(l) => {
             if let Some(last) = l.sessions.iter().find(|x| x.deleted + x.quarantined > 0) {

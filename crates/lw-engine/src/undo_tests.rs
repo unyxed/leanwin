@@ -196,6 +196,17 @@ fn freeing_chosen_items_leaves_the_others_waiting() {
 }
 
 #[test]
+fn an_expiry_purge_with_nothing_expired_does_nothing_and_writes_no_session() {
+    let (root, _catalog, env) = after_a_clean();
+    let runtime = runtime_for(&root, &env, "p-quiet");
+    let before = history(&root.path().join("journal")).unwrap().len();
+    let report = purge(&runtime, PurgeScope::Expired(DEFAULT_RETENTION_DAYS)).unwrap();
+    assert_eq!((report.purged, report.left), (0, 0));
+    assert_eq!(history(&root.path().join("journal")).unwrap().len(), before);
+    assert_eq!(waiting_items(&runtime.quarantine).unwrap().len(), 2);
+}
+
+#[test]
 fn old_items_expire_after_the_retention_days() {
     let (root, _catalog, env) = after_a_clean();
     let mut runtime = runtime_for(&root, &env, "p1");

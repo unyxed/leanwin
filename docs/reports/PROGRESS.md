@@ -18,7 +18,7 @@ Ask-only; ask whether to amend S9 (do it in M6 with the schedule). (2) Acceptanc
 run on the real PC.
 
 **Next: M4 (Analyzer)** after acceptance. First: `gh run list --branch m3-tui` and fix anything red.
-Added after feedback: `x` frees chosen undo-store items (T23). Pending owner decision: remove expired items at start-up. Known gaps: Home has no scheduled-run card until M6; no SSD/HDD label.
+Added after feedback: `x` frees chosen undo-store items (T23). Expired undo items are removed once at start-up (owner approved; skipped on a settings problem). Known gaps: Home has no scheduled-run card until M6; no SSD/HDD label.
 Shell note: source files in this repo are CRLF; multi-line Python edits need newline-aware matching
 (`scratchpad/ed.py` pattern) and heredocs halve backslashes, so use Write/Edit for Rust source.
 

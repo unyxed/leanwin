@@ -16,12 +16,15 @@ Done on `m4-analyzer`:
    in use per Windows (gap 19.3 GiB = 12.5%). The gap is expected without admin (569 folders unreadable, file table,
    shadow copies); the 1% target needs the MFT reader. Memory not measured yet.
 
-Next, in order: (5) TUI Analyzer screen (tree / largest / by type / treemap) + Home card, snapshots at both sizes
-and 16-colour; (6) analyzer delete: Recycle via `IFileOperation` per T16 (tests only in sandbox/CI), Guard path for
+5. TUI Analyzer screen: sidebar entry 5 (`5`, or `a` on Home): drive picker / typed folder, live scan with Esc to stop,
+   views Folders, Map (squarified treemap, `lw-scan::treemap`), Largest files (top 1000), By kind; detail pane at 100+ cols.
+   Snapshots at 80x24 and 160x48, 16-colour and true-colour. Home has no analyzer card (PRODUCT 4.1 does not list one).
+
+Next, in order: (6) analyzer delete: Recycle via `IFileOperation` per T16 (tests only in sandbox/CI), Guard path for
 user-approved items, quarantine fallback for items too big for the bin, "why protected" query for the lock icon;
 (7) MFT reader (own parser vs `ntfs` crate: decide and record as a T row), VHDX fixtures via `cargo xtask fixtures`;
 (8) measure time + memory, write `docs/reports/M4.md`. Not done: partial results browsable while scanning
-(walker only reports progress so far), memory measurement, treemap layout, SSD/HDD thread choice.
+(only progress + Esc-to-stop-and-show), memory measurement, SSD/HDD thread choice, "Why is this here?" link to Clean.
 
 **Needs the owner (admin, I am not elevated):** (a) run `cargo xtask fixtures` once it exists (VHDX test volumes);
 (b) later, an elevated MFT scan of C: for the done-when numbers; (c) save the output of

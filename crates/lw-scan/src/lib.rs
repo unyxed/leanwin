@@ -2,4 +2,12 @@
 //!
 //! Why it exists: the analyzer and every rule scanner need fast, correct size accounting. This
 //! crate is read-only by construction; the forbidden-API scan in `cargo xtask check` enforces it.
-//! Empty until milestone M4.
+
+pub mod index;
+pub mod walk;
+
+pub use index::{Index, Info, NodeId, Stats};
+pub use walk::{Control, Options, ScanError, scan};
+
+#[cfg(test)]
+mod walk_tests;

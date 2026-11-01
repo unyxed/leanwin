@@ -13,3 +13,6 @@ lw-safety = { workspace = true }
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+lw-testkit = { workspace = true }

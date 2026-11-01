@@ -26,6 +26,25 @@ use std::time::Instant;
 use lw_scan::mft::scan_volume;
 use lw_scan::{Control, Index, NodeId, Options, scan};
 
+/// Per node: space the walker reports for files kept *inside* their file-table record (anything
+/// under one cluster; the walker rounds their size up to 8 bytes). The MFT reader reports 0 for
+/// them on purpose: those bytes live in the `$MFT` itself, which an MFT scan counts as a file.
+/// So the exact expectation is `walker - resident == mft`. (Assumes 4 KiB clusters, the default.)
+fn resident_in_subtree(index: &Index) -> Vec<u64> {
+    let mut sums = vec![0u64; index.len()];
+    for id in (0..index.len()).rev() {
+        let id = u32::try_from(id).unwrap();
+        let info = index.info(id);
+        if !info.is_dir && info.alloc > 0 && info.alloc < 4096 {
+            sums[id as usize] += info.alloc;
+        }
+        if let Some(parent) = index.parent(id) {
+            sums[parent as usize] += sums[id as usize];
+        }
+    }
+    sums
+}
+
 fn paths_of_folders(index: &Index) -> HashMap<String, NodeId> {
     let mut map = HashMap::new();
     let mut stack = vec![index.root()];
@@ -77,6 +96,7 @@ fn mft_matches_the_walker() {
     );
 
     let in_mft = paths_of_folders(&mft.index);
+    let resident = resident_in_subtree(&walker);
     let mut checked = 0u64;
     let mut missing = Vec::new();
     let mut different = Vec::new();
@@ -97,7 +117,8 @@ fn mft_matches_the_walker() {
             let (a, b) = (a as f64, b as f64);
             (a - b).abs() > a.max(b) * tolerance / 100.0
         };
-        if off(w.total_alloc, m.total_alloc)
+        let expected_alloc = w.total_alloc - resident[wid as usize];
+        if off(expected_alloc, m.total_alloc)
             || off(w.total_size, m.total_size)
             || w.files != m.files
         {

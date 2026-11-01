@@ -156,6 +156,8 @@ pub enum Cmd {
     },
     /// Empty the undo store (all or expired).
     Purge(PurgeScope),
+    /// Remove exactly these undo-store items (session id, item number) for good.
+    Free(Vec<(String, u64)>),
     /// Save a settings change.
     Change(SettingsChange),
     /// Leave the program.
@@ -193,6 +195,8 @@ pub enum ConfirmAction {
     RestoreChosen,
     /// Empty the undo store now.
     PurgeAll,
+    /// Remove exactly these undo-store items for good.
+    FreeItems(Vec<(String, u64)>),
 }
 
 /// What the text box is for.
@@ -1335,6 +1339,7 @@ impl App {
             KeyCode::Enter if self.history.tab == HistoryTab::Sessions => self.open_session(),
             KeyCode::Char('u') => return self.ask_restore(),
             KeyCode::Char('p') => return vec![Cmd::Purge(PurgeScope::Expired(self.keep_days()))],
+            KeyCode::Char('x') => return self.ask_free_chosen(),
             KeyCode::Char('f') => return self.ask_purge_all(),
             KeyCode::Char('r') => {
                 self.library = Load::Loading;
@@ -1343,6 +1348,46 @@ impl App {
             KeyCode::Char('q') | KeyCode::Esc => self.screen = Screen::Home,
             _ => {}
         }
+        Vec::new()
+    }
+
+    /// `x` on the History screen: free the ticked items, or the one under the cursor; on the
+    /// Sessions tab, everything of that session still waiting. Always asks first.
+    fn ask_free_chosen(&mut self) -> Vec<Cmd> {
+        let Some(library) = self.library.ready() else {
+            return Vec::new();
+        };
+        let chosen: Vec<&lw_engine::WaitingItem> = match self.history.tab {
+            HistoryTab::Waiting if !self.history.selected.is_empty() => library
+                .waiting
+                .iter()
+                .filter(|w| self.history.selected.contains(&(w.session.clone(), w.n)))
+                .collect(),
+            HistoryTab::Waiting => library
+                .waiting
+                .get(self.history.cursor)
+                .into_iter()
+                .collect(),
+            HistoryTab::Sessions => match library.sessions.get(self.history.cursor) {
+                Some(session) => library
+                    .waiting
+                    .iter()
+                    .filter(|w| w.session == session.id)
+                    .collect(),
+                None => Vec::new(),
+            },
+        };
+        if chosen.is_empty() {
+            self.toast = Some(s::NOTHING_TO_FREE.to_string());
+            return Vec::new();
+        }
+        let size: u64 = chosen.iter().map(|w| w.size).sum();
+        let items = chosen.iter().map(|w| (w.session.clone(), w.n)).collect();
+        self.overlay = Some(Overlay::Confirm(Confirm {
+            title: s::FREE_TITLE.to_string(),
+            body: s::free_body(chosen.len(), size),
+            action: ConfirmAction::FreeItems(items),
+        }));
         Vec::new()
     }
 
@@ -1532,6 +1577,10 @@ impl App {
                     .collect()
             }
             ConfirmAction::PurgeAll => vec![Cmd::Purge(PurgeScope::All)],
+            ConfirmAction::FreeItems(items) => {
+                self.history.selected.clear();
+                vec![Cmd::Free(items)]
+            }
         }
     }
 

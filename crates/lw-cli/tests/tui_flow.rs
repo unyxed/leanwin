@@ -211,3 +211,50 @@ fn unchecking_an_item_keeps_that_file() {
     assert!(keep.exists(), "the unchecked file stays");
     assert!(!go.exists(), "the checked file goes");
 }
+
+#[test]
+fn freeing_one_undo_item_deletes_only_that_item() {
+    let root = TestRoot::new().unwrap();
+    let one = root.write("flow.keep/one.dmp", b"first dump").unwrap();
+    let two = root.write("flow.keep/two.dmp", b"second dump").unwrap();
+    let backend = backend_in(&root);
+    let mut d = Driver::start(app(), &backend);
+    d.send(press('2'));
+    d.send(press('a'));
+    d.send(press('c'));
+    d.send(enter());
+    assert_eq!(d.app.screen, Screen::Results);
+    assert!(
+        !one.exists() && !two.exists(),
+        "both moved to the undo store"
+    );
+
+    d.send(press('3'));
+    d.send(press('t'));
+    assert_eq!(d.app.library.ready().unwrap().waiting.len(), 2);
+    let victim = d.app.library.ready().unwrap().waiting[0].original.clone();
+    d.send(press('x')); // free the one under the cursor
+    d.send(press('y'));
+
+    let waiting = &d.app.library.ready().unwrap().waiting;
+    assert_eq!(waiting.len(), 1, "one item left in the undo store");
+    assert_ne!(waiting[0].original, victim);
+    // The remaining one still comes back; the freed one is gone for good.
+    d.send(press('t')); // Sessions tab
+    let at = d
+        .app
+        .library
+        .ready()
+        .unwrap()
+        .sessions
+        .iter()
+        .position(|s| s.quarantined > 0)
+        .unwrap();
+    for _ in 0..at {
+        d.send(press('j'));
+    }
+    d.send(press('u'));
+    d.send(press('y'));
+    let back = [&one, &two].iter().filter(|p| p.exists()).count();
+    assert_eq!(back, 1, "only the item that was not freed is restored");
+}

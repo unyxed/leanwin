@@ -393,6 +393,12 @@ impl Backend for Fake {
     fn purge(&self, _scope: PurgeScope) -> Result<PurgeReport, String> {
         Ok(PurgeReport { purged: 2, left: 0 })
     }
+    fn free(&self, items: &[(String, u64)]) -> Result<PurgeReport, String> {
+        Ok(PurgeReport {
+            purged: items.len() as u64,
+            left: 0,
+        })
+    }
     fn change(&self, change: SettingsChange) -> Result<Overview, String> {
         let mut o = self.overview.lock().unwrap();
         match change {
@@ -858,4 +864,43 @@ fn r_remembers_a_found_folder_and_says_so_only_there() {
     d.send(key('R')); // on a found folder
     assert_eq!(d.app.toast.as_deref(), Some("Saved."));
     assert_eq!(d.app.overview.ready().unwrap().remembered.len(), 2);
+}
+
+#[test]
+fn x_frees_one_chosen_item_after_asking() {
+    let backend = Fake::new();
+    let mut d = driver(&backend, (100, 30), ColorMode::Basic16);
+    d.send(key('3'));
+    d.send(key('t')); // Undo store tab
+    d.send(key('x')); // the item under the cursor
+    assert!(matches!(
+        d.app.overlay,
+        Some(crate::app::Overlay::Confirm(_))
+    ));
+    d.send(key('n'));
+    assert!(d.app.overlay.is_none());
+    d.send(key('x'));
+    d.send(key('y'));
+    assert_eq!(
+        d.app.toast.as_deref(),
+        Some("Removed 1 item(s) from the undo store for good.")
+    );
+}
+
+#[test]
+fn x_on_a_session_frees_what_that_session_still_holds() {
+    let backend = Fake::new();
+    let mut d = driver(&backend, (100, 30), ColorMode::Basic16);
+    d.send(key('3')); // Sessions tab, newest session holds 2 waiting items
+    d.send(key('x'));
+    d.send(key('y'));
+    assert_eq!(
+        d.app.toast.as_deref(),
+        Some("Removed 2 item(s) from the undo store for good.")
+    );
+    // The older session holds nothing in the undo store.
+    d.send(key('j'));
+    d.send(key('x'));
+    assert!(d.app.overlay.is_none());
+    assert!(d.app.toast.is_some());
 }

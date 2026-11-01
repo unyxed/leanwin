@@ -75,6 +75,8 @@ pub trait Backend: Send + Sync {
     fn restore(&self, session: &str, items: &[u64]) -> Result<Vec<RestoredItem>, String>;
     /// Removes items from the undo store for good.
     fn purge(&self, scope: PurgeScope) -> Result<PurgeReport, String>;
+    /// Removes exactly these items (session id, item number) from the undo store for good.
+    fn free(&self, items: &[(String, u64)]) -> Result<PurgeReport, String>;
     /// Saves a settings change and returns the new overview.
     fn change(&self, change: SettingsChange) -> Result<Overview, String>;
 }

@@ -25,7 +25,7 @@ expression: render(&d.app)
 │            ││                                                                │
 │? help      ││                                                                │
 └────────────┘└────────────────────────────────────────────────────────────────┘
- t tab  Space tick  u restore  p drop expired  f free all  Enter details
+ t tab  Space tick  u restore  x free chosen  p drop expired  f free all
 --- styles ---
 A = Style::new().cyan().bg(Color::Reset).underline_color(Color::Reset).bold()
 B = Style::new().fg(Color::Reset).bg(Color::Reset).underline_color(Color::Reset)

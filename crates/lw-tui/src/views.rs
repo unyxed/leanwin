@@ -159,9 +159,11 @@ fn hints_for(app: &App) -> &'static str {
         }
         Screen::Plan => "Enter run   Right items   Space (un)check item   Esc back",
         Screen::Run => "Esc stop after this batch",
-        Screen::Results => "u undo this session   f free the undo store   Enter details   Esc done",
+        Screen::Results => {
+            "u undo this session   f free the whole undo store   Enter details   Esc done"
+        }
         Screen::History => {
-            "t tab  Space tick  u restore  p drop expired  f free all  Enter details"
+            "t tab  Space tick  u restore  x free chosen  p drop expired  f free all"
         }
         Screen::Settings => "m change   +/- undo days   a protect a folder   Esc back",
     }
@@ -373,7 +375,10 @@ fn draw_undo_card(app: &App, frame: &mut Frame, area: Rect) {
                 bytes(total),
                 date_after(oldest, l.retention_days)
             )));
-            lines.push(Line::styled("f free it now   v review", app.theme.dim()));
+            lines.push(Line::styled(
+                "f free it all now   v review and free single items",
+                app.theme.dim(),
+            ));
         }
         Load::Failed(e) => lines.push(Line::styled(e.clone(), app.theme.bad())),
         _ => lines.push(Line::styled("Checking the undo store...", app.theme.dim())),
@@ -811,9 +816,15 @@ fn draw_results(app: &App, frame: &mut Frame, main: Rect) {
         app.theme.good(),
     ));
     lines.push(Line::from(format!(
-        "Held in the undo store: {} (still uses space until it expires, or until you free it)",
+        "Held in the undo store: {}. This space is NOT free yet.",
         bytes(r.quarantined_bytes)
     )));
+    if r.quarantined_bytes > 0 {
+        lines.push(Line::styled(
+            "It sits in a hidden .leanwin folder on the same drive. Free it in History (3), Undo store tab: x frees chosen items, f frees all.",
+            app.theme.dim(),
+        ));
+    }
     lines.push(Line::styled(
         format!("Session {}", r.session),
         app.theme.dim(),

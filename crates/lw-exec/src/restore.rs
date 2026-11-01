@@ -3,7 +3,8 @@
 //! Why it exists: "undo" has to be a promise the program keeps. Restore puts an item back exactly
 //! where it came from, with its timestamps and attributes (a rename keeps them), and never
 //! overwrites: if something is there now, the item comes back next to it as `name (restored)`.
-//! Purge is the only operation that removes things from the undo store, and only expired ones.
+//! Purge is the only operation that removes things from the undo store: expired ones, or the
+//! exact items the user chose to free.
 //! Both read the manifest, both go through the Guard (the undo store is protected from being a
 //! target, so these are narrow doors with their own checks), and both are journaled.
 
@@ -72,6 +73,31 @@ impl Executor<'_> {
                     })?);
                 }
             }
+        }
+        Ok(outcomes)
+    }
+
+    /// Removes the chosen items of `session` from the undo store for good, whatever their age.
+    /// One outcome per number, in order: an item that is not there, or already restored or
+    /// purged, is a harmless skip with a reason. Each removal goes through the same Guard check
+    /// and journal entries as an expiry purge, so a tampered manifest cannot reach outside the
+    /// undo store.
+    pub fn purge_items(&mut self, session: &str, numbers: &[u64]) -> io::Result<Vec<Outcome>> {
+        let mut outcomes = Vec::new();
+        for &n in numbers {
+            let (root, entry) = match self.find_pending(session, n) {
+                Ok(found) => found,
+                Err(code) => {
+                    outcomes.push(Outcome::Skipped(code));
+                    continue;
+                }
+            };
+            let details = json!({
+                "action": "purge", "session": session, "n": n,
+                "path": entry["stored"],
+            });
+            outcomes
+                .push(self.journaled(&details, |exec| exec.purge_item(&root, session, &entry))?);
         }
         Ok(outcomes)
     }

@@ -46,7 +46,7 @@ pub use settings::{
 };
 pub use undo::{
     DEFAULT_RETENTION_DAYS, PurgeReport, PurgeScope, RestoreError, RestoreFailure, RestoredItem,
-    SessionSummary, WaitingItem, history, purge, restore, waiting_items,
+    SessionSummary, WaitingItem, history, purge, purge_items, restore, waiting_items,
 };
 
 /// Why an engine operation failed before it could produce an answer.

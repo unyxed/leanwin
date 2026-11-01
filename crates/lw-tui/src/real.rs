@@ -228,6 +228,12 @@ impl Backend for RealBackend {
         lw_engine::purge(&runtime, scope).map_err(|e| e.to_string())
     }
 
+    fn free(&self, items: &[(String, u64)]) -> Result<PurgeReport, String> {
+        let env = self.env()?;
+        let runtime = self.runtimes.for_undo(&env).map_err(|e| e.to_string())?;
+        lw_engine::purge_items(&runtime, items).map_err(|e| e.to_string())
+    }
+
     fn change(&self, change: SettingsChange) -> Result<Overview, String> {
         let mut guard = self.env.lock().map_err(|_| {
             "LeanWin's settings are unavailable (an earlier step failed).".to_string()

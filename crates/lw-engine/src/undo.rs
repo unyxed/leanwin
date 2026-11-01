@@ -333,6 +333,34 @@ pub fn purge(runtime: &Runtime, scope: PurgeScope) -> io::Result<PurgeReport> {
     Ok(report)
 }
 
+/// Removes exactly the chosen items (session id, item number) from the undo store for good,
+/// whatever their age. Items that are not there any more are counted as left, not as errors.
+pub fn purge_items(runtime: &Runtime, items: &[(String, u64)]) -> io::Result<PurgeReport> {
+    let mut executor = Executor::new(
+        &runtime.ctx,
+        &runtime.journal_dir,
+        runtime.quarantine.clone(),
+        &runtime.session,
+    )?;
+    let mut by_session: Vec<(&str, Vec<u64>)> = Vec::new();
+    for (session, n) in items {
+        match by_session.iter_mut().find(|(s, _)| s == session) {
+            Some((_, numbers)) => numbers.push(*n),
+            None => by_session.push((session, vec![*n])),
+        }
+    }
+    let mut report = PurgeReport::default();
+    for (session, numbers) in by_session {
+        for outcome in executor.purge_items(session, &numbers)? {
+            match outcome {
+                Outcome::Done(Done::Purged) => report.purged += 1,
+                _ => report.left += 1,
+            }
+        }
+    }
+    Ok(report)
+}
+
 #[cfg(test)]
 #[path = "undo_tests.rs"]
 mod tests;

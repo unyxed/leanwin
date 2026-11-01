@@ -59,6 +59,21 @@ pub fn purged_toast(purged: u64, left: u64) -> String {
 
 // ---- confirmations -----------------------------------------------------------------------
 
+pub const NOTHING_TO_FREE: &str = "Nothing is waiting there to free.";
+pub const FREE_TITLE: &str = "Free these for good?";
+#[must_use]
+pub fn free_body(n: usize, size: u64) -> Vec<String> {
+    vec![
+        format!(
+            "{n} item(s), {}, will be removed from the undo store for good.",
+            bytes(size)
+        ),
+        "That frees the space, and they can no longer be brought back.".to_string(),
+        String::new(),
+        "y = remove them for good    n = keep them".to_string(),
+    ]
+}
+
 pub const PURGE_TITLE: &str = "Free the undo store now?";
 #[must_use]
 pub fn purge_body(n: usize) -> Vec<String> {

@@ -33,6 +33,7 @@ pub fn execute(backend: &dyn Backend, cmd: Cmd, cancel: &AtomicBool, sink: &mut 
             sink(Reply::Restored(backend.restore(&session, &items)));
         }
         Cmd::Purge(scope) => sink(Reply::Purged(backend.purge(scope))),
+        Cmd::Free(items) => sink(Reply::Purged(backend.free(&items))),
         Cmd::Change(change) => sink(Reply::Changed(backend.change(change))),
         Cmd::Cancel | Cmd::Quit => {}
     }

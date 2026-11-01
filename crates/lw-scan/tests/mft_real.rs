@@ -98,6 +98,8 @@ fn mft_matches_the_walker() {
     let in_mft = paths_of_folders(&mft.index);
     let resident = resident_in_subtree(&walker);
     let mut checked = 0u64;
+    let mut extra_total = 0u64;
+    let mut streams_extra = 0u64;
     let mut missing = Vec::new();
     let mut different = Vec::new();
     for (path, wid) in paths_of_folders(&walker) {
@@ -117,11 +119,16 @@ fn mft_matches_the_walker() {
             let (a, b) = (a as f64, b as f64);
             (a - b).abs() > a.max(b) * tolerance / 100.0
         };
+        // The MFT also counts space the walker cannot see: folder name indexes and extra data
+        // streams. So it may be larger than the walker's figure (adjusted for in-record files),
+        // never smaller; the logical size and the file count must match exactly.
         let expected_alloc = w.total_alloc - resident[wid as usize];
-        if off(expected_alloc, m.total_alloc)
-            || off(w.total_size, m.total_size)
-            || w.files != m.files
-        {
+        extra_total += m.total_alloc.saturating_sub(expected_alloc);
+        if path.ends_with("\\streams") {
+            streams_extra = m.total_alloc.saturating_sub(expected_alloc);
+        }
+        let under = (m.total_alloc as f64) < expected_alloc as f64 * (1.0 - tolerance / 100.0);
+        if under || off(w.total_size, m.total_size) || w.files != m.files {
             different.push(format!(
                 "{path}: walker {} on disk / {} bytes / {} files, mft {} / {} / {}",
                 w.total_alloc, w.total_size, w.files, m.total_alloc, m.total_size, m.files
@@ -138,6 +145,16 @@ fn mft_matches_the_walker() {
     }
     for line in different.iter().take(40) {
         println!("  differs: {line}");
+    }
+    println!(
+        "space only the file table sees, summed over compared folders (folders nest, so this overlaps): {extra_total} bytes"
+    );
+    if std::env::var("LEANWIN_MFT_FIXTURE").is_ok() {
+        // The fixture's `streams` folder holds one file with a 50,000-byte hidden stream.
+        assert!(
+            streams_extra >= 50_000,
+            "the hidden stream was not counted: {streams_extra}"
+        );
     }
     assert!(checked > 0, "nothing was compared");
     assert!(

@@ -493,3 +493,40 @@ fn a_table_this_reader_cannot_follow_is_refused_not_guessed() {
     geometry.record_size = 300;
     assert!(read_table(&mut mem, geometry, &Control::new()).is_err());
 }
+
+#[test]
+fn a_folders_name_index_and_a_files_extra_streams_count_as_space_on_disk() {
+    // A folder whose names overflowed into 12 KiB of index blocks.
+    let mut index_alloc = non_resident(0xA0, 0, 12288, 12288, &[0x11, 3, 0x20, 0]);
+    index_alloc[9] = 4; // named "$I30"
+    let busy = folder(1, 5, 5, "busy", 0).with(index_alloc);
+    // A file with a 50 KB named stream next to its 5 KB main data.
+    let mut stream = non_resident(0x80, 0, 53248, 50_000, &[0x11, 13, 0x30, 0]);
+    stream[9] = 4; // a named stream
+    let file = plain_file(1, 30, 1, "doc.txt", 5000, 8192).with(stream);
+    let (index, _) = scan(&[root(), (30, busy), (31, file)], 64);
+    let busy = child(&index, 0, "busy");
+    assert_eq!(index.info(busy).total_alloc, 12288 + 8192 + 53248);
+    let doc = child(&index, busy, "doc.txt");
+    assert_eq!(
+        index.info(doc).size,
+        5000,
+        "the logical size is the main data only"
+    );
+    assert_eq!(index.info(doc).alloc, 8192 + 53248);
+}
+
+#[test]
+fn a_sparse_extra_stream_counts_what_is_stored_not_what_it_could_hold() {
+    // Sparse, 4 GiB long, 8 KiB actually stored (the change journal looks like this).
+    let mut runs = vec![0u8; 8];
+    runs[..8].copy_from_slice(&8192u64.to_le_bytes());
+    runs.extend([0x11, 2, 0x30, 0]);
+    let mut journal = non_resident(0x80, 0, 4 << 30, 4 << 30, &runs);
+    journal[9] = 2;
+    journal[0xC..0xE].copy_from_slice(&0x8000u16.to_le_bytes());
+    journal[0x22..0x24].copy_from_slice(&4u16.to_le_bytes());
+    let file = plain_file(1, 5, 5, "usn", 0, 0).with(journal);
+    let (index, _) = scan(&[root(), (30, file)], 64);
+    assert_eq!(index.info(child(&index, 0, "usn")).alloc, 8192);
+}

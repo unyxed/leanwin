@@ -25,6 +25,7 @@ struct Slot {
     last_write: i64,
     size: u64,
     allocated: u64,
+    extra: u64,
     has_data: bool,
 }
 
@@ -97,6 +98,7 @@ impl Table {
         if rec.has_attribute_list && rec.base == 0 {
             self.pending_list[o] = true;
         }
+        self.slots[o].extra += rec.extra_alloc;
         if let Some(data) = rec.data {
             let slot = &mut self.slots[o];
             if !slot.has_data {
@@ -194,10 +196,11 @@ impl Table {
                 } else if child.attributes & REPARSE != 0 {
                     flags |= LINK;
                 }
+                // A folder's name index and a file's extra streams are real space on disk.
                 let (size, alloc) = if child.is_dir {
-                    (0, 0)
+                    (0, child.extra)
                 } else {
-                    (child.size, child.allocated)
+                    (child.size, child.allocated + child.extra)
                 };
                 let text = &self.arena[r.start as usize..r.start as usize + usize::from(r.len)];
                 let Some(id) = push(

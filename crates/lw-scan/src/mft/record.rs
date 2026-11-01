@@ -66,6 +66,10 @@ pub struct Record {
     pub has_attribute_list: bool,
     /// True when `$STANDARD_INFORMATION` was found.
     pub has_standard_info: bool,
+    /// Space on disk of everything else this record keeps outside itself: named data streams
+    /// (Windows' compressed system files, the change journal), a folder's name index, and other
+    /// large attributes. Not part of the file's main data, but real space all the same.
+    pub extra_alloc: u64,
 }
 
 /// Why a record was not used.
@@ -156,6 +160,9 @@ fn read_attribute(attr: &[u8], kind: u32, out: &mut Record) -> Result<(), Skip> 
     let non_resident = *attr.get(8).ok_or(Skip::Damaged)? != 0;
     let name_len = *attr.get(9).ok_or(Skip::Damaged)?;
     let flags = u16_at(attr, 0xC).ok_or(Skip::Damaged)?;
+    if non_resident && !(kind == ATTR_DATA && name_len == 0) {
+        out.extra_alloc += occupied(attr, flags)?;
+    }
     match kind {
         ATTR_STANDARD_INFORMATION if !non_resident => {
             let value = resident_value(attr)?;
@@ -215,6 +222,20 @@ fn read_attribute(attr: &[u8], kind: u32, out: &mut Record) -> Result<(), Skip> 
         _ => {}
     }
     Ok(())
+}
+
+/// Space a non-resident attribute really takes: for compressed and sparse attributes the stored
+/// size, otherwise the allocated size. Later pieces of a fragmented attribute count as zero.
+fn occupied(attr: &[u8], flags: u16) -> Result<u64, Skip> {
+    if u64_at(attr, 0x10).ok_or(Skip::Damaged)? != 0 {
+        return Ok(0);
+    }
+    let unit = u16_at(attr, 0x22).ok_or(Skip::Damaged)?;
+    if flags & (ATTR_COMPRESSED | ATTR_SPARSE) != 0 && unit != 0 {
+        u64_at(attr, 0x40).ok_or(Skip::Damaged)
+    } else {
+        u64_at(attr, 0x28).ok_or(Skip::Damaged)
+    }
 }
 
 fn resident_value(attr: &[u8]) -> Result<&[u8], Skip> {

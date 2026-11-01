@@ -77,6 +77,7 @@ pub fn run(root: &Path, args: &[String]) -> Result<ExitCode> {
                 "--nocapture",
             ])
             .env("LEANWIN_MFT_DRIVE", letter.to_string())
+            .env("LEANWIN_MFT_FIXTURE", "1")
             .current_dir(root)
             .status()
             .context("could not start cargo")?;

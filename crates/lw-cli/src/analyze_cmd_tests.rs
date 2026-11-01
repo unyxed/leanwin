@@ -68,6 +68,7 @@ fn a_whole_drive_is_compared_with_what_windows_reports() {
         root: "C:\\".to_string(),
         elapsed_ms: 1500,
         method: "walker",
+        peak_memory_bytes: 0,
         note: None,
         totals: lw_engine::Totals {
             files: 3,

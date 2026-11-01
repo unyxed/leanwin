@@ -165,6 +165,8 @@ fn a_real_system_folder_scans_without_changing_anything() {
     .unwrap();
     let stats = index.stats();
     assert!(stats.files > 100, "{stats:?}");
-    assert!(stats.total_alloc > 1_000_000, "{stats:?}");
+    // Logical size, not allocation: Windows Sandbox's layered base image reports these driver
+    // files as 4 KB allocated whatever their size.
+    assert!(stats.total_size > 1_000_000, "{stats:?}");
     assert!(stats.dirs >= 2);
 }

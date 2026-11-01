@@ -76,8 +76,8 @@ the owner's machine produces plausible numbers (recorded in the report). Accepta
 checklist). All snapshots pass at both sizes and in 16-color mode.
 
 ## M4: Analyzer
-- [ ] Walker with file-ID hard-link dedupe, index, tree / largest files / by type / treemap views, analyzer delete via Guard.
-- [ ] MFT reader (admin, NTFS) with cross-validation against the walker on VHDX fixtures.
+- [x] Walker with file-ID hard-link dedupe, index, tree / largest files / by type / treemap views, analyzer delete via Guard.
+- [x] MFT reader (admin, NTFS) with cross-validation against the walker on VHDX fixtures.
 
 **Done when:** on the owner's C: drive (read-only), totals are within 1% of used space reported by
 Windows, and the MFT scan meets the `PRODUCT.md` §4.2 targets (measured numbers in the report).

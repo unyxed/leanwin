@@ -36,6 +36,8 @@ pub const ANALYZE_GAP: &str =
     "of that needs administrator rights to see (file table, shadow copies, other users' folders).";
 /// Explains the reserved storage line.
 pub const ANALYZE_RESERVED: &str = "is kept free by Windows for updates (reserved storage).";
+/// Detail pane: Windows' component store.
+pub const ANALYZE_WINSXS: &str = "This is Windows' component store. Most of its files are the same files that also appear in System32 and other Windows folders (hard links), so Explorer's properties show a bigger number. LeanWin counts every file once, so this is the real space it takes. Windows manages it; LeanWin never removes it.";
 /// Detail pane: a link.
 pub const ANALYZE_IS_LINK: &str = "A link. Shown, but never followed.";
 /// Detail pane: a cloud file.

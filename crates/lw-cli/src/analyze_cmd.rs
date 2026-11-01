@@ -66,6 +66,7 @@ fn bar(part: u64, whole: u64) -> String {
 }
 
 /// The plain-language report.
+#[allow(clippy::too_many_lines)] // one flat report, easier to read in one piece
 #[must_use]
 pub fn render(s: &Summary) -> String {
     let mut out = String::new();
@@ -83,6 +84,13 @@ pub fn render(s: &Summary) -> String {
         "folder by folder"
     };
     let _ = writeln!(out, "  Read by        {how}");
+    if s.peak_memory_bytes > 0 {
+        let _ = writeln!(
+            out,
+            "  Memory used    {} (peak)",
+            ByteSize(s.peak_memory_bytes)
+        );
+    }
     if let Some(note) = &s.note {
         let _ = writeln!(out, "                 {note}");
     }

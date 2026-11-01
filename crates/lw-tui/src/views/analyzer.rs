@@ -401,6 +401,13 @@ fn folder_line(analysis: &Analysis, id: NodeId, folder_total: u64, width: usize)
     ))
 }
 
+/// A short explanation for folders people often misread, chosen by their full path.
+fn special_note(path: &str) -> Option<&'static str> {
+    path.to_lowercase()
+        .ends_with("\\windows\\winsxs")
+        .then_some(s::ANALYZE_WINSXS)
+}
+
 fn draw_detail(app: &App, frame: &mut Frame, area: Rect, analysis: &Analysis, id: NodeId) {
     let index = &analysis.index;
     let info = index.info(id);
@@ -437,6 +444,9 @@ fn draw_detail(app: &App, frame: &mut Frame, area: Rect, analysis: &Analysis, id
         ));
         lines.push(Line::styled(s::ANALYZE_NOT_REMOVABLE, app.theme.dim()));
     }
+    if let Some(note) = special_note(&index.path(id)) {
+        lines.push(Line::styled(note, app.theme.dim()));
+    }
     for (on, text) in [
         (info.is_link, s::ANALYZE_IS_LINK),
         (info.is_cloud, s::ANALYZE_IS_CLOUD),
@@ -452,4 +462,17 @@ fn draw_detail(app: &App, frame: &mut Frame, area: Rect, analysis: &Analysis, id
         Paragraph::new(lines).block(b).wrap(Wrap { trim: false }),
         area,
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::special_note;
+
+    #[test]
+    fn winsxs_gets_its_explanation_and_nothing_else_does() {
+        assert!(special_note("C:\\Windows\\WinSxS").is_some());
+        assert!(special_note("c:\\windows\\winsxs").is_some());
+        assert!(special_note("C:\\Windows\\System32").is_none());
+        assert!(special_note("C:\\Users\\x\\WinSxS-backup").is_none());
+    }
 }

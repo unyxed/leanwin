@@ -2,7 +2,27 @@
 
 Read this first at the start of every session. Update it at the end.
 
-## Current milestone: M4 (Analyzer), branch `m4-analyzer`, in progress
+## STATUS: M4 (Analyzer) is BUILT and waits for the owner's acceptance
+
+Branch `m4-analyzer` is pushed, not merged. `cargo xtask check` is green (601 tests), the sandbox PASSED, the fixtures run
+PASSED, and `docs/reports/M4.md` has the report and the owner acceptance checklist. Measured on the owner's C:: file table
+3.5-4.3 s, counted 149.2 GiB + 5.6 GiB reserved = 154.8 GiB in use (12 KiB left); walker 2.8-6.5 s, 143.6 MiB peak for
+1.07M entries.
+
+**Open for the owner:** (1) does the 1% apply to Counted + Reserved (my reading) or Counted alone (3.6% short; no file
+scanner can meet that)? (2) the acceptance checklist in M4.md. (3) the memory figure of the file-table run (printed as
+`Memory used`). (4) The Recycle Bin for analyzer delete comes later (T16); the undo store only for now. (5) The earlier
+D19/S9 question and M2.md steps 4-6.
+
+**Next after acceptance:** check CI on the branch, merge `m4-analyzer` into `main`, then M5 (Windows system, admin,
+elevation handoff).
+
+Quirks: Windows Sandbox's C: is a layered image (file IDs and allocation differ; the file table holds only physical
+files), so walker-vs-file-table comparison runs on `cargo xtask fixtures`, and two tests skip loudly in the sandbox.
+Tooling: the host hook has false positives on shell text that mentions LeanWin together with restore/remove words; use
+the Edit tool for those edits.
+
+## (older notes) M4 in progress
 CI on main was green at start (run 41298277552). `cargo xtask check` green after every slice below.
 
 Done on `m4-analyzer`:

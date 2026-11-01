@@ -233,6 +233,8 @@ pub struct Summary {
     pub elapsed_ms: u64,
     /// How the disk was read: `mft` or `walker`.
     pub method: &'static str,
+    /// The most memory the program has used so far, in bytes (0 if unknown).
+    pub peak_memory_bytes: u64,
     /// Why the faster file-table method was not used, if it was wanted.
     pub note: Option<String>,
     /// Totals.
@@ -294,6 +296,7 @@ pub fn summarize(analysis: &Analysis, top: usize) -> Summary {
         root: index.path(index.root()),
         elapsed_ms: u64::try_from(analysis.elapsed.as_millis()).unwrap_or(u64::MAX),
         method: analysis.method,
+        peak_memory_bytes: lw_win::process::peak_memory_bytes(),
         note: analysis.note.clone(),
         totals: Totals {
             files: stats.files,

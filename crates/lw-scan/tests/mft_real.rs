@@ -67,8 +67,11 @@ fn paths_of_folders(index: &Index) -> HashMap<String, NodeId> {
 #[test]
 #[ignore = "needs administrator rights and LEANWIN_MFT_DRIVE (see the file header)"]
 fn mft_matches_the_walker() {
-    let letter = std::env::var("LEANWIN_MFT_DRIVE")
-        .expect("set LEANWIN_MFT_DRIVE to the drive letter to read")
+    let Ok(drive) = std::env::var("LEANWIN_MFT_DRIVE") else {
+        eprintln!("SKIPPED: set LEANWIN_MFT_DRIVE to the drive letter to read");
+        return;
+    };
+    let letter = drive
         .chars()
         .next()
         .expect("a drive letter")

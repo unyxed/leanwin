@@ -106,6 +106,7 @@ const SANDBOX_PACKAGES: &[(&str, bool)] = &[
     ("lw-win", true),
     ("lw-exec", true),
     ("lw-testkit", true),
+    ("lw-scan", true),
     ("lw-safety", false),
 ];
 

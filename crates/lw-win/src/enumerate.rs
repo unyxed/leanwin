@@ -371,6 +371,13 @@ mod tests {
 
     #[test]
     fn listed_sizes_and_ids_agree_with_opening_the_file() {
+        // Observed in Windows Sandbox (decision T25): its base image is a layered container whose
+        // listing reports different file IDs than the opened files have. Skip there, loudly; on
+        // an ordinary PC and in CI this must hold.
+        if std::env::var("USERNAME").is_ok_and(|u| u == "WDAGUtilityAccount") {
+            eprintln!("SKIPPED: Windows Sandbox's layered image gives listing IDs that differ");
+            return;
+        }
         // Directory entries can in principle carry stale sizes (NTFS updates them lazily for open
         // or hard-linked files). Compare a good sample with the truth from an open handle and
         // report any difference loudly: the analyzer's accuracy depends on this.

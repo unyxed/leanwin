@@ -26,7 +26,13 @@ Done on `m4-analyzer`:
    store as user-approved review items (never deleted outright), results screen, undo via `u`. Folders stay in place.
    `.vhdx`, vaults, Windows, etc. are refused. End-to-end test with the real backend in a confined root.
 
-Next, in order: (7) MFT reader (own parser vs `ntfs` crate: decide and record as a T row), VHDX fixtures via `cargo xtask fixtures`;
+7. MFT reader (T26): `lw-scan::mft` + `lw-win::rawvol`, analyze `--method auto|walker|mft`, 15 hand-built-record
+   tests, `cargo xtask fixtures` (elevated; builds a VHDX and compares with the walker) and `lw-scan/tests/mft_real.rs`.
+   **Not yet run on a real NTFS volume** (needs an elevated terminal; I am not elevated). The first run may expose bugs.
+
+Next: (a) the owner runs `cargo xtask fixtures` in an elevated terminal and I fix what it shows; (b) the owner runs the
+elevated C: scan for the done-when numbers (time, within 1% of used space, WinSxS explanation); (c) measure memory;
+(d) write `docs/reports/M4.md`. Old plan text follows. (7) MFT reader (own parser vs `ntfs` crate: decide and record as a T row), VHDX fixtures via `cargo xtask fixtures`;
 (8) measure time + memory, write `docs/reports/M4.md`. Not done: partial results browsable while scanning
 (only progress + Esc-to-stop-and-show), memory measurement, SSD/HDD thread choice, "Why is this here?" link to Clean.
 

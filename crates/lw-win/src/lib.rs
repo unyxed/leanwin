@@ -12,6 +12,7 @@ pub mod fs;
 pub mod known;
 pub mod mutate;
 pub mod process;
+pub mod rawvol;
 pub mod text;
 
 pub use error::WinError;

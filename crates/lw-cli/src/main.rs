@@ -92,8 +92,28 @@ struct AnalyzeArgs {
     path: String,
     #[arg(long, value_name = "N", default_value_t = 20, help = strings::TOP_HELP)]
     top: usize,
+    #[arg(long, value_enum, default_value_t = MethodArg::Auto, help = strings::METHOD_HELP)]
+    method: MethodArg,
     #[arg(long, help = strings::JSON_HELP)]
     json: bool,
+}
+
+/// How `analyze` reads the disk.
+#[derive(Clone, Copy, ValueEnum)]
+enum MethodArg {
+    Auto,
+    Walker,
+    Mft,
+}
+
+impl From<MethodArg> for lw_engine::Method {
+    fn from(arg: MethodArg) -> Self {
+        match arg {
+            MethodArg::Auto => lw_engine::Method::Auto,
+            MethodArg::Walker => lw_engine::Method::Walker,
+            MethodArg::Mft => lw_engine::Method::Mft,
+        }
+    }
 }
 
 #[derive(Args)]
@@ -195,7 +215,10 @@ fn main() -> ExitCode {
             finish(discover_cmd::discover_command(args.min_size_mb, args.json))
         }
         Some(Command::Analyze(args)) => finish(analyze_cmd::analyze_command(
-            &args.path, args.top, args.json,
+            &args.path,
+            args.top,
+            args.json,
+            args.method.into(),
         )),
         Some(Command::History(args)) => finish(undo_cmd::history_command(args.json)),
         Some(Command::Restore(args)) => finish(undo_cmd::restore_command(

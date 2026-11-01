@@ -23,6 +23,10 @@ pub struct Analysis {
     pub volume: Option<VolumeUse>,
     /// The protected list, so the screens can show a lock on what LeanWin never removes.
     pub protection: Option<ProtectedList>,
+    /// How the disk was read: `mft` (the file table, administrator) or `walker` (folder by folder).
+    pub method: &'static str,
+    /// Why the faster `mft` method was not used, when it was wanted but could not be.
+    pub note: Option<String>,
 }
 
 impl Analysis {
@@ -57,10 +61,58 @@ pub struct VolumeUse {
     pub not_counted: u64,
 }
 
-/// Scans `path` (a full path such as `C:\` or `C:\Users`).
+/// How to read the disk.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Method {
+    /// The file table for a whole NTFS drive when allowed, otherwise the walker.
+    #[default]
+    Auto,
+    /// Always folder by folder.
+    Walker,
+    /// The file table only; an error when it cannot be used.
+    Mft,
+}
+
+/// Scans `path` (a full path such as `C:\` or `C:\Users`), choosing the method automatically.
 pub fn analyze(path: &str, options: Options, control: &Control) -> Result<Analysis, ScanError> {
+    analyze_with(path, Method::Auto, options, control)
+}
+
+/// Scans `path` with the given method.
+pub fn analyze_with(
+    path: &str,
+    method: Method,
+    options: Options,
+    control: &Control,
+) -> Result<Analysis, ScanError> {
     let started = Instant::now();
-    let index = scan(path, options, control)?;
+    let mut note = None;
+    let mut used_method = "walker";
+    let mut mft_index = None;
+    if method != Method::Walker {
+        match whole_drive(path) {
+            Some(letter) => match lw_scan::mft::scan_volume(letter, control) {
+                Ok(done) => {
+                    mft_index = Some(done.index);
+                    used_method = "mft";
+                }
+                Err(e) if method == Method::Mft => {
+                    return Err(ScanError::Unavailable(e.to_string()));
+                }
+                Err(e) => note = Some(mft_reason(&e)),
+            },
+            None if method == Method::Mft => {
+                return Err(ScanError::Unavailable(
+                    "the file table can only be read for a whole drive, like C:".to_string(),
+                ));
+            }
+            None => {}
+        }
+    }
+    let index = match mft_index {
+        Some(index) => index,
+        None => scan(path, options, control)?,
+    };
     let elapsed = started.elapsed();
     let volume = whole_drive(path).and_then(|letter| {
         let drive = lw_win::drives::fixed_drives()
@@ -80,7 +132,22 @@ pub fn analyze(path: &str, options: Options, control: &Control) -> Result<Analys
         elapsed,
         volume,
         protection: None,
+        method: used_method,
+        note,
     })
+}
+
+/// Plain words for why the file table was not used.
+fn mft_reason(e: &lw_scan::mft::MftError) -> String {
+    match e {
+        lw_scan::mft::MftError::Volume(w) if w.hresult == lw_win::WinError::ACCESS_DENIED => {
+            "Run LeanWin as administrator to read the file table: it is much faster and sees more."
+                .to_string()
+        }
+        other => {
+            format!("The file table could not be used ({other}), so folders were read one by one.")
+        }
+    }
 }
 
 /// The drive letter when `path` is exactly a drive root like `C:\`.
@@ -144,8 +211,10 @@ pub struct Summary {
     pub root: String,
     /// Scan time in milliseconds.
     pub elapsed_ms: u64,
-    /// How the disk was read (`walker` until the MFT reader exists).
+    /// How the disk was read: `mft` or `walker`.
     pub method: &'static str,
+    /// Why the faster file-table method was not used, if it was wanted.
+    pub note: Option<String>,
     /// Totals.
     pub totals: Totals,
     /// Windows' figures, for a whole drive.
@@ -204,7 +273,8 @@ pub fn summarize(analysis: &Analysis, top: usize) -> Summary {
     Summary {
         root: index.path(index.root()),
         elapsed_ms: u64::try_from(analysis.elapsed.as_millis()).unwrap_or(u64::MAX),
-        method: "walker",
+        method: analysis.method,
+        note: analysis.note.clone(),
         totals: Totals {
             files: stats.files,
             dirs: stats.dirs,

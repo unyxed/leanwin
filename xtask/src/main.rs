@@ -6,13 +6,14 @@
 mod check;
 mod coverage;
 mod deps;
+mod fixtures;
 mod forbidden;
 mod sandbox;
 
 use std::path::Path;
 use std::process::ExitCode;
 
-const USAGE: &str = "usage: cargo xtask <command>\n\n  check [--skip-hook-test]   fmt, clippy, tests, forbidden-API scan, dependency rule, deny, hook self-test\n  sandbox                    build release and run the e2e script in Windows Sandbox\n  fixtures                   (not built yet: milestone M4)\n  release                    (not built yet: milestone M9)";
+const USAGE: &str = "usage: cargo xtask <command>\n\n  check [--skip-hook-test]   fmt, clippy, tests, forbidden-API scan, dependency rule, deny, hook self-test\n  sandbox                    build release and run the e2e script in Windows Sandbox\n  fixtures [--big]           (administrator) build a test NTFS volume, prove the MFT reader on it\n  release                    (not built yet: milestone M9)";
 
 fn main() -> anyhow::Result<ExitCode> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -22,7 +23,8 @@ fn main() -> anyhow::Result<ExitCode> {
     match args.first().map(String::as_str) {
         Some("check") => check::run(root, &args[1..]),
         Some("sandbox") => sandbox::run(root),
-        Some(name @ ("fixtures" | "release")) => {
+        Some("fixtures") => fixtures::run(root, &args[1..]),
+        Some(name @ "release") => {
             println!("`{name}` is not built yet.");
             Ok(ExitCode::from(2))
         }

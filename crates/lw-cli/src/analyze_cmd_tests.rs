@@ -15,7 +15,7 @@ fn json_has_a_schema_and_the_right_totals() {
     root.write("movies/a.mkv", &vec![1u8; 2_000_000]).unwrap();
     root.write("docs/b.pdf", &vec![1u8; 10_000]).unwrap();
     let path = root.path().to_string_lossy().into_owned();
-    let out = analyze_command(&path, 5, true).unwrap();
+    let out = analyze_command(&path, 5, true, Method::Auto).unwrap();
     assert_eq!(out.code, 0);
     let v: serde_json::Value = serde_json::from_str(&out.text).unwrap();
     assert_eq!(v["schema"], 1);
@@ -35,7 +35,7 @@ fn text_report_has_the_sections() {
     let root = TestRoot::new().unwrap();
     root.write("movies/a.mkv", &vec![1u8; 2_000_000]).unwrap();
     let path = root.path().to_string_lossy().into_owned();
-    let text = analyze_command(&path, 5, false).unwrap().text;
+    let text = analyze_command(&path, 5, false, Method::Auto).unwrap().text;
     for heading in [
         strings::ANALYZE_TITLE,
         strings::ANALYZE_FOLDERS,
@@ -49,7 +49,7 @@ fn text_report_has_the_sections() {
 
 #[test]
 fn a_bad_path_is_a_plain_error() {
-    let e = analyze_command("not a path", 5, false).unwrap_err();
+    let e = analyze_command("not a path", 5, false, Method::Auto).unwrap_err();
     assert!(e.contains("not a full path"), "{e}");
 }
 
@@ -67,6 +67,7 @@ fn a_whole_drive_is_compared_with_what_windows_reports() {
         root: "C:\\".to_string(),
         elapsed_ms: 1500,
         method: "walker",
+        note: None,
         totals: lw_engine::Totals {
             files: 3,
             dirs: 2,

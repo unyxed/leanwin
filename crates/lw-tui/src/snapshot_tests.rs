@@ -347,6 +347,8 @@ fn analysis(root: &str) -> Analysis {
             not_counted: 2 * GIB,
         }),
         protection: None,
+        method: "walker",
+        note: None,
     }
     .with_protection(lw_engine::Environment::detect().unwrap().protected)
 }

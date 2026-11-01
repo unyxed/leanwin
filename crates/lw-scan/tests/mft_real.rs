@@ -1,0 +1,128 @@
+//! Cross-validation of the MFT reader against the folder walker on a real NTFS volume.
+//!
+//! Why it exists: the MFT parser is tested on hand-built records, which proves it does what its
+//! author understood, not that NTFS agrees. This test reads one real volume both ways and
+//! compares every folder the walker could open: size on disk, logical size and file count must
+//! match. It needs administrator rights and a volume, so it is ignored by default; the normal way
+//! to run it is `cargo xtask fixtures` (elevated), which builds a quiet test volume, runs this
+//! test against it and removes the volume again. It can also be pointed at a real drive:
+//!
+//! ```text
+//! $env:LEANWIN_MFT_DRIVE = "C"          # the drive to read
+//! $env:LEANWIN_MFT_TOLERANCE_PCT = "1"  # optional; default 0 (exact), use >0 on a busy drive
+//! cargo test -p lw-scan --test mft_real -- --ignored --nocapture
+//! ```
+
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::cast_precision_loss,
+    clippy::many_single_char_names
+)]
+
+use std::collections::HashMap;
+use std::time::Instant;
+
+use lw_scan::mft::scan_volume;
+use lw_scan::{Control, Index, NodeId, Options, scan};
+
+fn paths_of_folders(index: &Index) -> HashMap<String, NodeId> {
+    let mut map = HashMap::new();
+    let mut stack = vec![index.root()];
+    while let Some(id) = stack.pop() {
+        map.insert(index.path(id).to_lowercase(), id);
+        for c in index.children(id) {
+            let info = index.info(*c);
+            if info.is_dir && !info.is_link && !info.is_cloud {
+                stack.push(*c);
+            }
+        }
+    }
+    map
+}
+
+#[test]
+#[ignore = "needs administrator rights and LEANWIN_MFT_DRIVE (see the file header)"]
+fn mft_matches_the_walker() {
+    let letter = std::env::var("LEANWIN_MFT_DRIVE")
+        .expect("set LEANWIN_MFT_DRIVE to the drive letter to read")
+        .chars()
+        .next()
+        .expect("a drive letter")
+        .to_ascii_uppercase();
+    let tolerance: f64 = std::env::var("LEANWIN_MFT_TOLERANCE_PCT")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(0.0);
+    let root = format!("{letter}:\\");
+
+    let t = Instant::now();
+    let walker = scan(&root, Options::default(), &Control::new()).expect("walker scan");
+    let walker_secs = t.elapsed().as_secs_f64();
+    let t = Instant::now();
+    let mft = scan_volume(letter, &Control::new()).expect("MFT scan (are you elevated?)");
+    let mft_secs = t.elapsed().as_secs_f64();
+    println!(
+        "walker: {} files, {} folders, {} bytes on disk, {walker_secs:.2} s",
+        walker.stats().files,
+        walker.stats().dirs,
+        walker.stats().total_alloc
+    );
+    println!(
+        "mft:    {} files, {} folders, {} bytes on disk, {mft_secs:.2} s, problems {:?}",
+        mft.index.stats().files,
+        mft.index.stats().dirs,
+        mft.index.stats().total_alloc,
+        mft.problems
+    );
+
+    let in_mft = paths_of_folders(&mft.index);
+    let mut checked = 0u64;
+    let mut missing = Vec::new();
+    let mut different = Vec::new();
+    for (path, wid) in paths_of_folders(&walker) {
+        let w = walker.info(wid);
+        // Folders the walker could not open have no trustworthy figure to compare with. The root
+        // is skipped too: the MFT also holds system files no folder listing shows.
+        if w.unreadable || wid == walker.root() {
+            continue;
+        }
+        let Some(mid) = in_mft.get(&path) else {
+            missing.push(path);
+            continue;
+        };
+        let m = mft.index.info(*mid);
+        checked += 1;
+        let off = |a: u64, b: u64| {
+            let (a, b) = (a as f64, b as f64);
+            (a - b).abs() > a.max(b) * tolerance / 100.0
+        };
+        if off(w.total_alloc, m.total_alloc)
+            || off(w.total_size, m.total_size)
+            || w.files != m.files
+        {
+            different.push(format!(
+                "{path}: walker {} on disk / {} bytes / {} files, mft {} / {} / {}",
+                w.total_alloc, w.total_size, w.files, m.total_alloc, m.total_size, m.files
+            ));
+        }
+    }
+    println!(
+        "compared {checked} folders; {} missing, {} different",
+        missing.len(),
+        different.len()
+    );
+    for line in missing.iter().take(20) {
+        println!("  missing from the MFT result: {line}");
+    }
+    for line in different.iter().take(40) {
+        println!("  differs: {line}");
+    }
+    assert!(checked > 0, "nothing was compared");
+    assert!(
+        missing.is_empty(),
+        "{} folders are missing from the MFT result",
+        missing.len()
+    );
+    assert!(different.is_empty(), "{} folders differ", different.len());
+}

@@ -23,7 +23,9 @@ mod run_tests;
 #[cfg(test)]
 mod test_support;
 
-pub use analyze::{Analysis, Entry, Group, Summary, Totals, VolumeUse, analyze, summarize};
+pub use analyze::{
+    Analysis, Entry, Group, Method, Summary, Totals, VolumeUse, analyze, analyze_with, summarize,
+};
 pub use clean::{
     CleanRequestError, ExitCode, LeftOut, Plan, PlanEntry, PlannedRule, Progress, Removal,
     RuleResult, RunReport, Runtime, Selection, build_plan, build_plan_with, plan_this_pc, run,

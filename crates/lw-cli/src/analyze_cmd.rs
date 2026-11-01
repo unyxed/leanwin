@@ -10,16 +10,21 @@ use std::fmt::Write as _;
 use std::time::Duration;
 
 use lw_core::ByteSize;
-use lw_engine::{Control, Options, Summary, analyze, summarize};
+use lw_engine::{Control, Method, Options, Summary, analyze_with, summarize};
 
 use crate::clean_cmd::Output;
 use crate::strings;
 
 /// `leanwin analyze PATH`.
-pub fn analyze_command(path: &str, top: usize, json: bool) -> Result<Output, String> {
+pub fn analyze_command(
+    path: &str,
+    top: usize,
+    json: bool,
+    method: Method,
+) -> Result<Output, String> {
     let path = normalize(path);
-    let analysis =
-        analyze(&path, Options::default(), &Control::new()).map_err(|e| e.to_string())?;
+    let analysis = analyze_with(&path, method, Options::default(), &Control::new())
+        .map_err(|e| e.to_string())?;
     let summary = summarize(&analysis, top);
     let text = if json {
         serde_json::to_string_pretty(&serde_json::json!({ "schema": 1, "analysis": summary }))
@@ -72,6 +77,15 @@ pub fn render(s: &Summary) -> String {
         strings::ANALYZE_TITLE,
         s.root
     );
+    let how = if s.method == "mft" {
+        "the file table (fast, administrator)"
+    } else {
+        "folder by folder"
+    };
+    let _ = writeln!(out, "  Read by        {how}");
+    if let Some(note) = &s.note {
+        let _ = writeln!(out, "                 {note}");
+    }
     let _ = writeln!(
         out,
         "  Counted        {}  in {} files and {} folders",

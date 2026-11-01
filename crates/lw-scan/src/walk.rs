@@ -70,6 +70,13 @@ impl Control {
         self.bytes.load(Ordering::Relaxed)
     }
 
+    /// Adds to the progress counters (used by the MFT reader).
+    pub(crate) fn add_progress(&self, files: u64, dirs: u64, bytes: u64) {
+        self.files.fetch_add(files, Ordering::Relaxed);
+        self.dirs.fetch_add(dirs, Ordering::Relaxed);
+        self.bytes.fetch_add(bytes, Ordering::Relaxed);
+    }
+
     /// The folder most recently read.
     #[must_use]
     pub fn current(&self) -> String {
@@ -90,6 +97,8 @@ pub enum ScanError {
     RootIsFile,
     /// The disk holds more entries than the index can number.
     TooBig,
+    /// The requested method cannot be used here.
+    Unavailable(String),
 }
 
 impl fmt::Display for ScanError {
@@ -100,6 +109,7 @@ impl fmt::Display for ScanError {
             ScanError::RootIsLink => write!(f, "that folder is a link, and links are not followed"),
             ScanError::RootIsFile => write!(f, "that is a file, not a folder"),
             ScanError::TooBig => write!(f, "too many files to index"),
+            ScanError::Unavailable(why) => f.write_str(why),
         }
     }
 }

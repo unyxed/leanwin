@@ -137,6 +137,9 @@ pub const ANALYZE_ABOUT: &str =
     "Show where the space went on a drive or in a folder. Changes nothing.";
 /// Help for analyze's path argument.
 pub const ANALYZE_PATH_HELP: &str = "A drive like C: or a full folder path like C:\\Users.";
+/// Help for `--method`.
+pub const METHOD_HELP: &str =
+    "auto: read the file table of a whole drive when run as administrator, else folder by folder.";
 /// Help for `--top`.
 pub const TOP_HELP: &str = "How many rows to show in each list.";
 /// Title line of the analyze report.

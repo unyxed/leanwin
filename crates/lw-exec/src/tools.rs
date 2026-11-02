@@ -26,8 +26,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use lw_safety::{
-    AuthorizedTool, GuardContext, QueryOp, Refusal, RestorePointStatus, RuleMeta, SystemTool,
-    ToolCommand, ToolOp, authorize_tool,
+    AuthorizedRestorePoint, AuthorizedTool, GuardContext, QueryOp, Refusal, RestorePointStatus,
+    RuleMeta, SystemTool, ToolCommand, ToolOp, authorize_restore_point, authorize_tool,
 };
 use lw_win::WinError;
 use lw_win::known::{KnownFolder, known_folder};
@@ -154,6 +154,27 @@ pub fn run_query(spawner: &dyn Spawner, query: QueryOp) -> io::Result<QueryResul
     })
 }
 
+/// Makes a Windows restore point. The real one is added with the restore-point step; tests use a
+/// recording fake. It can only be called with the Guard's approval.
+pub trait RestorePointMaker {
+    /// Makes one. An `Err` carries a short reason, which is journaled and shown.
+    fn create(&self, approval: &AuthorizedRestorePoint, description: &str) -> Result<(), String>;
+}
+
+/// The user's explicit choice, on the plan screen, to go on without a restore point (S12).
+/// Only that screen should make one; using it is journaled.
+#[derive(Debug)]
+pub struct NoRestoreConfirmation(());
+
+impl NoRestoreConfirmation {
+    /// Call this only from the plan confirmation, after the user said "continue without a
+    /// restore point".
+    #[must_use]
+    pub fn from_plan_confirmation() -> NoRestoreConfirmation {
+        NoRestoreConfirmation(())
+    }
+}
+
 /// How an exit code is understood.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ExitClass {
@@ -192,18 +213,83 @@ pub(crate) fn bounded(text: &str) -> String {
 }
 
 impl Executor<'_> {
+    /// Where the restore point stands for this run.
+    #[must_use]
+    pub fn restore_status(&self) -> RestorePointStatus {
+        self.restore
+    }
+
+    /// Makes a restore point before system changes (S12), once per run. The Guard must approve
+    /// it, and the attempt is journaled first. If one was already made this run, nothing happens.
+    pub fn ensure_restore_point(
+        &mut self,
+        maker: &dyn RestorePointMaker,
+        description: &str,
+    ) -> io::Result<Outcome> {
+        let ctx: &GuardContext = self.ctx;
+        self.ensure_restore_point_with(maker, description, || authorize_restore_point(ctx))
+    }
+
+    /// The same, with the approval step supplied so tests can reach the code after it.
+    pub(crate) fn ensure_restore_point_with(
+        &mut self,
+        maker: &dyn RestorePointMaker,
+        description: &str,
+        authorize: impl Fn() -> Result<AuthorizedRestorePoint, Refusal>,
+    ) -> io::Result<Outcome> {
+        let seq = self.journal.intent(&json!({
+            "action": "restore_point",
+            "description": description,
+        }))?;
+        let outcome = if self.restore == RestorePointStatus::Created {
+            Outcome::Skipped("restore_point_already_made")
+        } else {
+            match authorize() {
+                Err(refusal) => Outcome::Refused(refusal),
+                Ok(approval) => match maker.create(&approval, description) {
+                    Ok(()) => {
+                        self.restore = RestorePointStatus::Created;
+                        Outcome::Done(Done::RestorePointMade)
+                    }
+                    Err(reason) => Outcome::ToolFailed {
+                        exit_code: None,
+                        output: bounded(&reason),
+                    },
+                },
+            }
+        };
+        self.finish(seq, &outcome)?;
+        Ok(outcome)
+    }
+
+    /// Records the user's explicit choice to go on without a restore point. Does not downgrade a
+    /// restore point that was already made.
+    pub fn proceed_without_restore_point(
+        &mut self,
+        _confirmation: &NoRestoreConfirmation,
+    ) -> io::Result<()> {
+        let seq = self
+            .journal
+            .intent(&json!({ "action": "restore_point_declined" }))?;
+        if self.restore == RestorePointStatus::NotDone {
+            self.restore = RestorePointStatus::UserChoseToGoWithoutOne;
+        }
+        self.journal
+            .result(seq, "ok", "restore_point_declined", None)
+    }
+
     /// Runs one change through an official tool. `recheck` compares what is true now with what was
-    /// true at scan time and returns a skip code if it no longer matches.
+    /// true at scan time and returns a skip code if it no longer matches. The restore point state
+    /// is the Executor's own; callers cannot state it.
     pub fn run_tool(
         &mut self,
         rule: &RuleMeta,
         op: &ToolOp,
-        restore_point: RestorePointStatus,
         spawner: &dyn Spawner,
         recheck: &dyn Fn(&ToolOp) -> Result<(), &'static str>,
     ) -> io::Result<Outcome> {
         let ctx: &GuardContext = self.ctx;
-        self.run_tool_with(rule, op, spawner, recheck, |op| {
+        self.run_tool_with(rule, op, spawner, recheck, |op, restore_point| {
             authorize_tool(ctx, rule, op, restore_point)
         })
     }
@@ -215,8 +301,9 @@ impl Executor<'_> {
         op: &ToolOp,
         spawner: &dyn Spawner,
         recheck: &dyn Fn(&ToolOp) -> Result<(), &'static str>,
-        authorize: impl Fn(&ToolOp) -> Result<AuthorizedTool, Refusal>,
+        authorize: impl Fn(&ToolOp, RestorePointStatus) -> Result<AuthorizedTool, Refusal>,
     ) -> io::Result<Outcome> {
+        let restore_point = self.restore;
         let command = op.command();
         let seq = self.journal.intent(&json!({
             "action": "run_tool",
@@ -227,7 +314,7 @@ impl Executor<'_> {
         }))?;
 
         // Cheap, pure refusals first, so a refused change never even runs the re-check.
-        if let Err(refusal) = authorize(op) {
+        if let Err(refusal) = authorize(op, restore_point) {
             let outcome = Outcome::Refused(refusal);
             self.finish(seq, &outcome)?;
             return Ok(outcome);
@@ -238,7 +325,7 @@ impl Executor<'_> {
             return Ok(outcome);
         }
         // Ask again right before starting: the re-check may have taken a while.
-        let approved = match authorize(op) {
+        let approved = match authorize(op, restore_point) {
             Ok(approved) => approved,
             Err(refusal) => {
                 let outcome = Outcome::Refused(refusal);

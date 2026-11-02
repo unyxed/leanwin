@@ -13,6 +13,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
+use lw_safety::{DriverName, DriverTarget};
+
 /// A calendar date from the driver listing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Date {
@@ -156,6 +158,51 @@ pub fn older_versions(drivers: &[DriverPackage]) -> Vec<&DriverPackage> {
     // Keep the order of the listing.
     older.sort_by_key(|d| drivers.iter().position(|x| x.published == d.published));
     older
+}
+
+/// What identifies a package for the check right before it is removed. `None` when the package
+/// cannot be described completely (for example it has no vendor name).
+#[must_use]
+pub fn target_for(package: &DriverPackage) -> Option<DriverTarget> {
+    DriverTarget::new(
+        DriverName::parse(&package.published)?,
+        &package.original,
+        &package.provider,
+        &package.class_guid,
+        &package.version,
+        package.date.map(|d| (d.year, d.month, d.day)),
+    )
+}
+
+/// The check right before removing a driver: compare a fresh listing with what was scanned.
+///
+/// Windows can reuse a name like `oem12.inf` for a different package, so every field must match,
+/// and the package must still be an older copy of something newer. The error is a stable code
+/// for the journal: `driver_gone`, `driver_changed` or `driver_not_older`.
+pub fn recheck_driver(
+    current: &[DriverPackage],
+    target: &DriverTarget,
+) -> Result<(), &'static str> {
+    let package = current
+        .iter()
+        .find(|p| p.published == target.name().as_str())
+        .ok_or("driver_gone")?;
+    let same = package.original.eq_ignore_ascii_case(target.original())
+        && package.provider == target.provider()
+        && package.class_guid == target.class_guid()
+        && package.version == target.version()
+        && package.date.map(|d| (d.year, d.month, d.day)) == target.date();
+    if !same {
+        return Err("driver_changed");
+    }
+    if older_versions(current)
+        .iter()
+        .any(|older| older.published == package.published)
+    {
+        Ok(())
+    } else {
+        Err("driver_not_older")
+    }
 }
 
 /// The text after the first colon, trimmed.

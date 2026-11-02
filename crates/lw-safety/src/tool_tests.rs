@@ -7,8 +7,8 @@ use crate::confine::Confinement;
 use crate::guard::{GuardContext, Limits, Refusal, RuleMeta};
 use crate::protected::{ExtraProtected, ProtectedList, SystemLayout};
 use crate::tool::{
-    AuthorizedTool, DriveLetter, DriverName, QueryOp, RestorePointStatus, SystemTool, ToolOp,
-    authorize_tool,
+    AuthorizedTool, DriveLetter, DriverName, DriverTarget, QueryOp, RestorePointStatus, SystemTool,
+    ToolOp, authorize_tool,
 };
 
 use std::collections::HashSet;
@@ -24,8 +24,16 @@ fn drive(c: char) -> DriveLetter {
     DriveLetter::parse(c).unwrap()
 }
 
-fn driver(name: &str) -> DriverName {
-    DriverName::parse(name).unwrap()
+fn driver(name: &str) -> DriverTarget {
+    DriverTarget::new(
+        DriverName::parse(name).unwrap(),
+        "example.inf",
+        "Acme",
+        "{4d36e97d-e325-11ce-bfc1-08002be10318}",
+        "1.0.0.0",
+        Some((2020, 1, 2)),
+    )
+    .unwrap()
 }
 
 fn all_ops() -> Vec<ToolOp> {
@@ -287,6 +295,28 @@ fn drive_letters_must_be_a_single_ascii_letter() {
 }
 
 #[test]
+fn a_driver_target_must_be_described_completely() {
+    let name = || DriverName::parse("oem3.inf").unwrap();
+    let guid = "{4D36E97D-E325-11CE-BFC1-08002BE10318}";
+    let ok = DriverTarget::new(name(), "a.inf", "Acme", guid, "1.0", None).unwrap();
+    assert_eq!(ok.class_guid(), guid.to_ascii_lowercase());
+    assert_eq!(
+        (ok.original(), ok.provider(), ok.version()),
+        ("a.inf", "Acme", "1.0")
+    );
+    assert_eq!(ok.date(), None);
+    assert_eq!(ok.name().as_str(), "oem3.inf");
+    for (original, provider, class, version) in [
+        ("", "Acme", guid, "1.0"),
+        ("a.inf", "", guid, "1.0"),
+        ("a.inf", "Acme", "", "1.0"),
+        ("a.inf", "Acme", guid, " "),
+    ] {
+        assert!(DriverTarget::new(name(), original, provider, class, version, None).is_none());
+    }
+}
+
+#[test]
 fn driver_names_must_look_like_published_names() {
     assert_eq!(DriverName::parse("OEM7.INF").unwrap().as_str(), "oem7.inf");
     for bad in [
@@ -321,6 +351,23 @@ fn every_available_op_is_authorized_in_the_ordinary_case() {
         assert_eq!(got.op(), &op);
         assert_eq!(got.command(), op.command());
     }
+}
+
+#[test]
+fn a_restore_point_needs_the_same_conditions_as_a_tool() {
+    use crate::tool::authorize_restore_point;
+    let confined = ctx(Confinement::for_build(true, false), true);
+    assert_eq!(
+        authorize_restore_point(&confined).unwrap_err(),
+        Refusal::ToolsConfined
+    );
+    let no_admin = ctx(Confinement::off_for_test(), false);
+    assert_eq!(
+        authorize_restore_point(&no_admin).unwrap_err(),
+        Refusal::NeedsAdmin
+    );
+    assert!(authorize_restore_point(&open_ctx()).is_ok());
+    assert!(authorize_restore_point(&ctx(Confinement::sandbox_for_test(), true)).is_ok());
 }
 
 #[test]

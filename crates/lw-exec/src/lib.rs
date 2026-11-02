@@ -16,6 +16,6 @@ pub use executor::{Done, Executor, Outcome};
 pub use journal::Journal;
 pub use quarantine::QuarantineRoots;
 pub use tools::{
-    ExitClass, Launch, OUTPUT_LIMIT, QueryResult, RawRun, Spawner, SystemSpawner, classify_exit,
-    program_path_in, run_query,
+    ExitClass, Launch, NoRestoreConfirmation, OUTPUT_LIMIT, QueryResult, RawRun, RestorePointMaker,
+    Spawner, SystemSpawner, classify_exit, program_path_in, run_query,
 };

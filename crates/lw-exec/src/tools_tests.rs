@@ -4,14 +4,26 @@ use std::path::PathBuf;
 
 use lw_core::{Mode, RuleId, Tier};
 use lw_safety::{
-    AuthorizedTool, Confinement, DriveLetter, DriverName, ExtraProtected, GuardContext, Limits,
-    Patterns, ProtectedList, Refusal, RestorePointStatus, RuleMeta, SystemLayout, SystemTool,
-    ToolCommand, ToolOp, canonicalize,
+    AuthorizedTool, Confinement, DriveLetter, DriverName, DriverTarget, ExtraProtected,
+    GuardContext, Limits, Patterns, ProtectedList, Refusal, RestorePointStatus, RuleMeta,
+    SystemLayout, SystemTool, ToolCommand, ToolOp, canonicalize,
 };
 
 use super::*;
 use crate::journal;
 use crate::quarantine::QuarantineRoots;
+
+fn driver(name: &str) -> DriverTarget {
+    DriverTarget::new(
+        DriverName::parse(name).unwrap(),
+        "example.inf",
+        "Acme",
+        "{4d36e97d-e325-11ce-bfc1-08002be10318}",
+        "1.0.0.0",
+        Some((2020, 1, 2)),
+    )
+    .unwrap()
+}
 
 fn canon(text: &str) -> lw_safety::CanonicalPath {
     canonicalize(text).unwrap()
@@ -107,7 +119,7 @@ fn executor<'a>(ctx: &'a GuardContext, dir: &tempfile::TempDir) -> Executor<'a> 
 
 // Stands in for the real approval, which has the same shape.
 #[allow(clippy::unnecessary_wraps)]
-fn allow(op: &ToolOp) -> Result<AuthorizedTool, Refusal> {
+fn allow(op: &ToolOp, _: RestorePointStatus) -> Result<AuthorizedTool, Refusal> {
     Ok(AuthorizedTool::for_test(op.clone()))
 }
 
@@ -131,7 +143,7 @@ fn an_approved_tool_runs_once_with_the_exact_command_and_is_journaled() {
     let ctx = context();
     let dir = tempfile::tempdir().unwrap();
     let mut ex = executor(&ctx, &dir);
-    let op = ToolOp::DeleteDriver(DriverName::parse("oem12.inf").unwrap());
+    let op = ToolOp::DeleteDriver(driver("oem12.inf"));
     let fake = Fake::new(
         ex.journal_path().to_path_buf(),
         0,
@@ -238,7 +250,7 @@ fn a_refusal_by_the_guard_starts_nothing_and_is_journaled() {
     let op = ToolOp::CleanComponentStore;
     let fake = Fake::new(ex.journal_path().to_path_buf(), 0, b"");
     let outcome = ex
-        .run_tool_with(&rule(&op), &op, &fake, &fine, |_| {
+        .run_tool_with(&rule(&op), &op, &fake, &fine, |_, _| {
             Err(Refusal::NoRestorePoint)
         })
         .unwrap();
@@ -252,7 +264,7 @@ fn a_failed_recheck_starts_nothing_and_says_why() {
     let ctx = context();
     let dir = tempfile::tempdir().unwrap();
     let mut ex = executor(&ctx, &dir);
-    let op = ToolOp::DeleteDriver(DriverName::parse("oem7.inf").unwrap());
+    let op = ToolOp::DeleteDriver(driver("oem7.inf"));
     let fake = Fake::new(ex.journal_path().to_path_buf(), 0, b"");
     let changed = |_: &ToolOp| Err("changed_since_scan");
     let outcome = ex
@@ -275,7 +287,7 @@ fn the_recheck_is_not_run_when_the_guard_already_said_no() {
         *asked.borrow_mut() += 1;
         Ok(())
     };
-    ex.run_tool_with(&rule(&op), &op, &fake, &counting, |_| {
+    ex.run_tool_with(&rule(&op), &op, &fake, &counting, |_, _| {
         Err(Refusal::NeedsAdmin)
     })
     .unwrap();
@@ -290,9 +302,9 @@ fn the_guard_is_asked_again_right_before_the_tool_starts() {
     let op = ToolOp::CleanComponentStore;
     let fake = Fake::new(ex.journal_path().to_path_buf(), 0, b"");
     let asked = RefCell::new(0);
-    let counting = |op: &ToolOp| {
+    let counting = |op: &ToolOp, status: RestorePointStatus| {
         *asked.borrow_mut() += 1;
-        allow(op)
+        allow(op, status)
     };
     ex.run_tool_with(&rule(&op), &op, &fake, &fine, counting)
         .unwrap();
@@ -311,16 +323,14 @@ fn the_real_door_refuses_every_tool_in_a_development_build() {
     let ops = [
         ToolOp::CleanComponentStore,
         ToolOp::ResetBaseComponentStore,
-        ToolOp::DeleteDriver(DriverName::parse("oem1.inf").unwrap()),
+        ToolOp::DeleteDriver(driver("oem1.inf")),
         ToolOp::DeleteOldestRestorePoint(DriveLetter::parse('C').unwrap()),
         ToolOp::HibernateOff,
         ToolOp::DisableReservedStorage,
     ];
     for op in ops {
         let fake = Fake::new(ex.journal_path().to_path_buf(), 0, b"");
-        let outcome = ex
-            .run_tool(&rule(&op), &op, RestorePointStatus::Created, &fake, &fine)
-            .unwrap();
+        let outcome = ex.run_tool(&rule(&op), &op, &fake, &fine).unwrap();
         assert!(
             matches!(outcome, Outcome::Refused(Refusal::ToolsConfined)),
             "{op:?}: {outcome:?}"
@@ -418,4 +428,207 @@ fn tools_are_started_by_full_path_from_the_system_folder_never_by_name() {
         assert!(path.is_absolute());
         assert_eq!(path, dir.join(file));
     }
+}
+
+// ---- restore points (S12) ----
+
+struct FakeMaker {
+    journal: PathBuf,
+    calls: RefCell<u32>,
+    answer: Result<(), String>,
+}
+
+impl FakeMaker {
+    fn new(journal: PathBuf, answer: Result<(), String>) -> FakeMaker {
+        FakeMaker {
+            journal,
+            calls: RefCell::new(0),
+            answer,
+        }
+    }
+}
+
+impl RestorePointMaker for FakeMaker {
+    fn create(
+        &self,
+        _approval: &lw_safety::AuthorizedRestorePoint,
+        _description: &str,
+    ) -> Result<(), String> {
+        let records = journal::read(&self.journal).unwrap();
+        assert!(
+            records
+                .iter()
+                .any(|r| r["t"] == "intent" && r["d"]["action"] == "restore_point"),
+            "the intent must be on disk before the restore point is made"
+        );
+        *self.calls.borrow_mut() += 1;
+        self.answer.clone()
+    }
+}
+
+// Stands in for the real approval, which has the same shape.
+#[allow(clippy::unnecessary_wraps)]
+fn approve() -> Result<lw_safety::AuthorizedRestorePoint, Refusal> {
+    Ok(lw_safety::AuthorizedRestorePoint::for_test())
+}
+
+#[test]
+fn a_new_run_has_no_restore_point() {
+    let ctx = context();
+    let dir = tempfile::tempdir().unwrap();
+    let ex = executor(&ctx, &dir);
+    assert_eq!(ex.restore_status(), RestorePointStatus::NotDone);
+}
+
+#[test]
+fn a_restore_point_is_made_once_and_remembered() {
+    let ctx = context();
+    let dir = tempfile::tempdir().unwrap();
+    let mut ex = executor(&ctx, &dir);
+    let maker = FakeMaker::new(ex.journal_path().to_path_buf(), Ok(()));
+    let first = ex
+        .ensure_restore_point_with(&maker, "LeanWin", approve)
+        .unwrap();
+    assert!(matches!(first, Outcome::Done(Done::RestorePointMade)));
+    assert_eq!(ex.restore_status(), RestorePointStatus::Created);
+    assert_eq!(last_result(ex.journal_path())["code"], "restore_point_made");
+    let second = ex
+        .ensure_restore_point_with(&maker, "LeanWin", approve)
+        .unwrap();
+    assert!(matches!(
+        second,
+        Outcome::Skipped("restore_point_already_made")
+    ));
+    assert_eq!(
+        *maker.calls.borrow(),
+        1,
+        "never a second one in the same run"
+    );
+}
+
+#[test]
+fn a_refused_restore_point_is_not_made_and_nothing_is_remembered() {
+    let ctx = context();
+    let dir = tempfile::tempdir().unwrap();
+    let mut ex = executor(&ctx, &dir);
+    let maker = FakeMaker::new(ex.journal_path().to_path_buf(), Ok(()));
+    let outcome = ex
+        .ensure_restore_point_with(&maker, "LeanWin", || Err(Refusal::NeedsAdmin))
+        .unwrap();
+    assert!(matches!(outcome, Outcome::Refused(Refusal::NeedsAdmin)));
+    assert_eq!(*maker.calls.borrow(), 0);
+    assert_eq!(ex.restore_status(), RestorePointStatus::NotDone);
+}
+
+#[test]
+fn the_real_door_refuses_a_restore_point_in_a_development_build() {
+    let ctx = context();
+    let dir = tempfile::tempdir().unwrap();
+    let mut ex = executor(&ctx, &dir);
+    let maker = FakeMaker::new(ex.journal_path().to_path_buf(), Ok(()));
+    let outcome = ex.ensure_restore_point(&maker, "LeanWin").unwrap();
+    assert!(matches!(outcome, Outcome::Refused(Refusal::ToolsConfined)));
+    assert_eq!(*maker.calls.borrow(), 0);
+    assert_eq!(ex.restore_status(), RestorePointStatus::NotDone);
+}
+
+#[test]
+fn a_failed_restore_point_is_reported_and_does_not_count() {
+    let ctx = context();
+    let dir = tempfile::tempdir().unwrap();
+    let mut ex = executor(&ctx, &dir);
+    let maker = FakeMaker::new(
+        ex.journal_path().to_path_buf(),
+        Err("System Restore is turned off".to_string()),
+    );
+    let outcome = ex
+        .ensure_restore_point_with(&maker, "LeanWin", approve)
+        .unwrap();
+    assert!(matches!(
+        outcome,
+        Outcome::ToolFailed {
+            exit_code: None,
+            ..
+        }
+    ));
+    assert_eq!(ex.restore_status(), RestorePointStatus::NotDone);
+    let result = last_result(ex.journal_path());
+    assert_eq!(result["status"], "failed");
+    assert!(result["detail"].as_str().unwrap().contains("turned off"));
+}
+
+#[test]
+fn going_on_without_a_restore_point_is_an_explicit_journaled_choice() {
+    let ctx = context();
+    let dir = tempfile::tempdir().unwrap();
+    let mut ex = executor(&ctx, &dir);
+    ex.proceed_without_restore_point(&NoRestoreConfirmation::from_plan_confirmation())
+        .unwrap();
+    assert_eq!(
+        ex.restore_status(),
+        RestorePointStatus::UserChoseToGoWithoutOne
+    );
+    let records = journal::read(ex.journal_path()).unwrap();
+    assert!(
+        records
+            .iter()
+            .any(|r| r["t"] == "intent" && r["d"]["action"] == "restore_point_declined")
+    );
+    assert_eq!(
+        last_result(ex.journal_path())["code"],
+        "restore_point_declined"
+    );
+}
+
+#[test]
+fn declining_never_downgrades_a_restore_point_that_was_made() {
+    let ctx = context();
+    let dir = tempfile::tempdir().unwrap();
+    let mut ex = executor(&ctx, &dir);
+    let maker = FakeMaker::new(ex.journal_path().to_path_buf(), Ok(()));
+    ex.ensure_restore_point_with(&maker, "LeanWin", approve)
+        .unwrap();
+    ex.proceed_without_restore_point(&NoRestoreConfirmation::from_plan_confirmation())
+        .unwrap();
+    assert_eq!(ex.restore_status(), RestorePointStatus::Created);
+}
+
+#[test]
+fn the_guard_sees_the_executors_own_restore_state_and_nothing_a_caller_says() {
+    let ctx = context();
+    let dir = tempfile::tempdir().unwrap();
+    let mut ex = executor(&ctx, &dir);
+    let op = ToolOp::CleanComponentStore;
+    let seen = RefCell::new(Vec::new());
+    let record = |op: &ToolOp, status: RestorePointStatus| {
+        seen.borrow_mut().push(status);
+        allow(op, status)
+    };
+    let fake = Canned(Vec::new());
+    ex.run_tool_with(&rule(&op), &op, &fake, &fine, record)
+        .unwrap();
+    ex.proceed_without_restore_point(&NoRestoreConfirmation::from_plan_confirmation())
+        .unwrap();
+    let fake = Canned(Vec::new());
+    ex.run_tool_with(&rule(&op), &op, &fake, &fine, record)
+        .unwrap();
+    let maker = FakeMaker::new(ex.journal_path().to_path_buf(), Ok(()));
+    ex.ensure_restore_point_with(&maker, "LeanWin", approve)
+        .unwrap();
+    let fake = Canned(Vec::new());
+    ex.run_tool_with(&rule(&op), &op, &fake, &fine, record)
+        .unwrap();
+    let seen = seen.borrow();
+    // Two asks per run (before the re-check and right before starting).
+    assert_eq!(
+        *seen,
+        [
+            RestorePointStatus::NotDone,
+            RestorePointStatus::NotDone,
+            RestorePointStatus::UserChoseToGoWithoutOne,
+            RestorePointStatus::UserChoseToGoWithoutOne,
+            RestorePointStatus::Created,
+            RestorePointStatus::Created,
+        ]
+    );
 }

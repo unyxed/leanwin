@@ -7,7 +7,9 @@ pub mod drivers;
 pub mod shadows;
 pub mod store;
 
-pub use drivers::{DriverListError, DriverPackage, older_versions, parse_driver_list};
+pub use drivers::{
+    DriverListError, DriverPackage, older_versions, parse_driver_list, recheck_driver, target_for,
+};
 pub use shadows::{
     CopyCounts, ShadowError, ShadowStorage, count_shadow_copies, parse_shadow_storage,
 };

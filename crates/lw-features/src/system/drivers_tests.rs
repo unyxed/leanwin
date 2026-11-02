@@ -178,3 +178,138 @@ fn wrapped_attribute_lines_are_part_of_their_block() {
     let drivers = parse_driver_list(&listing(&[wrapped])).unwrap();
     assert_eq!(drivers.len(), 1);
 }
+
+// ---- the check right before a removal ----
+
+use lw_safety::DriverTarget;
+
+fn listing_with(blocks: &[(&str, &str, &str)]) -> Vec<DriverPackage> {
+    let text = listing(
+        &blocks
+            .iter()
+            .map(|(published, original, dv)| block(published, original, dv))
+            .collect::<Vec<_>>(),
+    );
+    parse_driver_list(&text).unwrap()
+}
+
+fn target_of(drivers: &[DriverPackage], published: &str) -> DriverTarget {
+    let package = drivers.iter().find(|d| d.published == published).unwrap();
+    target_for(package).unwrap()
+}
+
+#[test]
+fn a_target_carries_everything_that_identifies_the_package() {
+    let drivers = listing_with(&[("oem1.inf", "a.inf", "01/02/2020 1.0.0.0")]);
+    let target = target_of(&drivers, "oem1.inf");
+    assert_eq!(target.name().as_str(), "oem1.inf");
+    assert_eq!(target.original(), "a.inf");
+    assert_eq!(target.provider(), "Acme");
+    assert_eq!(target.version(), "1.0.0.0");
+    assert_eq!(target.date(), Some((2020, 1, 2)));
+    assert_eq!(
+        target.class_guid(),
+        "{4d36e97d-e325-11ce-bfc1-08002be10318}"
+    );
+}
+
+#[test]
+fn a_package_with_no_vendor_cannot_become_a_target() {
+    let text = listing(&[block("oem1.inf", "a.inf", "01/02/2020 1.0.0.0")
+        .replace("Provider Name:      Acme", "Provider Name:      ")]);
+    let drivers = parse_driver_list(&text).unwrap();
+    assert!(target_for(&drivers[0]).is_none());
+}
+
+#[test]
+fn an_unchanged_older_package_passes_the_check() {
+    let drivers = listing_with(&[
+        ("oem1.inf", "a.inf", "01/02/2020 1.0.0.0"),
+        ("oem2.inf", "a.inf", "03/04/2022 2.0.0.0"),
+    ]);
+    let target = target_of(&drivers, "oem1.inf");
+    assert_eq!(recheck_driver(&drivers, &target), Ok(()));
+}
+
+#[test]
+fn a_package_that_is_gone_fails_the_check() {
+    let before = listing_with(&[
+        ("oem1.inf", "a.inf", "01/02/2020 1.0.0.0"),
+        ("oem2.inf", "a.inf", "03/04/2022 2.0.0.0"),
+    ]);
+    let target = target_of(&before, "oem1.inf");
+    let after = listing_with(&[("oem2.inf", "a.inf", "03/04/2022 2.0.0.0")]);
+    assert_eq!(recheck_driver(&after, &target), Err("driver_gone"));
+}
+
+#[test]
+fn a_reused_name_for_a_different_package_fails_the_check() {
+    let before = listing_with(&[
+        ("oem1.inf", "a.inf", "01/02/2020 1.0.0.0"),
+        ("oem2.inf", "a.inf", "03/04/2022 2.0.0.0"),
+    ]);
+    let target = target_of(&before, "oem1.inf");
+    // Windows gave `oem1.inf` to something else, which also happens to be an older copy.
+    for (original, dv) in [
+        ("other.inf", "01/02/2020 1.0.0.0"),
+        ("a.inf", "01/02/2020 1.0.0.1"),
+        ("a.inf", "01/03/2020 1.0.0.0"),
+    ] {
+        let after = listing_with(&[
+            ("oem1.inf", original, dv),
+            ("oem2.inf", original, "03/04/2022 2.0.0.0"),
+        ]);
+        assert_eq!(
+            recheck_driver(&after, &target),
+            Err("driver_changed"),
+            "{original} {dv}"
+        );
+    }
+    let mut other_vendor = listing_with(&[
+        ("oem1.inf", "a.inf", "01/02/2020 1.0.0.0"),
+        ("oem2.inf", "a.inf", "03/04/2022 2.0.0.0"),
+    ]);
+    other_vendor[0].provider = "Someone Else".to_string();
+    assert_eq!(
+        recheck_driver(&other_vendor, &target),
+        Err("driver_changed")
+    );
+    let mut other_class = listing_with(&[
+        ("oem1.inf", "a.inf", "01/02/2020 1.0.0.0"),
+        ("oem2.inf", "a.inf", "03/04/2022 2.0.0.0"),
+    ]);
+    other_class[0].class_guid = "{00000000-0000-0000-0000-000000000000}".to_string();
+    assert_eq!(recheck_driver(&other_class, &target), Err("driver_changed"));
+}
+
+#[test]
+fn a_package_that_became_the_newest_fails_the_check() {
+    let before = listing_with(&[
+        ("oem1.inf", "a.inf", "01/02/2020 1.0.0.0"),
+        ("oem2.inf", "a.inf", "03/04/2022 2.0.0.0"),
+    ]);
+    let target = target_of(&before, "oem1.inf");
+    // The newer copy was removed meanwhile; this one is now the only (newest) copy.
+    let after = listing_with(&[("oem1.inf", "a.inf", "01/02/2020 1.0.0.0")]);
+    assert_eq!(recheck_driver(&after, &target), Err("driver_not_older"));
+    // Or it now ties with another copy.
+    let tie = listing_with(&[
+        ("oem1.inf", "a.inf", "01/02/2020 1.0.0.0"),
+        ("oem3.inf", "a.inf", "01/02/2020 1.0.0.0"),
+    ]);
+    assert_eq!(recheck_driver(&tie, &target), Err("driver_not_older"));
+}
+
+#[test]
+fn a_date_in_an_unknown_layout_never_passes_the_check() {
+    let before = listing_with(&[
+        ("oem1.inf", "a.inf", "01/02/2020 1.0.0.0"),
+        ("oem2.inf", "a.inf", "03/04/2022 2.0.0.0"),
+    ]);
+    let target = target_of(&before, "oem1.inf");
+    let after = listing_with(&[
+        ("oem1.inf", "a.inf", "01.02.2020 1.0.0.0"),
+        ("oem2.inf", "a.inf", "03.04.2022 2.0.0.0"),
+    ]);
+    assert!(recheck_driver(&after, &target).is_err());
+}

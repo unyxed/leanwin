@@ -75,7 +75,9 @@ pub fn forged_approvals(root: &Path) -> Result<Vec<String>> {
             }
             let text = std::fs::read_to_string(&path)
                 .with_context(|| format!("reading {}", path.display()))?;
-            if text.contains("AuthorizedTool::for_test") {
+            if text.contains("AuthorizedTool::for_test")
+                || text.contains("AuthorizedRestorePoint::for_test")
+            {
                 found.push(format!(
                     "{} makes a tool approval without the Guard; only *_tests.rs files may",
                     path.strip_prefix(root).unwrap_or(&path).display()

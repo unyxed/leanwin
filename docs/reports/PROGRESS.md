@@ -64,8 +64,11 @@ by lw-exec, compile_fail tests), 3 partly (xtask scans feature tables + forbids 
 `*_tests.rs`; the `compile_error!` for release builds is NOT done: check how `xtask sandbox` builds test programs first),
 4 (copies counted only when Windows' own provider + `ClientAccessibleWriters`; whole drive refused otherwise), 5 (docs
 pass recorded as T27; `/English` now placed before the servicing option), 6 (`DisableReservedStorage` refused by the
-Guard until the owner confirms D21). STILL OPEN: 2 (opaque single-use `RestorePointStatus`; `DeleteDriver` carrying the
-scan-time identity; Executor re-running the query itself) and 7 (hook rules for the future CLI/TUI). The text below is the
+Guard until the owner confirms D21), 2 (restore state lives inside the Executor and only `ensure_restore_point` (Guard
+approved, journaled) or the journaled `proceed_without_restore_point` can change it; `run_tool` no longer takes it;
+`DeleteDriver` carries a full `DriverTarget`; `lw-features::system::recheck_driver` compares a fresh listing with it, and
+the ENGINE must pass that as the `recheck` closure). STILL OPEN: the real restore-point maker (SRSetRestorePointW in
+lw-win/src/mutate, plus detecting a recent one for `RecentlyCreated`), and 7 (hook rules for the future CLI/TUI). The text below is the
 original list for reference.
 
 **MUST FIX BEFORE ANY ENGINE/CLI CODE CALLS THE RUNNER (advisor review, all accepted):**

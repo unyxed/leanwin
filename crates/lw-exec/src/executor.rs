@@ -13,7 +13,8 @@ use std::time::{Duration, Instant};
 
 use lw_safety::{
     Action, ActionKind, Authorized, CanonicalPath, GuardContext, ItemIdentity, Refusal, Requester,
-    TargetFacts, Usage, authorize, authorize_quarantine_destination, canonicalize,
+    RestorePointStatus, TargetFacts, Usage, authorize, authorize_quarantine_destination,
+    canonicalize,
 };
 use lw_win::WinError;
 use lw_win::fs::Handle;
@@ -45,6 +46,8 @@ pub enum Done {
     },
     /// An expired item was removed from the undo store for good.
     Purged,
+    /// A restore point was made.
+    RestorePointMade,
     /// An official Windows tool ran and finished its work.
     ToolRan {
         /// The tool's exit code (0, or 3010 when a restart is needed).
@@ -98,6 +101,7 @@ impl Outcome {
             Outcome::Done(Done::Quarantined { .. }) => "quarantined".to_string(),
             Outcome::Done(Done::Restored { .. }) => "restored".to_string(),
             Outcome::Done(Done::Purged) => "purged".to_string(),
+            Outcome::Done(Done::RestorePointMade) => "restore_point_made".to_string(),
             Outcome::Done(Done::ToolRan {
                 reboot_needed: false,
                 ..
@@ -131,6 +135,9 @@ pub struct Executor<'a> {
     pub(crate) quarantine: QuarantineRoots,
     session: String,
     next_item: u64,
+    /// Whether a restore point exists for this run (S12). Only the Executor's own restore-point
+    /// steps change it; no caller can state it.
+    pub(crate) restore: RestorePointStatus,
 }
 
 /// Where a quarantined item will go.
@@ -158,6 +165,7 @@ impl<'a> Executor<'a> {
             quarantine,
             session: session.to_string(),
             next_item: 1,
+            restore: RestorePointStatus::NotDone,
         })
     }
 

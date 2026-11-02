@@ -166,6 +166,81 @@ impl DriverName {
     }
 }
 
+/// A driver package as it was seen at scan time. Removing a driver carries all of this, because
+/// Windows may reuse a name like `oem12.inf` for a different package after one is removed; the
+/// check right before removal compares every field with a fresh listing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DriverTarget {
+    name: DriverName,
+    original: String,
+    provider: String,
+    class_guid: String,
+    version: String,
+    date: Option<(u16, u8, u8)>,
+}
+
+impl DriverTarget {
+    /// Builds a target. The original name, provider, class GUID and version must all be present;
+    /// a package we cannot describe completely is never removed. `date` is year, month, day.
+    #[must_use]
+    pub fn new(
+        name: DriverName,
+        original: &str,
+        provider: &str,
+        class_guid: &str,
+        version: &str,
+        date: Option<(u16, u8, u8)>,
+    ) -> Option<DriverTarget> {
+        let complete = [original, provider, class_guid, version]
+            .iter()
+            .all(|field| !field.trim().is_empty());
+        complete.then(|| DriverTarget {
+            name,
+            original: original.to_string(),
+            provider: provider.to_string(),
+            class_guid: class_guid.to_ascii_lowercase(),
+            version: version.to_string(),
+            date,
+        })
+    }
+
+    /// The name in the driver store.
+    #[must_use]
+    pub fn name(&self) -> &DriverName {
+        &self.name
+    }
+
+    /// The name the vendor gave the package.
+    #[must_use]
+    pub fn original(&self) -> &str {
+        &self.original
+    }
+
+    /// The vendor.
+    #[must_use]
+    pub fn provider(&self) -> &str {
+        &self.provider
+    }
+
+    /// The device class GUID, lowercase, with braces.
+    #[must_use]
+    pub fn class_guid(&self) -> &str {
+        &self.class_guid
+    }
+
+    /// The driver version text.
+    #[must_use]
+    pub fn version(&self) -> &str {
+        &self.version
+    }
+
+    /// The driver date as year, month, day, when it was understood.
+    #[must_use]
+    pub fn date(&self) -> Option<(u16, u8, u8)> {
+        self.date
+    }
+}
+
 /// Where the restore point stands for this run (S12).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RestorePointStatus {
@@ -187,7 +262,7 @@ pub enum ToolOp {
     /// The same, and make the remaining updates permanent (no uninstalling them afterwards).
     ResetBaseComponentStore,
     /// Remove one older driver package. Never forced, so Windows refuses a driver in use.
-    DeleteDriver(DriverName),
+    DeleteDriver(DriverTarget),
     /// Delete the oldest restore point on a drive. One at a time, never all.
     DeleteOldestRestorePoint(DriveLetter),
     /// Shrink the hibernation file; keeps Fast Startup.
@@ -262,9 +337,10 @@ impl ToolOp {
                     "/ResetBase",
                 ],
             ),
-            ToolOp::DeleteDriver(name) => {
-                ToolCommand::new(SystemTool::Pnputil, &["/delete-driver", name.as_str()])
-            }
+            ToolOp::DeleteDriver(target) => ToolCommand::new(
+                SystemTool::Pnputil,
+                &["/delete-driver", target.name().as_str()],
+            ),
             ToolOp::DeleteOldestRestorePoint(letter) => ToolCommand::new(
                 SystemTool::Vssadmin,
                 &[
@@ -320,6 +396,32 @@ impl AuthorizedTool {
     #[must_use]
     pub fn command(&self) -> ToolCommand {
         self.op.command()
+    }
+}
+
+/// Proof that the Guard approved making a restore point (S12). Opaque and not cloneable.
+#[derive(Debug)]
+pub struct AuthorizedRestorePoint(());
+
+/// Decides whether a restore point may be made now: the same conditions as running a tool
+/// (not a development build, administrator), because making one changes the system.
+pub fn authorize_restore_point(ctx: &GuardContext) -> Result<AuthorizedRestorePoint, Refusal> {
+    if !ctx.confinement.permits_system_tools() {
+        return Err(Refusal::ToolsConfined);
+    }
+    if !ctx.elevated {
+        return Err(Refusal::NeedsAdmin);
+    }
+    Ok(AuthorizedRestorePoint(()))
+}
+
+#[cfg(feature = "test-support")]
+impl AuthorizedRestorePoint {
+    /// An approval that skipped the Guard, for other crates' tests only (see
+    /// the matching constructor on the tool approval).
+    #[must_use]
+    pub fn for_test() -> AuthorizedRestorePoint {
+        AuthorizedRestorePoint(())
     }
 }
 

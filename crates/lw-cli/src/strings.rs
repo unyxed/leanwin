@@ -217,6 +217,8 @@ pub const ELEVATED_COM_PROBLEM: &str = "Warning: the restore point could not be 
 /// Warns not to close the window.
 pub const ELEVATED_DONT_CLOSE: &str =
     "Do not close this window while it runs. A cleanup can take ten minutes or more.";
+/// Heading of the figures shown before the question.
+pub const ELEVATED_FIGURES: &str = "What Windows reports right now:";
 /// The question.
 pub const ELEVATED_ASK: &str =
     "Type yes and press Enter to start. Anything else stops here and nothing is changed.";

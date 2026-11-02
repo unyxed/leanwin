@@ -143,12 +143,19 @@ pub fn plan_system(report: &SystemReport, selection: &Selection) -> SystemPlan {
     match selection.store {
         StoreChoice::Leave => {}
         choice => match &report.store {
-            Section::Ready(_) => ops.push(if choice == StoreChoice::ResetBase {
-                ToolOp::ResetBaseComponentStore
-            } else {
-                ToolOp::CleanComponentStore
-            }),
-            other => leave_out(&mut left_out, "The component store", why_not_ready(other)),
+            // The command is fixed and carries nothing seen at scan time, so a normal copy that
+            // cannot read the report may still plan it; the administrator copy shows the real
+            // figures before it asks.
+            Section::Ready(_) | Section::NeedsAdmin => {
+                ops.push(if choice == StoreChoice::ResetBase {
+                    ToolOp::ResetBaseComponentStore
+                } else {
+                    ToolOp::CleanComponentStore
+                });
+            }
+            other @ Section::Unreadable(_) => {
+                leave_out(&mut left_out, "The component store", why_not_ready(other));
+            }
         },
     }
 
@@ -184,7 +191,19 @@ pub fn plan_system(report: &SystemReport, selection: &Selection) -> SystemPlan {
                     }
                 }
             }
-            other => leave_out(&mut left_out, "Old restore points", why_not_ready(other)),
+            // Without administrator rights the list cannot be read: plan the system drive
+            // only. The fresh re-check (two or more recognised points) stays the gate.
+            Section::NeedsAdmin => match DriveLetter::parse(report.system_drive) {
+                Some(letter) => ops.push(ToolOp::DeleteOldestRestorePoint(letter)),
+                None => leave_out(
+                    &mut left_out,
+                    "Old restore points",
+                    "Windows did not say which drive it is on.",
+                ),
+            },
+            other @ Section::Unreadable(_) => {
+                leave_out(&mut left_out, "Old restore points", why_not_ready(other));
+            }
         }
     }
 
@@ -399,6 +418,22 @@ impl Doer for ExecutorDoer<'_, '_> {
     }
 }
 
+/// What the Guard knows for a system change: this build's confinement, the system folders, and
+/// whether this process is an administrator (as the caller learned from Windows).
+pub fn system_context(now: i64, elevated: bool) -> Result<GuardContext, EngineError> {
+    let layout = SystemLayout::detect().map_err(|e| EngineError::Environment(e.into()))?;
+    let protected = ProtectedList::new(&layout, &ExtraProtected::default())
+        .map_err(|e| EngineError::Environment(e.into()))?;
+    Ok(GuardContext {
+        protected,
+        confinement: build_confinement(),
+        elevated,
+        now,
+        limits: Limits::standard(),
+        large_run_confirmed: std::collections::HashSet::new(),
+    })
+}
+
 /// Everything the administrator copy of LeanWin needs to run a system plan for another user.
 ///
 /// It is built from a hand-off that already passed `handoff::parse_and_verify`. Two things are
@@ -437,18 +472,8 @@ impl ElevatedSession {
                 hresult: 0x8007_0057_u32.cast_signed(),
             }))
         })?;
-        let layout = SystemLayout::detect().map_err(|e| EngineError::Environment(e.into()))?;
-        let protected = ProtectedList::new(&layout, &ExtraProtected::default())
-            .map_err(|e| EngineError::Environment(e.into()))?;
         Ok(ElevatedSession {
-            ctx: GuardContext {
-                protected,
-                confinement: build_confinement(),
-                elevated,
-                now,
-                limits: Limits::standard(),
-                large_run_confirmed: std::collections::HashSet::new(),
-            },
+            ctx: system_context(now, elevated)?,
             profile: PathBuf::from(&verified.target.profile),
             journal_dir: PathBuf::from(local).join("LeanWin").join("journal"),
             id: session_id(now, std::process::id()),

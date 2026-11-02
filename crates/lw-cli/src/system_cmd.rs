@@ -48,7 +48,7 @@ fn plural<'a>(n: usize, one: &'a str, many: &'a str) -> &'a str {
     if n == 1 { one } else { many }
 }
 
-fn render_store(out: &mut String, section: &Section<StoreReport>) {
+pub(crate) fn render_store(out: &mut String, section: &Section<StoreReport>) {
     let _ = writeln!(out, "{}", strings::SYSTEM_STORE);
     if let Some(why) = without_reading(section) {
         return line(out, &why);
@@ -108,7 +108,7 @@ fn render_drivers(out: &mut String, section: &Section<DriverSummary>) {
     }
 }
 
-fn render_restore(out: &mut String, section: &Section<RestoreSummary>) {
+pub(crate) fn render_restore(out: &mut String, section: &Section<RestoreSummary>) {
     let _ = writeln!(
         out,
         "

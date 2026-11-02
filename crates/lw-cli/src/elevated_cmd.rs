@@ -11,7 +11,7 @@ use std::fmt::Write as _;
 use std::io::{self, BufRead, Write};
 use std::path::Path;
 
-use lw_engine::elevated::{ElevatedError, Prepared, StepInfo, open_this_pc};
+use lw_engine::elevated::{ElevatedError, Prepared, Preview, StepInfo, open_this_pc};
 use lw_engine::system_run::{RunReport, Step, StepResult};
 use lw_engine::{Done, Outcome};
 
@@ -33,6 +33,7 @@ pub fn run_command(file: &Path, com_problem: Option<&str>) -> u8 {
         com_problem,
         &mut stdin.lock(),
         &mut stdout.lock(),
+        &Prepared::preview_on_this_pc,
         &Prepared::run_on_this_pc,
     )
 }
@@ -43,9 +44,10 @@ pub fn session<R: BufRead, W: Write>(
     com_problem: Option<&str>,
     input: &mut R,
     out: &mut W,
+    preview: &dyn Fn(&Prepared) -> Preview,
     run: &dyn Fn(&Prepared) -> io::Result<RunReport>,
 ) -> u8 {
-    let code = conversation(opened, com_problem, input, out, run);
+    let code = conversation(opened, com_problem, input, out, preview, run);
     // Whatever happened, keep the window open until the user has read it.
     let _ = writeln!(out, "\n{}", strings::ELEVATED_PRESS_ENTER);
     let _ = out.flush();
@@ -59,6 +61,7 @@ fn conversation<R: BufRead, W: Write>(
     com_problem: Option<&str>,
     input: &mut R,
     out: &mut W,
+    preview: &dyn Fn(&Prepared) -> Preview,
     run: &dyn Fn(&Prepared) -> io::Result<RunReport>,
 ) -> u8 {
     let prepared = match opened {
@@ -77,6 +80,8 @@ fn conversation<R: BufRead, W: Write>(
             com_problem
         )
     );
+    let _ = write!(out, "{}", render_preview(&preview(&prepared)));
+    let _ = write!(out, "{}", render_question());
     let _ = out.flush();
     let mut answer = String::new();
     if input.read_line(&mut answer).is_err() || !answer.trim().eq_ignore_ascii_case("yes") {
@@ -126,13 +131,33 @@ pub fn render_plan(profile: &str, lines: &[StepInfo], com_problem: Option<&str>)
     if let Some(problem) = com_problem {
         let _ = writeln!(text, "\n{} {problem}", strings::ELEVATED_COM_PROBLEM);
     }
-    let _ = write!(
-        text,
+    text
+}
+
+/// The figures Windows reports right now for the areas the plan changes (read-only). Empty when
+/// the plan changes none of them.
+pub fn render_preview(preview: &Preview) -> String {
+    let mut text = String::new();
+    if preview.store.is_none() && preview.restore.is_none() {
+        return text;
+    }
+    let _ = writeln!(text, "\n{}\n", strings::ELEVATED_FIGURES);
+    if let Some(store) = &preview.store {
+        crate::system_cmd::render_store(&mut text, store);
+    }
+    if let Some(restore) = &preview.restore {
+        crate::system_cmd::render_restore(&mut text, restore);
+    }
+    text
+}
+
+/// The warning and the question.
+pub fn render_question() -> String {
+    format!(
         "\n{}\n{}\n> ",
         strings::ELEVATED_DONT_CLOSE,
         strings::ELEVATED_ASK
-    );
-    text
+    )
 }
 
 fn describe_outcome(outcome: &Outcome) -> String {

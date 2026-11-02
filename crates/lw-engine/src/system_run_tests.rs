@@ -54,6 +54,7 @@ fn report() -> SystemReport {
         pagefile: Section::Unreadable("not needed".to_string()),
         upgrade_leftovers: Section::Ready(Vec::new()),
         package_cache: Section::Ready(None),
+        system_drive: 'C',
     }
 }
 
@@ -183,16 +184,63 @@ fn reset_base_replaces_the_plain_cleanup() {
 }
 
 #[test]
-fn a_section_that_was_not_read_plans_nothing_and_says_why() {
+fn a_section_that_could_not_be_read_plans_nothing_and_says_why() {
     let mut r = report();
-    r.store = Section::NeedsAdmin;
+    r.store = Section::Unreadable("x".to_string());
     r.drivers = Section::Unreadable("x".to_string());
-    r.restore = Section::NeedsAdmin;
+    r.restore = Section::Unreadable("x".to_string());
     r.hibernation = Section::Ready(None);
     let plan = plan_system(&r, &everything());
-    assert!(plan.steps.is_empty(), "{:?}", plan.steps);
+    assert_eq!(plan.steps, vec![]);
     assert_eq!(plan.left_out.len(), 4);
     assert!(plan.left_out.iter().all(|l| !l.why.is_empty()));
+}
+
+#[test]
+fn without_administrator_rights_the_fixed_cleanups_are_still_planned() {
+    // From a normal LeanWin the component store and the restore points cannot be read, but their
+    // commands are fixed and carry no scan-time identity, so they can be planned. The
+    // administrator copy shows the figures first and re-checks before each change.
+    let mut r = report();
+    r.store = Section::NeedsAdmin;
+    r.restore = Section::NeedsAdmin;
+    r.drivers = Section::Ready(DriverSummary {
+        total: 0,
+        older: Vec::new(),
+    });
+    r.hibernation = Section::Ready(None);
+    let wanted = Selection {
+        store: StoreChoice::Clean,
+        old_restore_points: true,
+        ..everything()
+    };
+    let plan = plan_system(&r, &wanted);
+    assert_eq!(
+        plan.steps,
+        vec![
+            Step::Tool(ToolOp::DeleteOldestRestorePoint(
+                DriveLetter::parse('C').unwrap()
+            )),
+            Step::MakeRestorePoint,
+            Step::Tool(ToolOp::CleanComponentStore),
+        ]
+    );
+    // Only what has no scan-time identity: the hibernation file is readable, and it is absent.
+    assert_eq!(plan.left_out.len(), 1);
+}
+
+#[test]
+fn an_unreadable_drive_letter_never_plans_a_restore_point_deletion() {
+    let mut r = report();
+    r.restore = Section::NeedsAdmin;
+    r.system_drive = '1';
+    let wanted = Selection {
+        old_restore_points: true,
+        ..Selection::default()
+    };
+    let plan = plan_system(&r, &wanted);
+    assert_eq!(plan.steps, vec![]);
+    assert_eq!(plan.left_out.len(), 1);
 }
 
 #[test]

@@ -7,7 +7,7 @@ use std::fs;
 
 use common::fixture;
 use lw_exec::handoff_store::{
-    HandoffStoreError, MAX_HANDOFF_BYTES, consume_handoff, write_handoff,
+    HandoffStoreError, MAX_HANDOFF_BYTES, consume_handoff, discard_handoff, write_handoff,
 };
 use lw_safety::Confinement;
 
@@ -142,4 +142,26 @@ fn s16_a_build_with_no_test_roots_writes_nothing() {
         Err(HandoffStoreError::Refused(_))
     ));
     assert!(!dir.exists());
+}
+
+#[test]
+fn an_unused_hand_off_can_be_discarded_and_nothing_else_can() {
+    let f = fixture();
+    let dir = f.root_path.join("handoff");
+    let path = write_handoff(&dir, "unused-1", "x", &f.ctx.confinement).unwrap();
+    discard_handoff(&path, &f.ctx.confinement).unwrap();
+    assert!(!path.exists());
+    // Already gone is fine; a file that is not a hand-off is never touched.
+    discard_handoff(&path, &f.ctx.confinement).unwrap();
+    let other = dir.join("notes.json");
+    fs::write(&other, "keep").unwrap();
+    assert!(matches!(
+        discard_handoff(&other, &f.ctx.confinement),
+        Err(HandoffStoreError::NotAHandoffFile)
+    ));
+    assert!(other.exists());
+    // And not outside the places this build may touch (S16).
+    let elsewhere = write_handoff(&dir, "unused-2", "x", &f.ctx.confinement).unwrap();
+    assert!(discard_handoff(&elsewhere, &Confinement::for_this_build(false)).is_err());
+    assert!(elsewhere.exists());
 }

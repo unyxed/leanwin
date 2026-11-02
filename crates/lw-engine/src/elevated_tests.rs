@@ -5,6 +5,7 @@ use lw_win::WinError;
 
 use super::*;
 use crate::handoff::{Handoff, TargetUser};
+use crate::system::Section;
 
 const NOW: i64 = 140_000_000_000_000_000;
 const SID: &str = "S-1-5-21-1004336348-1177238915-682003330-1001";
@@ -282,4 +283,56 @@ fn every_error_has_a_plain_message() {
     ] {
         assert!(e.to_string().len() > 10, "{e:?}");
     }
+}
+
+// ---- the figures shown before the question ----
+
+/// Answers the two admin-only questions with the real captured outputs and remembers them.
+struct Captured(std::cell::RefCell<Vec<lw_safety::QueryOp>>);
+
+impl lw_exec::Spawner for Captured {
+    fn run(&self, launch: &lw_exec::Launch) -> std::io::Result<lw_exec::RawRun> {
+        let (query, text) = [
+            (
+                lw_safety::QueryOp::ComponentStore,
+                include_str!("../../../tests/fixtures/tools/dism-analyze-store.en.txt"),
+            ),
+            (
+                lw_safety::QueryOp::ShadowStorage,
+                include_str!("../../../tests/fixtures/tools/vss-shadowstorage.en.txt"),
+            ),
+            (
+                lw_safety::QueryOp::ShadowCopies,
+                include_str!("../../../tests/fixtures/tools/vss-shadows.en.txt"),
+            ),
+        ]
+        .into_iter()
+        .find(|(q, _)| q.command() == *launch.command())
+        .expect("the preview asks only the read-only report questions");
+        self.0.borrow_mut().push(query);
+        Ok(lw_exec::RawRun {
+            exit_code: Some(0),
+            output: text.as_bytes().to_vec(),
+        })
+    }
+}
+
+#[test]
+fn the_preview_reads_only_what_the_plan_changes() {
+    let f = fixture();
+    f.opt_in(&["system.component-store", "system.restore-points"]);
+    let c = ToolOp::DeleteOldestRestorePoint(DriveLetter::parse('C').unwrap());
+
+    let only_store = f.handoff(&[ToolOp::CleanComponentStore], NOW);
+    let spawner = Captured(std::cell::RefCell::new(Vec::new()));
+    let preview = f.open(&only_store, true).unwrap().preview(&spawner);
+    assert!(matches!(preview.store, Some(Section::Ready(_))));
+    assert!(preview.restore.is_none());
+    assert_eq!(*spawner.0.borrow(), [lw_safety::QueryOp::ComponentStore]);
+
+    let both = f.handoff(&[ToolOp::CleanComponentStore, c], NOW);
+    let spawner = Captured(std::cell::RefCell::new(Vec::new()));
+    let preview = f.open(&both, true).unwrap().preview(&spawner);
+    assert!(matches!(preview.store, Some(Section::Ready(_))));
+    assert!(matches!(preview.restore, Some(Section::Ready(_))));
 }

@@ -1,8 +1,9 @@
 use std::cell::Cell;
 use std::io::Cursor;
 
-use lw_engine::elevated::open_with;
+use lw_engine::elevated::{Preview, open_with};
 use lw_engine::handoff::{Handoff, TargetUser};
+use lw_engine::system::Section;
 use lw_safety::{Confinement, ToolOp, canonicalize};
 use lw_testkit::TestRoot;
 
@@ -93,9 +94,25 @@ fn converse(
     typed: &str,
     run: &dyn Fn(&Prepared) -> io::Result<RunReport>,
 ) -> (u8, String) {
+    converse_with(opened, typed, &|_| no_preview(), run)
+}
+
+fn no_preview() -> Preview {
+    Preview {
+        store: None,
+        restore: None,
+    }
+}
+
+fn converse_with(
+    opened: Result<Prepared, ElevatedError>,
+    typed: &str,
+    preview: &dyn Fn(&Prepared) -> Preview,
+    run: &dyn Fn(&Prepared) -> io::Result<RunReport>,
+) -> (u8, String) {
     let mut input = Cursor::new(typed.as_bytes().to_vec());
     let mut out = Vec::new();
-    let code = session(opened, None, &mut input, &mut out, run);
+    let code = session(opened, None, &mut input, &mut out, preview, run);
     (code, String::from_utf8(out).unwrap())
 }
 
@@ -108,8 +125,32 @@ fn the_plan_is_shown_in_plain_words_before_anything_is_asked() {
     assert!(text.contains("1. Make a Windows restore point first"));
     assert!(text.contains("2. Windows component store"));
     assert!(text.contains("Not yet verified on a real PC"));
+    // The plan is only the list; the question comes after the figures.
+    assert!(!text.contains("Type yes"));
+}
+
+#[test]
+fn the_figures_come_after_the_plan_and_before_the_question() {
+    let (_root, prepared) = prepared();
+    let (_code, text) = converse_with(
+        Ok(prepared),
+        "no\n\n",
+        &|_| Preview {
+            store: Some(Section::Unreadable("the store figure".to_string())),
+            restore: Some(Section::NeedsAdmin),
+        },
+        &|_| Err(io::Error::other("must not run")),
+    );
+    let plan = text.find("It will do these things").unwrap();
+    let figures = text.find("the store figure").unwrap();
+    let question = text.find("Type yes").unwrap();
+    assert!(plan < figures && figures < question, "{text}");
     assert!(text.contains("Do not close this window"));
-    assert!(text.ends_with("> "));
+    assert!(text.contains("What Windows reports right now"));
+    assert!(
+        text.trim_end()
+            .ends_with("Press Enter to close this window.")
+    );
 }
 
 #[test]

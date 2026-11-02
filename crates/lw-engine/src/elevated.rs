@@ -31,6 +31,7 @@ use lw_win::WinError;
 use crate::clean::build_confinement;
 use crate::handoff::{HandoffError, TargetUser, Verified, parse_and_verify};
 use crate::now_filetime;
+use crate::system::{RestoreSummary, Section, StoreReport, restore_section, store_section};
 use crate::system_run::{
     ElevatedSession, ExecutorDoer, RunReport, Step, drive, order_steps, system_rule_meta,
 };
@@ -89,6 +90,16 @@ pub struct StepInfo {
     pub effect: Option<String>,
     /// True while the rule has not been verified on a real PC (decision D22).
     pub unverified: bool,
+}
+
+/// Read-only figures for the changes that a normal copy plans without them (it cannot read
+/// these two areas), shown in the administrator window before the question.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Preview {
+    /// The component store report, when the plan cleans it.
+    pub store: Option<Section<StoreReport>>,
+    /// The restore points, when the plan deletes one.
+    pub restore: Option<Section<RestoreSummary>>,
 }
 
 /// A hand-off that passed every check, ready to be shown and then run.
@@ -222,6 +233,42 @@ impl Prepared {
                 }
             })
             .collect()
+    }
+
+    /// Asks Windows (read-only) for the figures behind the changes in this plan, so the user
+    /// sees them before the question. Only the areas the plan changes are read.
+    #[must_use]
+    pub fn preview(&self, spawner: &dyn Spawner) -> Preview {
+        let changes = |wanted: fn(&ToolOp) -> bool| {
+            self.steps
+                .iter()
+                .any(|s| matches!(s, Step::Tool(op) if wanted(op)))
+        };
+        let store = changes(|op| {
+            matches!(
+                op,
+                ToolOp::CleanComponentStore | ToolOp::ResetBaseComponentStore
+            )
+        })
+        .then(|| store_section(spawner));
+        let restore = changes(|op| matches!(op, ToolOp::DeleteOldestRestorePoint(_)))
+            .then(|| restore_section(spawner));
+        Preview { store, restore }
+    }
+
+    /// The same, with Windows' real tools (read-only questions only).
+    #[must_use]
+    pub fn preview_on_this_pc(&self) -> Preview {
+        match lw_exec::SystemSpawner::new() {
+            Ok(spawner) => self.preview(&spawner),
+            Err(e) => {
+                let why = format!("Windows' system folder is unknown ({e}).");
+                Preview {
+                    store: Some(Section::Unreadable(why.clone())),
+                    restore: Some(Section::Unreadable(why)),
+                }
+            }
+        }
     }
 
     /// The rule behind a change, with the mode the user's settings give it.

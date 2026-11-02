@@ -80,6 +80,9 @@ pub struct SystemReport {
     pub upgrade_leftovers: Section<Vec<(String, u64)>>,
     /// Size of the installer package cache; `None` when there is none.
     pub package_cache: Section<Option<u64>>,
+    /// The drive Windows is installed on (the only one a restore point deletion is planned for
+    /// without administrator rights).
+    pub system_drive: char,
 }
 
 /// Where things are on this PC.
@@ -147,6 +150,7 @@ pub fn gather(
         pagefile: pagefile_section(fs, drive),
         upgrade_leftovers: leftovers_section(fs, drive, &left),
         package_cache: measured(fs, &format!("{}\\Package Cache", paths.program_data)),
+        system_drive: drive,
     }
 }
 
@@ -156,7 +160,7 @@ fn answer(spawner: &dyn Spawner, query: QueryOp) -> Result<String, String> {
         .map_err(|_| "Windows' tool could not be started.".to_string())
 }
 
-fn store_section(spawner: &dyn Spawner) -> Section<StoreReport> {
+pub(crate) fn store_section(spawner: &dyn Spawner) -> Section<StoreReport> {
     match answer(spawner, QueryOp::ComponentStore) {
         Ok(text) => parse_store_report(&text)
             .map_or_else(|e| Section::Unreadable(e.to_string()), Section::Ready),
@@ -178,7 +182,7 @@ fn drivers_section(spawner: &dyn Spawner) -> Section<DriverSummary> {
     }
 }
 
-fn restore_section(spawner: &dyn Spawner) -> Section<RestoreSummary> {
+pub(crate) fn restore_section(spawner: &dyn Spawner) -> Section<RestoreSummary> {
     let (storage_text, copies_text) = match (
         answer(spawner, QueryOp::ShadowStorage),
         answer(spawner, QueryOp::ShadowCopies),

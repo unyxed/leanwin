@@ -110,6 +110,24 @@ pub fn write_handoff(
     Ok(path)
 }
 
+/// Removes a hand-off file that was written but not used (the user declined the consent prompt).
+/// Only a file with the hand-off name, only where this build may touch. A file that is already
+/// gone is fine.
+pub fn discard_handoff(path: &Path, confinement: &Confinement) -> Result<(), HandoffStoreError> {
+    let is_handoff = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .is_some_and(is_handoff_name);
+    if !is_handoff {
+        return Err(HandoffStoreError::NotAHandoffFile);
+    }
+    check_confined(path, confinement)?;
+    match fs::remove_file(path) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => Err(HandoffStoreError::Io(e)),
+        _ => Ok(()),
+    }
+}
+
 /// Reads a hand-off file and removes it, so it can be used once. A file that is too large, or
 /// that cannot be removed after reading, is an error and nothing is returned.
 pub fn consume_handoff(

@@ -15,28 +15,28 @@
     },
     {
       "id": "dism",
-      "when": "\\bdism(\\.exe)?\\b",
+      "when": "(?<![\\w.-])dism(?:\\.exe)?(?=$|[\\s\"'`;|&)/])",
       "block": ".",
       "unless": "^(?!.*/(StartComponentCleanup|ResetBase|Set-|Remove-|Add-|Enable-|Disable-|Apply-|RestoreHealth|Revert|Cleanup-Mountpoints|Commit|Unmount|Mount)).*/(AnalyzeComponentStore|Get-[A-Za-z]+|\\?)",
       "reason": "Only read-only DISM queries (/AnalyzeComponentStore, /Get-*) are allowed on the host."
     },
     {
       "id": "pnputil",
-      "when": "\\bpnputil(\\.exe)?\\b",
+      "when": "(?<![\\w.-])pnputil(?:\\.exe)?(?=$|[\\s\"'`;|&)/])",
       "block": ".",
       "unless": "^(?!.*/(delete|add|install|remove|disable|enable|restart|scan|export)).*/enum-",
       "reason": "Only `pnputil /enum-*` is allowed on the host."
     },
     {
       "id": "vssadmin",
-      "when": "\\bvssadmin(\\.exe)?\\b",
+      "when": "(?<![\\w.-])vssadmin(?:\\.exe)?(?=$|[\\s\"'`;|&)/])",
       "block": ".",
       "unless": "^(?!.*\\b(delete|resize|create|add|revert)\\b).*\\blist\\b",
       "reason": "Only `vssadmin list ...` is allowed on the host."
     },
     {
       "id": "powercfg",
-      "when": "\\bpowercfg(\\.exe)?\\b",
+      "when": "(?<![\\w.-])powercfg(?:\\.exe)?(?=$|[\\s\"'`;|&)/])",
       "block": ".",
       "unless": "^(?!.*(/|-)(h|hibernate|change|x|setactive|s|import|delete|d|duplicatescheme|setacvalueindex|setdcvalueindex)\\b).*(/|-)(a|availablesleepstates|q|query|l|list|getactivescheme)\\b",
       "reason": "Only read-only powercfg queries (/a, /q, /l, /getactivescheme) are allowed on the host."

@@ -119,7 +119,7 @@ const KIB: u64 = 1024;
 const GIB: u64 = KIB * KIB * KIB;
 
 /// "21.32 GB", "512.00 MB", "3 KB", "0 bytes" (binary units, as DISM prints them).
-fn parse_size(text: &str) -> Result<u64, StoreReportError> {
+pub(crate) fn parse_size(text: &str) -> Result<u64, StoreReportError> {
     let mut parts = text.split_whitespace();
     let (Some(number), Some(unit), None) = (parts.next(), parts.next(), parts.next()) else {
         return Err(StoreReportError::BadFigure);

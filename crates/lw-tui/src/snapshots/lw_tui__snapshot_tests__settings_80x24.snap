@@ -9,7 +9,7 @@ expression: render(&d.app)
 │ 3 History  ││ [mod ] Crash dumps                       Off [Ask]             │
 │>4 Settings ││ [safe] NVIDIA shader cache               Off [Ask] Auto        │
 │ 5 Analyze  ││ [safe] AMD shader cache                  [Off]                 │
-│            ││ [safe] Microsoft Edge cache              Off [Ask]             │
+│ 6 System   ││ [safe] Microsoft Edge cache              Off [Ask]             │
 │            ││ Undo store keeps things 7 days  (+ / - to change, 1 to 90)     │
 │            ││ Protected: D:\Games                                            │
 │            ││ Remembered: C:\Users\testuser\AppData\Roaming\OtherTool\Code Ca│

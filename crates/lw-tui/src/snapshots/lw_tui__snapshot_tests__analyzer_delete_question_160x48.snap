@@ -9,7 +9,7 @@ expression: render(&d.app)
 │ 3 History  │┌ C:\Users\testuser ───────────────────────────────────────────────────────────────────────────────────────┐┌ About this ────────────────────────┐
 │ 4 Settings ││ #########-  99%    3.4 GiB        2      Videos\                                                         ││Videos                              │
 │>5 Analyze  ││ ----------   0%    8.0 MiB        1      Documents\                                                      ││C:\Users\testuser\Videos            │
-│            ││ ----------   0%    4.0 KiB        1      notes.txt                                                       ││                                    │
+│ 6 System   ││ ----------   0%    4.0 KiB        1      notes.txt                                                       ││                                    │
 │            ││                                                                                                          ││On disk: 3.4 GiB                    │
 │            ││                                                                                                          ││Size: 3.4 GiB                       │
 │            ││                                                                                                          ││Files inside: 2                     │

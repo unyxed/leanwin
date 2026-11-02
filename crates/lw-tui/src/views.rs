@@ -18,6 +18,7 @@ use crate::strings as s;
 use crate::theme::tier_badge;
 
 mod analyzer;
+mod system;
 
 const SIDEBAR_WIDTH: u16 = 14;
 const DETAIL_WIDTH: u16 = 38;
@@ -52,6 +53,7 @@ pub fn draw(app: &App, frame: &mut Frame) {
         Screen::History => draw_history(app, frame, main),
         Screen::Settings => draw_settings(app, frame, main),
         Screen::Analyzer => analyzer::draw_analyzer(app, frame, main),
+        Screen::System => system::draw_system(app, frame, main),
     }
     draw_footer(app, frame, footer);
     if let Some(overlay) = &app.overlay {
@@ -83,6 +85,7 @@ fn title_of(screen: Screen) -> &'static str {
         Screen::History => "History and undo store",
         Screen::Settings => "Settings",
         Screen::Analyzer => "Analyzer: where the space went",
+        Screen::System => "System: Windows storage",
     }
 }
 
@@ -131,6 +134,7 @@ fn draw_sidebar(app: &App, frame: &mut Frame, area: Rect) {
             Screen::Clean => s::SIDEBAR_CLEAN,
             Screen::History => s::SIDEBAR_HISTORY,
             Screen::Analyzer => s::SIDEBAR_ANALYZE,
+            Screen::System => s::SIDEBAR_SYSTEM,
             _ => s::SIDEBAR_SETTINGS,
         };
         let marker = if *screen == active { ">" } else { " " };
@@ -162,6 +166,7 @@ fn hints_for(app: &App) -> &'static str {
             "Enter clean safe  a analyze  r rescan  h history  v undo store  f free  q quit"
         }
         Screen::Analyzer => analyzer::hints(app),
+        Screen::System => system::hints(app),
         Screen::Clean => {
             "Space tick  a all  n none  c plan  m mode  R remember  Enter about  / filter  ? help"
         }
@@ -954,6 +959,8 @@ fn draw_history(app: &App, frame: &mut Frame, main: Rect) {
                     "interrupted"
                 } else if x.refused + x.failed > 0 {
                     "partly done"
+                } else if x.windows_changes > 0 {
+                    "Windows cleanup done"
                 } else {
                     "done"
                 };
@@ -1036,17 +1043,26 @@ fn draw_settings(app: &App, frame: &mut Frame, main: Rect) {
         lines.push(match row {
             SettingsRow::Rule(i) => {
                 let r = &overview.rules[*i];
-                let modes: Vec<String> = r
-                    .allowed
-                    .iter()
-                    .map(|m| {
-                        if *m == r.mode {
-                            format!("[{}]", s::mode_word(*m))
-                        } else {
-                            s::mode_word(*m).to_string()
-                        }
-                    })
-                    .collect();
+                let modes: Vec<String> = if r.can_opt_in {
+                    // Shipped off because it is not yet verified on a real PC; `m` switches it
+                    // on (after a question) or off again.
+                    vec![if r.opted_in {
+                        "[on: asks first]".to_string()
+                    } else {
+                        "[off]  m: switch on (not yet verified)".to_string()
+                    }]
+                } else {
+                    r.allowed
+                        .iter()
+                        .map(|m| {
+                            if *m == r.mode {
+                                format!("[{}]", s::mode_word(*m))
+                            } else {
+                                s::mode_word(*m).to_string()
+                            }
+                        })
+                        .collect()
+                };
                 Line::from(vec![
                     Span::raw(" "),
                     Span::styled(tier_badge(r.tier), app.theme.tier(r.tier)),

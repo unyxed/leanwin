@@ -9,7 +9,7 @@ expression: render(&d.app)
 │ 3 History  │└────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 │ 4 Settings │┌ Can be cleaned ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
 │ 5 Analyze  ││[safe] Safe                    3.9 GiB one step: Enter                                                                                          │
-│            ││[mod ] Needs your review       3.0 MiB go to Clean                                                                                              │
+│ 6 System   ││[mod ] Needs your review       3.0 MiB go to Clean                                                                                              │
 │            ││[sys ] Windows system              0 B later version                                                                                            │
 │            ││Together 3.9 GiB. This was a look only; nothing was changed.                                                                                    │
 │            │└────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘

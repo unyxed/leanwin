@@ -9,7 +9,7 @@ expression: render(&d.app)
 │ 3 History  │┌ The 8 biggest files ─────────────────────────────────────────────────────────────────────────────────────┐┌ About this ────────────────────────┐
 │ 4 Settings ││    3.0 GiB      C:\Users\testuser\Videos\holiday.mkv                                                     ││holiday.mkv                         │
 │>5 Analyze  ││    2.0 GiB  [P] C:\pagefile.sys                                                                          ││C:\Users\testuser…deos\holiday.mkv  │
-│            ││  600.0 MiB  [P] C:\Windows\System32\big.dll                                                              ││                                    │
+│ 6 System   ││  600.0 MiB  [P] C:\Windows\System32\big.dll                                                              ││                                    │
 │            ││  400.0 MiB      C:\Users\testuser\Videos\clip.mp4                                                        ││On disk: 3.0 GiB                    │
 │            ││   90.0 MiB  [P] C:\Program Files\Tool\tool.exe                                                           ││Size: 3.0 GiB                       │
 │            ││   20.0 MiB  [P] C:\Windows\Logs\setup.log                                                                ││                                    │

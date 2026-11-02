@@ -9,7 +9,7 @@ expression: render(&d.app)
 │ 3 History  ││ [x] [safe] Thumbnail cache                 30  213.0 MiB  Ask  │
 │ 4 Settings ││ Crash dumps                                                    │
 │ 5 Analyze  ││ [x] [mod ] Crash dumps                     10    3.0 MiB  Ask  │
-│            ││ Shader caches                                                  │
+│ 6 System   ││ Shader caches                                                  │
 │            ││ [x] [safe] NVIDIA shader cache            184    3.4 GiB  Ask  │
 │            ││     [safe] AMD shader cache                off in this version │
 │            ││ Browsers and apps                                              │

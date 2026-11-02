@@ -9,7 +9,7 @@ expression: render(&d.app)
 │ 3 History  │2.0 GiB of that needs administrator rights to see (file table,
 │ 4 Settings │shadow copies, other users' folders).
 │>5 A┌ Move this to the undo store? ──────────────────────────────────────┐────┐
-│    │2 files in C:\Users\testuser\Videos                                 │    │
+│ 6 S│2 files in C:\Users\testuser\Videos                                 │    │
 │    │They take 3.0 GiB on disk.                                          │    │
 │    │                                                                    │    │
 │    │Nothing is deleted. The files move to LeanWin's undo store and stay │    │

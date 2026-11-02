@@ -18,7 +18,7 @@ use lw_engine::{
 };
 
 use crate::backend::{Backend, RunJob, SettingsChange};
-use crate::model::{AnalyzeProgress, Library, Overview, RuleInfo};
+use crate::model::{AnalyzeProgress, Library, Overview, RuleInfo, SystemAction, SystemView};
 
 /// Where a run gets its journal, undo store and Guard context.
 pub trait RuntimeSource: Send + Sync {
@@ -56,6 +56,8 @@ pub struct RealBackend {
     catalog: Catalog,
     env: Mutex<Environment>,
     runtimes: Box<dyn RuntimeSource>,
+    /// The latest system report, kept so a cleanup is planned from exactly what was shown.
+    report: Mutex<Option<lw_engine::system::SystemReport>>,
 }
 
 impl RealBackend {
@@ -78,6 +80,7 @@ impl RealBackend {
             catalog,
             env: Mutex::new(env),
             runtimes,
+            report: Mutex::new(None),
         }
     }
 
@@ -111,6 +114,8 @@ impl RealBackend {
                     quarantines: rule.tier != Tier::Safe
                         && (rule.quarantine_optout_reason.is_none() || rule.quarantine),
                     apps_closed: rule.apps_closed.clone(),
+                    can_opt_in: lw_engine::can_opt_in_unverified(rule),
+                    opted_in: env.settings.is_opted_in(rule),
                 }
             })
             .collect();
@@ -285,6 +290,55 @@ impl Backend for RealBackend {
         }
     }
 
+    fn system(&self) -> Result<SystemView, String> {
+        let report = lw_engine::system::report_this_pc()?;
+        let env = self.env()?;
+        let view = crate::system_view::build_view(
+            &report,
+            &self.catalog,
+            &env.settings,
+            lw_engine::is_elevated(),
+        );
+        *self
+            .report
+            .lock()
+            .map_err(|_| "The report is unavailable.".to_string())? = Some(report);
+        Ok(view)
+    }
+
+    fn start_system_cleanup(&self, action: SystemAction) -> Result<String, String> {
+        use lw_engine::system_run::{HibernationChoice, Selection, StoreChoice, plan_system};
+        let report = self
+            .report
+            .lock()
+            .map_err(|_| "The report is unavailable.".to_string())?
+            .clone()
+            .ok_or_else(|| "Read the reports first (press r).".to_string())?;
+        let mut selection = Selection::default();
+        match action {
+            SystemAction::StoreClean => selection.store = StoreChoice::Clean,
+            SystemAction::StoreResetBase => selection.store = StoreChoice::ResetBase,
+            SystemAction::OlderDrivers => selection.older_drivers = true,
+            SystemAction::OldRestorePoints => selection.old_restore_points = true,
+            SystemAction::HibernationReduced => selection.hibernation = HibernationChoice::Reduced,
+            SystemAction::HibernationOff => selection.hibernation = HibernationChoice::Off,
+        }
+        let plan = plan_system(&report, &selection);
+        if plan.steps.is_empty() {
+            return Err(plan.left_out.first().map_or_else(
+                || "There is nothing to do.".to_string(),
+                |l| format!("{}: {}", l.what, l.why),
+            ));
+        }
+        let env = self.env()?;
+        lw_engine::system_launch::launch(&plan.steps, &env, &self.catalog)
+            .map(|_| {
+                "The administrator window is opening. Follow it there; press r here afterwards."
+                    .to_string()
+            })
+            .map_err(|e| e.to_string())
+    }
+
     fn change(&self, change: SettingsChange) -> Result<Overview, String> {
         let mut guard = self.env.lock().map_err(|_| {
             "LeanWin's settings are unavailable (an earlier step failed).".to_string()
@@ -292,6 +346,9 @@ impl Backend for RealBackend {
         let settings = match change {
             SettingsChange::Mode { rule, mode } => {
                 lw_engine::set_mode(&self.catalog, &guard, &rule, mode)
+            }
+            SettingsChange::OptIn { rule, on } => {
+                lw_engine::set_unverified_optin(&self.catalog, &guard, &rule, on)
             }
             SettingsChange::Days(days) => lw_engine::set_quarantine_days(&guard, days),
             SettingsChange::Exclude(path) => lw_engine::add_exclusion(&guard, &path),

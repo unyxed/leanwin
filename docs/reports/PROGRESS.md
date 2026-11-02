@@ -86,7 +86,13 @@ Since the state below: `lw-engine::system` (read-only `SystemReport`, injected `
   deletion are planned blind; the elevated window shows the figures first via `Prepared::preview`); `lw-engine::system_launch`
   (`launch(steps, env, catalog)`: rules on, exact hand-off text verified, written, `lw_exec::elevate::start_elevated_copy`,
   unused file discarded); `system_context` shared.
-- Step 4 PART 2 (TO DO, TUI): (a) `RuleInfo.can_opt_in/opted_in`, `SettingsChange::OptIn{rule,on}`, Settings `m` on such a
+- Step 4 DONE (PART 2 below was the plan; all of it is built except the progress line): Settings `m` on an unverified system
+  rule asks y/n (turning off asks nothing); `Backend::system()` / `start_system_cleanup`; `Screen::System` (sidebar key 6; `Enter`
+  details, `s` start the administrator window, `r` read again); `lw-tui/src/system_view.rs` words the report and pairs each
+  action with its rule + exact command (`lw_engine::system_run::*_command_line`); History counts `windows_changes` and
+  `restore_points`. Snapshots re-approved (sidebar line). KNOWN LIMITATION for M5.md: the elevated window prints no progress for
+  long cleanups (PRODUCT 4.4 asked for a bar or elapsed time); it only says "do not close this window".
+- (plan, kept for reference) Step 4 PART 2: (a) `RuleInfo.can_opt_in/opted_in`, `SettingsChange::OptIn{rule,on}`, Settings `m` on such a
   rule asks y/n "not yet verified on a real PC" (turning off asks nothing); (b) `Backend::system()` -> `SystemView` (model.rs,
   made-up values in tests) and `Backend::start_system_cleanup(action)` (real: keep last `SystemReport` in a Mutex, `plan_system`
   with a `Selection`, then `system_launch::launch`); (c) Screen::System in the sidebar (key 6; all snapshots change by the

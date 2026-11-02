@@ -314,6 +314,59 @@ pub fn system_rule_meta(catalog: &Catalog, settings: &Settings, op: &ToolOp) -> 
     })
 }
 
+/// The exact command line of a change, with the tool's full path, as it will be started. For
+/// showing to the user; the Executor builds the real one from the same operation.
+#[must_use]
+pub fn command_line(op: &ToolOp) -> String {
+    let command = op.command();
+    let folder = lw_win::known::known_folder(lw_win::known::KnownFolder::System).ok();
+    let program = match folder {
+        Some(dir) => format!(
+            "{}\\{}",
+            dir.trim_end_matches('\\'),
+            command.tool().exe_name()
+        ),
+        None => command.tool().exe_name().to_string(),
+    };
+    std::iter::once(program)
+        .chain(command.args().iter().cloned())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// The command line the component store cleanup will run, for showing.
+#[must_use]
+pub fn store_command_line(reset_base: bool) -> String {
+    command_line(&if reset_base {
+        ToolOp::ResetBaseComponentStore
+    } else {
+        ToolOp::CleanComponentStore
+    })
+}
+
+/// The command line for removing one older driver package, for showing. `None` when the package
+/// cannot be described completely (such a package is never removed).
+#[must_use]
+pub fn driver_command_line(package: &DriverPackage) -> Option<String> {
+    target_of(package).map(|t| command_line(&ToolOp::DeleteDriver(t)))
+}
+
+/// The command line for deleting the oldest restore point on `drive`, for showing.
+#[must_use]
+pub fn restore_point_command_line(drive: char) -> Option<String> {
+    DriveLetter::parse(drive).map(|d| command_line(&ToolOp::DeleteOldestRestorePoint(d)))
+}
+
+/// The command line for the hibernation file (`off`, or make it smaller), for showing.
+#[must_use]
+pub fn hibernation_command_line(off: bool) -> String {
+    command_line(&if off {
+        ToolOp::HibernateOff
+    } else {
+        ToolOp::HibernateReduced
+    })
+}
+
 /// What became of one step.
 #[derive(Debug)]
 pub enum StepResult {

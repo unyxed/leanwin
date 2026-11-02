@@ -20,11 +20,12 @@ use ratatui::crossterm::event::{
 use ratatui::layout::Rect;
 
 use crate::backend::{RunJob, SettingsChange};
-use crate::model::{AnalyzeProgress, Library, Overview, RuleInfo};
+use crate::model::{AnalyzeProgress, Library, Overview, RuleInfo, SystemAction, SystemView};
 use crate::strings as s;
 use crate::theme::Theme;
 
 mod analyzer;
+mod system;
 
 pub use analyzer::{AnalyzerTab, AnalyzerView};
 
@@ -52,15 +53,18 @@ pub enum Screen {
     Settings,
     /// Where the space went.
     Analyzer,
+    /// Windows-managed storage: component store, drivers, restore points, hibernation.
+    System,
 }
 
 /// The screens in the sidebar.
-pub const SIDEBAR: [Screen; 5] = [
+pub const SIDEBAR: [Screen; 6] = [
     Screen::Home,
     Screen::Clean,
     Screen::History,
     Screen::Settings,
     Screen::Analyzer,
+    Screen::System,
 ];
 
 /// Something loaded in the background.
@@ -125,6 +129,10 @@ pub enum Reply {
     Analyzed(Result<Arc<Analysis>, String>),
     /// What moving the analyzer pick would do.
     DeletePlan(Result<DeletePlan, String>),
+    /// The Windows storage reports.
+    System(Result<SystemView, String>),
+    /// The administrator window was started (or could not be).
+    SystemStarted(Result<String, String>),
 }
 
 /// An input to the app.
@@ -178,6 +186,10 @@ pub enum Cmd {
     Analyze(String),
     /// Plan moving something picked in the analyzer to the undo store.
     PlanDelete(String),
+    /// Read the Windows storage reports.
+    LoadSystem,
+    /// Start the administrator window for a system cleanup.
+    StartSystem(SystemAction),
     /// Leave the program.
     Quit,
 }
@@ -217,6 +229,8 @@ pub enum ConfirmAction {
     FreeItems(Vec<(String, u64)>),
     /// Move the analyzer pick to the undo store.
     DeletePicked,
+    /// Switch on a Windows cleanup that is not yet verified on a real PC (rule id).
+    OptIn(String),
 }
 
 /// What the text box is for.
@@ -449,6 +463,10 @@ pub struct App {
     pub settings_cursor: usize,
     /// Analyzer state.
     pub analyzer: AnalyzerView,
+    /// The Windows storage reports.
+    pub system: Load<SystemView>,
+    /// Cursor on the System screen.
+    pub system_cursor: usize,
     /// Set when the program should end.
     pub quit: bool,
     /// Click targets recorded by the last draw.
@@ -483,6 +501,8 @@ impl App {
             history: HistoryView::default(),
             settings_cursor: 0,
             analyzer: AnalyzerView::default(),
+            system: Load::Idle,
+            system_cursor: 0,
             quit: false,
             hits: RefCell::new(Vec::new()),
             startup_purge: StartupPurge::NotYet,
@@ -669,9 +689,13 @@ impl App {
                 self.clean.found_selected.retain(|p| known.contains(p));
             }
             Reply::Library(r) => self.library = ready_or_failed(r),
+            Reply::System(r) => {
+                self.system = ready_or_failed(r);
+                self.system_cursor = self.system_cursor.min(self.system_len().saturating_sub(1));
+            }
+            Reply::SystemStarted(Ok(message)) => self.toast = Some(message),
             Reply::Plan(Ok(plan)) => self.open_plan(PlanKind::Rules(plan)),
             Reply::PlanFound(Ok(plan)) => self.open_plan(PlanKind::Found(plan)),
-            Reply::Plan(Err(e)) | Reply::PlanFound(Err(e)) => self.toast = Some(e),
             Reply::Progress(p) => {
                 if let Some(run) = &mut self.run {
                     run.progress = Some(p);
@@ -715,7 +739,12 @@ impl App {
                 self.startup_purge = StartupPurge::Done;
                 let _ = e;
             }
-            Reply::Restored(Err(e)) | Reply::Purged(Err(e)) | Reply::Changed(Err(e)) => {
+            Reply::Plan(Err(e))
+            | Reply::PlanFound(Err(e))
+            | Reply::SystemStarted(Err(e))
+            | Reply::Restored(Err(e))
+            | Reply::Purged(Err(e))
+            | Reply::Changed(Err(e)) => {
                 self.toast = Some(e);
             }
             Reply::Purged(Ok(report)) if self.startup_purge == StartupPurge::Asked => {
@@ -739,6 +768,10 @@ impl App {
             Reply::Analyzed(r) => self.on_analyzed(r),
             Reply::DeletePlan(r) => self.on_delete_plan(r),
             Reply::Changed(Ok(overview)) => {
+                // A switch in Settings changes what the System screen may start.
+                if !self.system.is_loading() {
+                    self.system = Load::Idle;
+                }
                 self.overview = Load::Ready(overview);
                 self.toast = Some(s::SAVED.to_string());
                 self.scan = Load::Loading;
@@ -881,7 +914,7 @@ impl App {
         if self.focus == Focus::Sidebar {
             return self.on_sidebar_key(key);
         }
-        if let KeyCode::Char(c @ '1'..='5') = key.code
+        if let KeyCode::Char(c @ '1'..='6') = key.code
             && !matches!(self.screen, Screen::Run)
         {
             let n = usize::from(c as u8 - b'1');
@@ -896,6 +929,7 @@ impl App {
             Screen::History => self.history_key(key),
             Screen::Settings => self.settings_key(key),
             Screen::Analyzer => self.analyzer_key(key),
+            Screen::System => self.system_key(key),
         }
     }
 
@@ -924,6 +958,10 @@ impl App {
         if screen == Screen::History && !self.library.is_loading() {
             self.library = Load::Loading;
             return vec![Cmd::LoadLibrary];
+        }
+        if screen == Screen::System && matches!(self.system, Load::Idle | Load::Failed(_)) {
+            self.system = Load::Loading;
+            return vec![Cmd::LoadSystem];
         }
         Vec::new()
     }
@@ -1111,6 +1149,21 @@ impl App {
             .iter()
             .position(|m| *m == rule.mode)
             .unwrap_or(0);
+        if rule.can_opt_in {
+            if rule.opted_in {
+                // Switching off is always safe: no question.
+                return vec![Cmd::Change(SettingsChange::OptIn {
+                    rule: rule.id.clone(),
+                    on: false,
+                })];
+            }
+            self.overlay = Some(Overlay::Confirm(Confirm {
+                title: s::OPT_IN_TITLE.to_string(),
+                body: s::opt_in_body(&rule.name),
+                action: ConfirmAction::OptIn(rule.id.clone()),
+            }));
+            return Vec::new();
+        }
         let next = rule.allowed[(at + 1) % rule.allowed.len()];
         if next == rule.mode {
             self.toast = Some(s::ONLY_ONE_MODE.to_string());
@@ -1184,6 +1237,7 @@ impl App {
                 self.settings_cursor = row.min(self.settings_rows().len().saturating_sub(1));
             }
             Screen::Analyzer => self.analyzer_set(row),
+            Screen::System => self.system_set(row),
             _ => {}
         }
     }
@@ -1232,6 +1286,7 @@ impl App {
                     step(self.settings_cursor, delta, self.settings_rows().len());
             }
             Screen::Analyzer => self.analyzer_move(delta),
+            Screen::System => self.system_move(delta),
             _ => {}
         }
     }
@@ -1661,6 +1716,9 @@ impl App {
                 Some(plan) => self.begin_run(RunJob::Delete(plan), true),
                 None => Vec::new(),
             },
+            ConfirmAction::OptIn(rule) => {
+                vec![Cmd::Change(SettingsChange::OptIn { rule, on: true })]
+            }
             ConfirmAction::PurgeAll => vec![Cmd::Purge(PurgeScope::All)],
             ConfirmAction::FreeItems(items) => {
                 self.history.selected.clear();

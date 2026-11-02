@@ -21,6 +21,7 @@ pub mod fmt;
 pub mod model;
 pub mod real;
 mod strings;
+mod system_view;
 mod term;
 pub mod theme;
 pub mod views;

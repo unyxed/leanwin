@@ -54,6 +54,10 @@ pub struct SessionSummary {
     pub refused: u64,
     /// Items Windows reported an error for.
     pub failed: u64,
+    /// Windows cleanups (component store, drivers, restore points, hibernation) that finished.
+    pub windows_changes: u64,
+    /// Restore points LeanWin made before a Windows cleanup.
+    pub restore_points: u64,
     /// Actions that were started but have no recorded result (a crash or power cut).
     pub unfinished: u64,
     /// Size of the items deleted for good, in bytes (as scanned).
@@ -90,6 +94,10 @@ fn summarize(path: &Path, id: &str) -> SessionSummary {
             (Some("ok"), Some("quarantined")) => summary.quarantined += 1,
             (Some("ok"), Some("restored")) => summary.restored += 1,
             (Some("ok"), Some("purged")) => summary.purged += 1,
+            (Some("ok"), Some("tool_ran" | "tool_ran_reboot_needed")) => {
+                summary.windows_changes += 1;
+            }
+            (Some("ok"), Some("restore_point_made")) => summary.restore_points += 1,
             (Some("skipped"), _) => summary.skipped += 1,
             (Some("refused"), _) => summary.refused += 1,
             (Some("failed"), _) => summary.failed += 1,

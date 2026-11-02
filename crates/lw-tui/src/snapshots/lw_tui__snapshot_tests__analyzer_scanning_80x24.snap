@@ -9,7 +9,7 @@ expression: render(&d.app)
 │ 3 History  ││412,345 files in 90,210 folders, 61.0 GiB so far                │
 │ 4 Settings ││C:\Users\testuser\AppData\Local\Packages\Example                │
 │>5 Analyze  ││                                                                │
-│            ││Reading the disk. Nothing is changed. Esc stops and shows what  │
+│ 6 System   ││Reading the disk. Nothing is changed. Esc stops and shows what  │
 │            ││was found.                                                      │
 │            ││                                                                │
 │            ││                                                                │

@@ -9,7 +9,7 @@ expression: render(&d.app)
 │ 3 History  ││ [ ] [safe] Thumbnail cache                                                           30  213.0 MiB  Ask  ││App: ExampleApp                     │
 │ 4 Settings ││ Crash dumps                                                                                              ││Folder:                             │
 │ 5 Analyze  ││ [ ] [mod ] Crash dumps                                                               10    3.0 MiB  Ask  ││C:\Users\testuser\AppData\Local\Exam│
-│            ││ Shader caches                                                                                            ││pleApp\Cache                        │
+│ 6 System   ││ Shader caches                                                                                            ││pleApp\Cache                        │
 │            ││ [ ] [safe] NVIDIA shader cache                                                      184    3.4 GiB  Ask  ││120 file(s), 640.0 MiB              │
 │            ││     [safe] AMD shader cache                                                          off in this version ││                                    │
 │            ││ Browsers and apps                                                                                        ││Cleaning it moves the files to the  │

@@ -9,7 +9,7 @@ expression: render(&d.app)
 │ 3 History  │2.0 GiB of that needs administrator rights to see (file table,
 │ 4 Settings │shadow copies, other users' folders).
 │>5 Analyze  │┌ Space by kind of file ─────────────────────────────────────────┐
-│            ││ #####-----  55%    3.4 GiB  Video (2 files)                    │
+│ 6 System   ││ #####-----  55%    3.4 GiB  Video (2 files)                    │
 │            ││ ####------  43%    2.7 GiB  Programs (3 files)                 │
 │            ││ ----------   0%   20.0 MiB  Data and logs (1 files)            │
 │            ││ ----------   0%    8.0 MiB  Documents (2 files)                │

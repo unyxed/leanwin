@@ -8,6 +8,8 @@ use lw_core::{Mode, Tier};
 use lw_engine::{DriveInfo, SessionSummary, WaitingItem};
 
 /// One catalog rule as the Clean and Settings screens need it.
+// The flags are independent facts about the rule; grouping them would only hide them.
+#[allow(clippy::struct_excessive_bools)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RuleInfo {
     /// Rule id (`user.temp`).
@@ -38,6 +40,11 @@ pub struct RuleInfo {
     pub quarantines: bool,
     /// Programs that must be closed first.
     pub apps_closed: Vec<String>,
+    /// A Windows cleanup that ships off because it is not yet verified on a real PC, and that the
+    /// user may switch on on purpose (decision D22).
+    pub can_opt_in: bool,
+    /// The user has switched it on.
+    pub opted_in: bool,
 }
 
 /// Everything the screens need to know about this PC and the settings.
@@ -59,6 +66,73 @@ pub struct Overview {
     pub remembered: Vec<String>,
     /// True when this is a development build, which cannot change anything real (S16).
     pub confined: bool,
+}
+
+/// A cleanup of Windows-managed storage that the System screen can start.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SystemAction {
+    /// The normal component store cleanup.
+    StoreClean,
+    /// The component store cleanup that also makes installed updates permanent.
+    StoreResetBase,
+    /// Every older copy of a driver that a newer version replaces.
+    OlderDrivers,
+    /// The oldest restore point on the system drive.
+    OldRestorePoints,
+    /// Make the hibernation file smaller.
+    HibernationReduced,
+    /// Switch hibernation off.
+    HibernationOff,
+}
+
+/// Whether a cleanup can be started now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ActionState {
+    /// The user has not switched it on in Settings.
+    SwitchedOff,
+    /// Switched on; the administrator window can be started.
+    Ready,
+}
+
+/// The action of one System row, with its exact consequences.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SystemActionInfo {
+    /// Which cleanup.
+    pub action: SystemAction,
+    /// What this is.
+    pub what: String,
+    /// What happens when it runs.
+    pub effect: String,
+    /// Whether it comes back.
+    pub returns: String,
+    /// The exact command lines, as they will be run.
+    pub commands: Vec<String>,
+    /// Whether it can be started.
+    pub state: ActionState,
+    /// True while it has not been verified on a real PC.
+    pub unverified: bool,
+}
+
+/// One area on the System screen.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SystemRow {
+    /// Name of the area (and the action, when it has one).
+    pub title: String,
+    /// One line for the list.
+    pub summary: String,
+    /// The report in plain words.
+    pub lines: Vec<String>,
+    /// What can be done about it; `None` for an area LeanWin only shows.
+    pub action: Option<SystemActionInfo>,
+}
+
+/// The System screen.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SystemView {
+    /// The areas, in order.
+    pub rows: Vec<SystemRow>,
+    /// True when this LeanWin has administrator rights (so the admin-only reports were read).
+    pub admin: bool,
 }
 
 /// How far a scan of a drive or folder has got.

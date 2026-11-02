@@ -36,6 +36,10 @@ pub fn execute(backend: &dyn Backend, cmd: Cmd, cancel: &AtomicBool, sink: &mut 
         Cmd::Purge(scope) => sink(Reply::Purged(backend.purge(scope))),
         Cmd::Free(items) => sink(Reply::Purged(backend.free(&items))),
         Cmd::Change(change) => sink(Reply::Changed(backend.change(change))),
+        Cmd::LoadSystem => sink(Reply::System(backend.system())),
+        Cmd::StartSystem(action) => {
+            sink(Reply::SystemStarted(backend.start_system_cleanup(action)));
+        }
         Cmd::Analyze(path) => {
             let mut progress = Vec::new();
             let result = backend.analyze(&path, &mut |p| progress.push(p.clone()), cancel);

@@ -9,7 +9,7 @@ expression: render(&d.app)
 │>3 History  ││ 2026-10-22 08:00  removed     40  undo store      0  restored     0  interrupted                                                               │
 │ 4 Settings ││                                                                                                                                                │
 │ 5 Analyze  ││                                                                                                                                                │
-│            ││                                                                                                                                                │
+│ 6 System   ││                                                                                                                                                │
 │            ││                                                                                                                                                │
 │            ││                                                                                                                                                │
 │            ││                                                                                                                                                │

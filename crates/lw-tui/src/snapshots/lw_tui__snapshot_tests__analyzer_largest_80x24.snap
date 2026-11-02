@@ -9,7 +9,7 @@ expression: render(&d.app)
 │ 3 History  │2.0 GiB of that needs administrator rights to see (file table,
 │ 4 Settings │shadow copies, other users' folders).
 │>5 Analyze  │┌ The 8 biggest files ───────────────────────────────────────────┐
-│            ││    3.0 GiB      C:\Users\testuser\Videos\holiday.mkv           │
+│ 6 System   ││    3.0 GiB      C:\Users\testuser\Videos\holiday.mkv           │
 │            ││    2.0 GiB  [P] C:\pagefile.sys                                │
 │            ││  600.0 MiB  [P] C:\Windows\System32\big.dll                    │
 │            ││  400.0 MiB      C:\Users\testuser\Videos\clip.mp4              │

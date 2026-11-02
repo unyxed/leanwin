@@ -9,7 +9,7 @@ expression: render(&d.app)
 │ 3 History  ││                                                                                                                                                │
 │ 4 Settings ││Enter scans the drive. Press / to type any folder instead.                                                                                      │
 │>5 Analyze  ││                                                                                                                                                │
-│            ││                                                                                                                                                │
+│ 6 System   ││                                                                                                                                                │
 │            ││                                                                                                                                                │
 │            ││                                                                                                                                                │
 │            ││                                                                                                                                                │

@@ -9,7 +9,7 @@ expression: render(&d.app)
 │ 3 History  ││ [mod ] Crash dumps                       Off [Ask]                                                       ││so it starts faster.                │
 │>4 Settings ││ [safe] NVIDIA shader cache               Off [Ask] Auto                                                  ││What happens if I remove it?        │
 │ 5 Analyze  ││ [safe] AMD shader cache                  [Off]                                                           ││  You may notice one slower start   │
-│            ││ [safe] Microsoft Edge cache              Off [Ask]                                                       ││while it rebuilds.                  │
+│ 6 System   ││ [safe] Microsoft Edge cache              Off [Ask]                                                       ││while it rebuilds.                  │
 │            ││ Undo store keeps things 7 days  (+ / - to change, 1 to 90)                                               ││Will it come back?                  │
 │            ││ Protected: D:\Games                                                                                      ││  Yes, by itself.                   │
 │            ││ Remembered: C:\Users\testuser\AppData\Roaming\OtherTool\Code Cache  (Enter to forget)                    ││                                    │

@@ -52,6 +52,12 @@ try {
     $isAdmin = $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
     Add-Check 'has administrator rights' $isAdmin ''
 
+    # A first attempt at the M5 scenarios can skip everything else (a flag file from xtask):
+    # `cargo xtask sandbox` with LEANWIN_SANDBOX_M5_ONLY=1. The full run is what counts as evidence.
+    $m5Only = Test-Path -LiteralPath 'C:\lw\dist\m5-only'
+    if ($m5Only) { Write-Log 'M5-only run: the older sections are skipped' }
+    if (-not $m5Only) {
+
     # --- M5: a read-only probe of what Windows Sandbox can do (changes nothing) -----------------
     # Before any system cleanup rule leans on "the sandbox proves it", find out which questions the
     # sandbox can answer at all. Raw answers go to the results folder (probe\*.txt) so they can be
@@ -334,6 +340,18 @@ try {
     Add-Check 'Documents and Desktop sentinel files are unchanged' ($sentinelChanged.Count -eq 0) "$($sentinelChanged.Count) changed"
     if ($changed.Count -gt 0) { Write-Log "CHANGED: $($changed | Select-Object -First 20)" }
     if ($missing.Count -gt 0) { Write-Log "MISSING: $($missing | Select-Object -First 20)" }
+
+    }   # end of: if (-not $m5Only)
+
+    # --- M5: the Windows system cleanups through the real administrator copy ------------------
+    # After the protection checks on purpose: DISM legitimately changes system files.
+    Write-Log 'M5 scenarios start'
+    try { . 'C:\lw\dist\m5.ps1' }
+    catch {
+        Write-Log "M5 ERROR: $($_ | Out-String)"
+        Add-Check 'm5: the scenarios ran without a script error' $false $_.Exception.Message
+    }
+    Write-Log 'M5 scenarios finished'
 }
 catch {
     Write-Log "ERROR: $($_ | Out-String)"

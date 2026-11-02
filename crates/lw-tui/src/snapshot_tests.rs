@@ -1296,3 +1296,18 @@ fn a_manual_free_after_start_still_gets_its_message() {
         Some("Removed 2 item(s) from the undo store for good.")
     );
 }
+
+#[test]
+fn deleting_an_old_restore_point_never_claims_that_a_new_one_is_made_first() {
+    let mut row = system_view().rows[0].clone();
+    let text = crate::strings::system_detail(&row).join("\n");
+    assert!(text.contains("A restore point is made first"), "{text}");
+
+    let Some(action) = &mut row.action else {
+        panic!()
+    };
+    action.action = SystemAction::OldRestorePoints;
+    let text = crate::strings::system_detail(&row).join("\n");
+    assert!(!text.contains("A restore point is made first"), "{text}");
+    assert!(text.contains("keeps the newest restore point"), "{text}");
+}

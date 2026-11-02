@@ -5,7 +5,7 @@ use lw_core::Mode;
 use lw_engine::{FoundFolder, SessionSummary, WaitingItem};
 
 use crate::fmt::{bytes, session_label};
-use crate::model::{ActionState, RuleInfo, SystemRow};
+use crate::model::{ActionState, RuleInfo, SystemAction, SystemRow};
 
 // ---- chrome ----------------------------------------------------------------------------
 
@@ -154,9 +154,13 @@ pub fn system_detail(row: &SystemRow) -> Vec<String> {
     ]);
     lines.extend(action.commands.iter().map(|c| format!("  {c}")));
     lines.push(String::new());
-    lines.push(
-        "A restore point is made first where Windows allows it, so you can go back.".to_string(),
-    );
+    lines.push(if action.action == SystemAction::OldRestorePoints {
+        // The one cleanup that makes no restore point: making one first would count as "two
+        // exist" by our own doing and defeat the rule that the newest is always kept.
+        "No new restore point is made for this one. LeanWin keeps the newest restore point and deletes the oldest only while two or more exist.".to_string()
+    } else {
+        "A restore point is made first where Windows allows it, so you can go back.".to_string()
+    });
     if action.unverified {
         lines.push("This cleanup is not yet verified on a real PC.".to_string());
     }

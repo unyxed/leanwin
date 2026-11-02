@@ -111,9 +111,9 @@ impl QueryOp {
                 SystemTool::Dism,
                 &[
                     "/Online",
+                    "/English",
                     "/Cleanup-Image",
                     "/AnalyzeComponentStore",
-                    "/English",
                 ],
             ),
             QueryOp::DriverList => ToolCommand::new(SystemTool::Pnputil, &["/enum-drivers"]),
@@ -247,19 +247,19 @@ impl ToolOp {
                 SystemTool::Dism,
                 &[
                     "/Online",
+                    "/English",
                     "/Cleanup-Image",
                     "/StartComponentCleanup",
-                    "/English",
                 ],
             ),
             ToolOp::ResetBaseComponentStore => ToolCommand::new(
                 SystemTool::Dism,
                 &[
                     "/Online",
+                    "/English",
                     "/Cleanup-Image",
                     "/StartComponentCleanup",
                     "/ResetBase",
-                    "/English",
                 ],
             ),
             ToolOp::DeleteDriver(name) => {
@@ -284,18 +284,18 @@ impl ToolOp {
                 SystemTool::Dism,
                 &[
                     "/Online",
+                    "/English",
                     "/Set-ReservedStorageState",
                     "/State:Disabled",
-                    "/English",
                 ],
             ),
             ToolOp::EnableReservedStorage => ToolCommand::new(
                 SystemTool::Dism,
                 &[
                     "/Online",
+                    "/English",
                     "/Set-ReservedStorageState",
                     "/State:Enabled",
-                    "/English",
                 ],
             ),
         }

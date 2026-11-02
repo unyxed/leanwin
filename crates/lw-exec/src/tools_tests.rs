@@ -366,9 +366,9 @@ fn queries_have_fixed_read_only_command_lines() {
         cmd.args(),
         s(&[
             "/Online",
+            "/English",
             "/Cleanup-Image",
             "/AnalyzeComponentStore",
-            "/English"
         ])
     );
     let cmd = QueryOp::DriverList.command();

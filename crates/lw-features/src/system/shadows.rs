@@ -48,25 +48,42 @@ impl fmt::Display for ShadowError {
 
 impl std::error::Error for ShadowError {}
 
-/// How many shadow copies exist on each drive.
+/// How many shadow copies exist on each drive, and how many of them are ordinary restore points.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct CopyCounts(BTreeMap<char, usize>);
+pub struct CopyCounts {
+    all: BTreeMap<char, usize>,
+    restore_points: BTreeMap<char, usize>,
+}
 
 impl CopyCounts {
-    /// Copies on `drive` (0 when none were listed).
+    /// Copies of any kind on `drive` (0 when none were listed).
     #[must_use]
     pub fn get(&self, drive: char) -> usize {
-        self.0
+        self.all
             .get(&drive.to_ascii_uppercase())
             .copied()
             .unwrap_or(0)
     }
 
-    /// Whether the oldest copy on `drive` may be deleted: only when another copy on the *same*
-    /// drive would remain, so the newest is always kept.
+    /// Copies on `drive` that are positively recognised as ordinary restore points: made by
+    /// Windows' own software provider and of the client-accessible type.
+    #[must_use]
+    pub fn restore_points(&self, drive: char) -> usize {
+        self.restore_points
+            .get(&drive.to_ascii_uppercase())
+            .copied()
+            .unwrap_or(0)
+    }
+
+    /// Whether the oldest copy on `drive` may be deleted.
+    ///
+    /// The tool's "oldest" is scoped by drive only, not by what made the copy. So this is true
+    /// only when *every* copy on the drive is a recognised restore point (a backup program's
+    /// snapshot, or anything we cannot read, could otherwise be picked, or could make two copies
+    /// look like two restore points) and at least two exist, so the newest always stays.
     #[must_use]
     pub fn may_delete_oldest(&self, drive: char) -> bool {
-        self.get(drive) >= 2
+        self.get(drive) == self.restore_points(drive) && self.restore_points(drive) >= 2
     }
 }
 
@@ -107,13 +124,39 @@ pub fn parse_shadow_storage(text: &str) -> Result<Vec<ShadowStorage>, ShadowErro
 /// Count the shadow copies per drive in the copy listing. An empty answer counts zero.
 pub fn count_shadow_copies(text: &str) -> Result<CopyCounts, ShadowError> {
     let lines = checked_lines(text)?;
-    let mut counts = BTreeMap::new();
-    for pair in lines.windows(2) {
-        if let (true, Some(drive)) = (is_guid(value_of(pair[0])), volume_letter(pair[1])) {
-            *counts.entry(drive).or_insert(0) += 1;
+    let mut counts = CopyCounts::default();
+    for (i, pair) in lines.windows(2).enumerate() {
+        let (true, Some(drive)) = (is_guid(value_of(pair[0])), volume_letter(pair[1])) else {
+            continue;
+        };
+        *counts.all.entry(drive).or_insert(0) += 1;
+        if is_restore_point(&lines[i..lines.len().min(i + 9)]) {
+            *counts.restore_points.entry(drive).or_insert(0) += 1;
         }
     }
-    Ok(CopyCounts(counts))
+    Ok(counts)
+}
+
+/// The software provider that makes ordinary restore points (product name, in quotes).
+const RESTORE_POINT_PROVIDER: &str = "'Microsoft Software Shadow Copy provider 1.0'";
+/// The type System Restore points have in the listing (an identifier, not translated text).
+const RESTORE_POINT_TYPE: &str = "ClientAccessibleWriters";
+
+/// Whether one copy's lines show the Windows software provider and the restore-point type. The
+/// provider is the quoted value after the machine lines and the type is the line right after it.
+fn is_restore_point(entry: &[&str]) -> bool {
+    let Some(at) = entry
+        .iter()
+        .skip(3)
+        .position(|l| value_of(l).starts_with('\'') && value_of(l).ends_with('\''))
+    else {
+        return false;
+    };
+    let provider_line = at + 3;
+    value_of(entry[provider_line]) == RESTORE_POINT_PROVIDER
+        && entry
+            .get(provider_line + 1)
+            .is_some_and(|l| value_of(l) == RESTORE_POINT_TYPE)
 }
 
 /// The non-empty lines, after checking the tool's banner is the first line.

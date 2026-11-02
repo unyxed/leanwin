@@ -101,19 +101,19 @@ fn command_lines_are_exactly_these() {
         args(&ToolOp::CleanComponentStore),
         s(&[
             "/Online",
+            "/English",
             "/Cleanup-Image",
             "/StartComponentCleanup",
-            "/English"
         ])
     );
     assert_eq!(
         args(&ToolOp::ResetBaseComponentStore),
         s(&[
             "/Online",
+            "/English",
             "/Cleanup-Image",
             "/StartComponentCleanup",
             "/ResetBase",
-            "/English"
         ])
     );
     assert_eq!(
@@ -134,18 +134,18 @@ fn command_lines_are_exactly_these() {
         args(&ToolOp::DisableReservedStorage),
         s(&[
             "/Online",
+            "/English",
             "/Set-ReservedStorageState",
             "/State:Disabled",
-            "/English"
         ])
     );
     assert_eq!(
         args(&ToolOp::EnableReservedStorage),
         s(&[
             "/Online",
+            "/English",
             "/Set-ReservedStorageState",
             "/State:Enabled",
-            "/English"
         ])
     );
 }
@@ -159,9 +159,9 @@ fn queries_are_fixed_read_only_command_lines() {
             SystemTool::Dism,
             s(&[
                 "/Online",
+                "/English",
                 "/Cleanup-Image",
                 "/AnalyzeComponentStore",
-                "/English",
             ]),
         ),
         (

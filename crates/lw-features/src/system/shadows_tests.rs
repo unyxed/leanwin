@@ -27,10 +27,85 @@ fn copy_entry(n: u32) -> String {
     copy_entry_on('C', n)
 }
 
+const PROVIDER: &str = "Microsoft Software Shadow Copy provider 1.0";
+const RESTORE_POINT_TYPE: &str = "ClientAccessibleWriters";
+
 fn copy_entry_on(drive: char, n: u32) -> String {
+    entry(drive, n, PROVIDER, RESTORE_POINT_TYPE)
+}
+
+/// One copy, laid out like the recorded listing.
+fn entry(drive: char, n: u32, provider: &str, ty: &str) -> String {
     format!(
-        "      Shadow Copy ID: {{00000{n:03}-0000-0000-0000-000000000000}}\n         Original Volume: ({drive}:)\\\\?\\Volume{{00000001-0000-0000-0000-000000000000}}\\\n         Shadow Copy Volume: \\\\?\\GLOBALROOT\\Device\\HarddiskVolumeShadowCopy{n}\n         Provider: 'Microsoft Software Shadow Copy provider 1.0'\n"
+        "      Shadow Copy ID: {{00000{n:03}-0000-0000-0000-000000000000}}\n         Original Volume: ({drive}:)\\\\?\\Volume{{00000001-0000-0000-0000-000000000000}}\\\n         Shadow Copy Volume: \\\\?\\GLOBALROOT\\Device\\HarddiskVolumeShadowCopy{n}\n         Originating Machine: ???\n         Service Machine: ???\n         Provider: '{provider}'\n         Type: {ty}\n         Attributes: Persistent, Client-accessible\n"
     )
+}
+
+#[test]
+fn only_ordinary_restore_points_count_toward_deleting_the_oldest() {
+    let text = with_header(&format!(
+        "{}{}{}",
+        entry('C', 1, PROVIDER, RESTORE_POINT_TYPE),
+        entry('C', 2, PROVIDER, RESTORE_POINT_TYPE),
+        entry('C', 3, "Some Backup Vendor provider", RESTORE_POINT_TYPE)
+    ));
+    let counts = count_shadow_copies(&text).unwrap();
+    assert_eq!(counts.get('C'), 3);
+    assert_eq!(counts.restore_points('C'), 2);
+    // A copy we cannot vouch for is on the drive, so the drive is not offered at all.
+    assert!(!counts.may_delete_oldest('C'));
+}
+
+#[test]
+fn a_copy_of_another_type_makes_the_drive_ineligible() {
+    for ty in [
+        "Backup",
+        "DataVolumeRollback",
+        "clientaccessible",
+        "",
+        "Zugriff",
+    ] {
+        let text = with_header(&format!(
+            "{}{}{}",
+            entry('C', 1, PROVIDER, RESTORE_POINT_TYPE),
+            entry('C', 2, PROVIDER, RESTORE_POINT_TYPE),
+            entry('C', 3, PROVIDER, ty)
+        ));
+        let counts = count_shadow_copies(&text).unwrap();
+        assert!(!counts.may_delete_oldest('C'), "type {ty:?}");
+    }
+}
+
+#[test]
+fn another_drives_odd_copy_does_not_block_this_drive() {
+    let text = with_header(&format!(
+        "{}{}{}",
+        entry('C', 1, PROVIDER, RESTORE_POINT_TYPE),
+        entry('C', 2, PROVIDER, RESTORE_POINT_TYPE),
+        entry('D', 3, "Other", "Backup")
+    ));
+    let counts = count_shadow_copies(&text).unwrap();
+    assert!(counts.may_delete_oldest('C'));
+    assert!(!counts.may_delete_oldest('D'));
+}
+
+#[test]
+fn a_copy_whose_provider_and_type_lines_are_missing_is_not_recognised() {
+    let bare = "      Shadow Copy ID: {00000009-0000-0000-0000-000000000000}\n         Original Volume: (C:)\\\\?\\Volume{00000001-0000-0000-0000-000000000000}\\\n";
+    let text = with_header(&format!(
+        "{}{}{bare}",
+        copy_entry_on('C', 1),
+        copy_entry_on('C', 2)
+    ));
+    let counts = count_shadow_copies(&text).unwrap();
+    assert_eq!(counts.get('C'), 3);
+    assert!(!counts.may_delete_oldest('C'));
+}
+
+#[test]
+fn the_recorded_copy_is_an_ordinary_restore_point() {
+    let counts = count_shadow_copies(SHADOWS).unwrap();
+    assert_eq!(counts.restore_points('C'), 1);
 }
 
 #[test]

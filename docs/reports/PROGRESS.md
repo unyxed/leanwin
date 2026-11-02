@@ -59,6 +59,15 @@ Open for the owner later: clarify "report only for now" vs the real actions for 
 `lw-exec::tools` (Spawner trait, SystemSpawner, Query, `Executor::run_tool`), `lw-win` (System32 folder, console
 decoding), Guard `test-support` feature + xtask rule. `cargo xtask check` green.
 
+**Review status (updated):** DONE: 1 (launcher sealed: `ToolCommand` private, `QueryOp` in lw-safety, `Launch` made only
+by lw-exec, compile_fail tests), 3 partly (xtask scans feature tables + forbids `AuthorizedTool::for_test` outside
+`*_tests.rs`; the `compile_error!` for release builds is NOT done: check how `xtask sandbox` builds test programs first),
+4 (copies counted only when Windows' own provider + `ClientAccessibleWriters`; whole drive refused otherwise), 5 (docs
+pass recorded as T27; `/English` now placed before the servicing option), 6 (`DisableReservedStorage` refused by the
+Guard until the owner confirms D21). STILL OPEN: 2 (opaque single-use `RestorePointStatus`; `DeleteDriver` carrying the
+scan-time identity; Executor re-running the query itself) and 7 (hook rules for the future CLI/TUI). The text below is the
+original list for reference.
+
 **MUST FIX BEFORE ANY ENGINE/CLI CODE CALLS THE RUNNER (advisor review, all accepted):**
 1. Seal the spawner boundary: `ToolCommand` fields private, `Query` moves into lw-safety as `QueryOp`, `Spawner::run`
    takes a sealed `Launch` only lw-exec can build (from `&AuthorizedTool` or `QueryOp`); `compile_fail` doctests.

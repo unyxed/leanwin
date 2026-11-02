@@ -1,0 +1,226 @@
+//! `leanwin elevated <file>`: the administrator copy that runs a system cleanup.
+//!
+//! Why it exists: the normal copy writes a hand-off file and relaunches itself as administrator
+//! (SAFETY section 6); this is the command that copy starts. It is not for people to type. It
+//! reads the hand-off, rebuilds the plan, shows it in plain words, and runs it only after the user
+//! types `yes` in this window. There is no `--yes` on purpose: a valid file alone never runs
+//! anything. When it ends it waits for Enter so the window does not vanish before the result can
+//! be read (it also returns when there is no input, so a piped run never hangs).
+
+use std::fmt::Write as _;
+use std::io::{self, BufRead, Write};
+use std::path::Path;
+
+use lw_engine::elevated::{ElevatedError, Prepared, StepInfo, open_this_pc};
+use lw_engine::system_run::{RunReport, Step, StepResult};
+use lw_engine::{Done, Outcome};
+
+use crate::strings;
+
+/// Process exit codes of this command. The relaunching copy cannot see them (the journal is the
+/// record), but the sandbox test and scripts can.
+const OK: u8 = 0;
+const PROBLEM: u8 = 1;
+const DECLINED: u8 = 2;
+
+/// Runs the command on this PC. `com_problem` is what `prepare_for_restore_points` said, if it
+/// failed: it was run first thing in the process and is only reported here.
+pub fn run_command(file: &Path, com_problem: Option<&str>) -> u8 {
+    let stdin = io::stdin();
+    let stdout = io::stdout();
+    session(
+        open_this_pc(file),
+        com_problem,
+        &mut stdin.lock(),
+        &mut stdout.lock(),
+        &Prepared::run_on_this_pc,
+    )
+}
+
+/// The whole conversation: show the plan, ask, run, report, wait. Returns the exit code.
+pub fn session<R: BufRead, W: Write>(
+    opened: Result<Prepared, ElevatedError>,
+    com_problem: Option<&str>,
+    input: &mut R,
+    out: &mut W,
+    run: &dyn Fn(&Prepared) -> io::Result<RunReport>,
+) -> u8 {
+    let code = conversation(opened, com_problem, input, out, run);
+    // Whatever happened, keep the window open until the user has read it.
+    let _ = writeln!(out, "\n{}", strings::ELEVATED_PRESS_ENTER);
+    let _ = out.flush();
+    let mut ignored = String::new();
+    let _ = input.read_line(&mut ignored);
+    code
+}
+
+fn conversation<R: BufRead, W: Write>(
+    opened: Result<Prepared, ElevatedError>,
+    com_problem: Option<&str>,
+    input: &mut R,
+    out: &mut W,
+    run: &dyn Fn(&Prepared) -> io::Result<RunReport>,
+) -> u8 {
+    let prepared = match opened {
+        Ok(prepared) => prepared,
+        Err(e) => {
+            let _ = writeln!(out, "{}\n{e}", strings::ELEVATED_TITLE);
+            return PROBLEM;
+        }
+    };
+    let _ = write!(
+        out,
+        "{}",
+        render_plan(
+            &prepared.target().profile,
+            &prepared.describe(),
+            com_problem
+        )
+    );
+    let _ = out.flush();
+    let mut answer = String::new();
+    if input.read_line(&mut answer).is_err() || !answer.trim().eq_ignore_ascii_case("yes") {
+        let _ = writeln!(out, "\n{}", strings::ELEVATED_DECLINED);
+        return DECLINED;
+    }
+    let _ = writeln!(out, "\n{}", strings::ELEVATED_RUNNING);
+    let _ = out.flush();
+    match run(&prepared) {
+        Ok(report) => {
+            let _ = write!(out, "{}", render_result(&report));
+            if report_is_clean(&report) {
+                OK
+            } else {
+                PROBLEM
+            }
+        }
+        Err(e) => {
+            let _ = writeln!(out, "{} {e}", strings::ELEVATED_JOURNAL_FAILED);
+            PROBLEM
+        }
+    }
+}
+
+/// The plan as the user sees it before anything runs.
+pub fn render_plan(profile: &str, lines: &[StepInfo], com_problem: Option<&str>) -> String {
+    let mut text = format!(
+        "{}\n\n{} {profile}\n{}\n\n",
+        strings::ELEVATED_TITLE,
+        strings::ELEVATED_FOR_USER,
+        strings::ELEVATED_ORDER
+    );
+    for (n, line) in lines.iter().enumerate() {
+        let what = match &line.step {
+            Step::MakeRestorePoint => strings::ELEVATED_RESTORE_POINT.to_string(),
+            Step::Tool(_) => format!(
+                "{}: {}",
+                line.rule_name.as_deref().unwrap_or("A Windows cleanup"),
+                line.effect.as_deref().unwrap_or("")
+            ),
+        };
+        let _ = writeln!(text, "  {}. {what}", n + 1);
+        if line.unverified {
+            let _ = writeln!(text, "     {}", strings::ELEVATED_UNVERIFIED);
+        }
+    }
+    if let Some(problem) = com_problem {
+        let _ = writeln!(text, "\n{} {problem}", strings::ELEVATED_COM_PROBLEM);
+    }
+    let _ = write!(
+        text,
+        "\n{}\n{}\n> ",
+        strings::ELEVATED_DONT_CLOSE,
+        strings::ELEVATED_ASK
+    );
+    text
+}
+
+fn describe_outcome(outcome: &Outcome) -> String {
+    match outcome {
+        Outcome::Done(Done::RestorePointMade) => strings::ELEVATED_RESTORE_OK.to_string(),
+        Outcome::Done(Done::ToolRan {
+            reboot_needed: true,
+            ..
+        }) => strings::ELEVATED_DONE_RESTART.to_string(),
+        Outcome::Done(_) => strings::ELEVATED_DONE.to_string(),
+        Outcome::Skipped(code) => format!("{} ({})", strings::ELEVATED_SKIPPED, skip_reason(code)),
+        Outcome::Refused(refusal) => format!("{} {refusal}", strings::ELEVATED_REFUSED),
+        Outcome::ToolFailed {
+            exit_code: Some(code),
+            ..
+        } => format!("{} {code}.", strings::ELEVATED_TOOL_FAILED),
+        Outcome::ToolFailed {
+            exit_code: None,
+            output,
+        } => format!("{} {output}", strings::ELEVATED_NOT_STARTED),
+        Outcome::Failed(error) => format!("{} {error}", strings::ELEVATED_WINDOWS_ERROR),
+    }
+}
+
+fn skip_reason(code: &str) -> &'static str {
+    match code {
+        "restore_point_already_made" => strings::SKIP_RESTORE_ALREADY,
+        "driver_gone" => strings::SKIP_DRIVER_GONE,
+        "driver_changed" => strings::SKIP_DRIVER_CHANGED,
+        "driver_not_older" => strings::SKIP_DRIVER_NOT_OLDER,
+        "restore_point_not_deletable" => strings::SKIP_RESTORE_NOT_DELETABLE,
+        "recheck_unreadable" => strings::SKIP_RECHECK_UNREADABLE,
+        _ => strings::SKIP_OTHER,
+    }
+}
+
+/// True when every step finished its work (or was skipped for a harmless reason).
+fn report_is_clean(report: &RunReport) -> bool {
+    !report.stopped_early
+        && report.results.iter().all(|(_, result)| {
+            matches!(
+                result,
+                StepResult::Ran(Outcome::Done(_) | Outcome::Skipped(_))
+            )
+        })
+}
+
+/// What happened, one line per step, then what to do next.
+pub fn render_result(report: &RunReport) -> String {
+    let mut text = format!("{}\n\n", strings::ELEVATED_RESULT);
+    let mut restart = false;
+    for (n, (step, result)) in report.results.iter().enumerate() {
+        let name = match step {
+            Step::MakeRestorePoint => strings::ELEVATED_RESTORE_POINT_SHORT.to_string(),
+            Step::Tool(op) => op.rule_id().to_string(),
+        };
+        let what = match result {
+            StepResult::Ran(outcome) => {
+                restart |= matches!(
+                    outcome,
+                    Outcome::Done(Done::ToolRan {
+                        reboot_needed: true,
+                        ..
+                    })
+                );
+                describe_outcome(outcome)
+            }
+            StepResult::NotRun(_) => strings::ELEVATED_NOT_RUN.to_string(),
+        };
+        let _ = writeln!(text, "  {}. {name}: {what}", n + 1);
+    }
+    if report.stopped_early {
+        let _ = writeln!(text, "\n{}", strings::ELEVATED_STOPPED);
+    }
+    if restart {
+        let _ = writeln!(text, "\n{}", strings::ELEVATED_RESTART);
+    }
+    if let Some(journal) = &report.journal {
+        let _ = writeln!(
+            text,
+            "\n{} {}",
+            strings::ELEVATED_JOURNAL,
+            journal.display()
+        );
+    }
+    text
+}
+
+#[cfg(test)]
+#[path = "elevated_cmd_tests.rs"]
+mod tests;

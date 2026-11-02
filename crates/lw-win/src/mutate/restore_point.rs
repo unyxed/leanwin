@@ -12,8 +12,9 @@
 //! reports success with the earlier point's sequence number (docs for `SRSetRestorePointW`). So a
 //! success here means "a restore point exists from the last day", not "a new one was made".
 //!
-//! `CoInitializeSecurity` can run only once in a process; the elevated instance does this one job
-//! and exits, so a second attempt in the same process simply reports the error.
+//! `CoInitializeSecurity` can run only once in a process, and only before other COM security use,
+//! so [`prepare_com`] does the set-up once and remembers the answer; the elevated instance calls it
+//! first thing.
 //!
 //! Nothing here can be exercised on a developer machine without really making a restore point, so
 //! only the request-building part has unit tests. The call itself is verified in Windows Sandbox.
@@ -79,18 +80,32 @@ pub fn build_request(
     }
 }
 
+/// The result of the one-time COM set-up, so every caller sees the same answer.
+static COM_PREPARED: std::sync::OnceLock<Result<(), WinError>> = std::sync::OnceLock::new();
+
+/// Initialises COM and its process-wide security, once. `CoInitializeSecurity` must run before
+/// anything else in the process touches COM security (otherwise Windows answers `RPC_E_TOO_LATE`
+/// and the System Restore service cannot call back), so the administrator copy of this program
+/// calls it as the very first thing it does. Calling it again, or from `create_restore_point`,
+/// gives the stored answer and does nothing more. It makes no restore point.
+pub fn prepare_com() -> Result<(), WinError> {
+    *COM_PREPARED.get_or_init(|| {
+        // SAFETY: plain COM initialisation; no pointers are passed.
+        let init = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+        if init.is_err() {
+            return Err(WinError {
+                api: "CoInitializeEx",
+                hresult: init.0,
+            });
+        }
+        initialise_com_security()
+    })
+}
+
 /// Makes a restore point (or confirms Windows reused one from the last 24 hours). Returns the
 /// sequence number Windows reports.
 pub fn create_restore_point(description: &str) -> Result<i64, WinError> {
-    // SAFETY: plain COM initialisation; no pointers are passed.
-    let init = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
-    if init.is_err() {
-        return Err(WinError {
-            api: "CoInitializeEx",
-            hresult: init.0,
-        });
-    }
-    initialise_com_security()?;
+    prepare_com()?;
 
     // SAFETY: the library name is a static NUL-terminated wide string.
     let library = unsafe { LoadLibraryW(w!("srclient.dll")) }

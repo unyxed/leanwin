@@ -11,38 +11,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
-/// The parts of `path` below `base`, comparing names the way Windows does (case-insensitively).
-/// `None` when `path` is not inside `base`, or has a `.` or `..` part.
-fn below(base: &Path, path: &Path) -> Option<Vec<std::ffi::OsString>> {
-    use std::path::Component;
-    let fold = |c: &Component<'_>| c.as_os_str().to_string_lossy().to_lowercase();
-    let base_parts: Vec<Component<'_>> = base.components().collect();
-    let path_parts: Vec<Component<'_>> = path.components().collect();
-    if path_parts.len() < base_parts.len() {
-        return None;
-    }
-    if !base_parts
-        .iter()
-        .zip(&path_parts)
-        .all(|(a, b)| fold(a) == fold(b))
-    {
-        return None;
-    }
-    let rest = &path_parts[base_parts.len()..];
-    rest.iter()
-        .map(|c| match c {
-            Component::Normal(name) => Some((*name).to_os_string()),
-            _ => None,
-        })
-        .collect()
-}
-
-/// True for a symbolic link, a junction or any other reparse point.
-fn is_link(meta: &fs::Metadata) -> bool {
-    use std::os::windows::fs::MetadataExt;
-    const REPARSE_POINT: u32 = 0x400;
-    meta.file_type().is_symlink() || meta.file_attributes() & REPARSE_POINT != 0
-}
+use crate::profile_path::{below, is_link};
 
 /// Bumped whenever the shape of a record changes, so old journals stay readable.
 pub const SCHEMA_VERSION: u32 = 1;

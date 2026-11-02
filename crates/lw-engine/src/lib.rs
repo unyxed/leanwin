@@ -11,6 +11,7 @@ use lw_catalog::Problem;
 pub mod analyze;
 pub mod clean;
 pub mod doctor;
+pub mod elevated;
 pub mod env;
 pub mod found;
 pub mod handoff;
@@ -43,6 +44,7 @@ pub use found::{
 pub use lw_catalog::embedded as embedded_catalog;
 pub use lw_catalog::{Catalog, Tokens};
 pub use lw_config::{ChangeError, Settings, allowed_modes, can_opt_in_unverified};
+pub use lw_exec::{Done, Outcome};
 pub use lw_features::now_filetime;
 pub use lw_scan::treemap::{Cells, layout as treemap_layout};
 pub use lw_scan::views::{

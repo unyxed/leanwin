@@ -137,14 +137,13 @@ fn target_of(package: &DriverPackage) -> Option<DriverTarget> {
 /// Orders the chosen cleanups into steps. Pure: it reads the report and changes nothing.
 #[must_use]
 pub fn plan_system(report: &SystemReport, selection: &Selection) -> SystemPlan {
-    let mut deletions: Vec<ToolOp> = Vec::new();
-    let mut changes: Vec<ToolOp> = Vec::new();
+    let mut ops: Vec<ToolOp> = Vec::new();
     let mut left_out = Vec::new();
 
     match selection.store {
         StoreChoice::Leave => {}
         choice => match &report.store {
-            Section::Ready(_) => changes.push(if choice == StoreChoice::ResetBase {
+            Section::Ready(_) => ops.push(if choice == StoreChoice::ResetBase {
                 ToolOp::ResetBaseComponentStore
             } else {
                 ToolOp::CleanComponentStore
@@ -158,7 +157,7 @@ pub fn plan_system(report: &SystemReport, selection: &Selection) -> SystemPlan {
             Section::Ready(summary) => {
                 for package in &summary.older {
                     match target_of(package) {
-                        Some(target) => changes.push(ToolOp::DeleteDriver(target)),
+                        Some(target) => ops.push(ToolOp::DeleteDriver(target)),
                         None => leave_out(
                             &mut left_out,
                             &format!("Driver {}", package.published),
@@ -181,7 +180,7 @@ pub fn plan_system(report: &SystemReport, selection: &Selection) -> SystemPlan {
                     };
                     if !seen.contains(&letter.get()) {
                         seen.push(letter.get());
-                        deletions.push(ToolOp::DeleteOldestRestorePoint(letter));
+                        ops.push(ToolOp::DeleteOldestRestorePoint(letter));
                     }
                 }
             }
@@ -192,7 +191,7 @@ pub fn plan_system(report: &SystemReport, selection: &Selection) -> SystemPlan {
     match selection.hibernation {
         HibernationChoice::Leave => {}
         choice => match &report.hibernation {
-            Section::Ready(Some(_)) => changes.push(if choice == HibernationChoice::Off {
+            Section::Ready(Some(_)) => ops.push(if choice == HibernationChoice::Off {
                 ToolOp::HibernateOff
             } else {
                 ToolOp::HibernateReduced
@@ -206,12 +205,41 @@ pub fn plan_system(report: &SystemReport, selection: &Selection) -> SystemPlan {
         },
     }
 
-    let mut steps: Vec<Step> = deletions.into_iter().map(Step::Tool).collect();
-    if changes.iter().any(ToolOp::needs_restore_point) {
+    SystemPlan {
+        steps: order_steps(&ops),
+        left_out,
+    }
+}
+
+/// Puts changes in the order a run must follow. The planner uses it, and so does the
+/// administrator copy on what it read from the hand-off file, so the two cannot disagree and the
+/// file's own order is never trusted:
+///
+/// 1. restore-point deletions first (an operation names only its drive, so repeats are exact
+///    duplicates and there is at most one per drive);
+/// 2. one restore point, only if some other change needs one;
+/// 3. the rest, in the order given.
+///
+/// Exact duplicates are dropped, and making the updates permanent absorbs the plain cleanup,
+/// which it does anyway.
+#[must_use]
+pub fn order_steps(ops: &[ToolOp]) -> Vec<Step> {
+    let mut unique: Vec<&ToolOp> = Vec::new();
+    for op in ops {
+        if !unique.contains(&op) {
+            unique.push(op);
+        }
+    }
+    let reset_base = unique.contains(&&ToolOp::ResetBaseComponentStore);
+    unique.retain(|op| !(reset_base && **op == ToolOp::CleanComponentStore));
+    let (deletions, changes): (Vec<&ToolOp>, Vec<&ToolOp>) =
+        unique.into_iter().partition(|op| !op.needs_restore_point());
+    let mut steps: Vec<Step> = deletions.into_iter().cloned().map(Step::Tool).collect();
+    if !changes.is_empty() {
         steps.push(Step::MakeRestorePoint);
     }
-    steps.extend(changes.into_iter().map(Step::Tool));
-    SystemPlan { steps, left_out }
+    steps.extend(changes.into_iter().cloned().map(Step::Tool));
+    steps
 }
 
 fn listing(spawner: &dyn Spawner, query: QueryOp) -> Result<String, &'static str> {
@@ -283,6 +311,8 @@ pub struct RunReport {
     pub results: Vec<(Step, StepResult)>,
     /// The run stopped before the end (the restore point step failed).
     pub stopped_early: bool,
+    /// The journal file this run wrote to, when it used one.
+    pub journal: Option<std::path::PathBuf>,
 }
 
 /// Whatever actually performs the steps. The real one is [`ExecutorDoer`].
@@ -323,6 +353,7 @@ pub fn drive(steps: &[Step], doer: &mut dyn Doer) -> io::Result<RunReport> {
     Ok(RunReport {
         results,
         stopped_early,
+        journal: None,
     })
 }
 
@@ -386,6 +417,19 @@ pub struct ElevatedSession {
 impl ElevatedSession {
     /// Builds the session. `now` is the current time in `FILETIME` ticks.
     pub fn new(verified: &Verified, now: i64) -> Result<ElevatedSession, EngineError> {
+        // Asked of Windows; if it cannot say, the answer is "no" and every change is refused
+        // with "needs administrator rights".
+        let elevated = lw_win::process::is_elevated().unwrap_or(false);
+        ElevatedSession::with_elevation(verified, now, elevated)
+    }
+
+    /// The same, with the answer to "is this process an administrator?" supplied by the caller,
+    /// who got it from Windows (tests supply it).
+    pub fn with_elevation(
+        verified: &Verified,
+        now: i64,
+        elevated: bool,
+    ) -> Result<ElevatedSession, EngineError> {
         let local = verified.target.local_app_data().ok_or_else(|| {
             EngineError::Environment(EnvError::Windows(lw_win::WinError {
                 api: "hand-off",
@@ -400,9 +444,7 @@ impl ElevatedSession {
             ctx: GuardContext {
                 protected,
                 confinement: build_confinement(),
-                // Asked of Windows; if it cannot say, the answer is "no" and every change is
-                // refused with "needs administrator rights".
-                elevated: lw_win::process::is_elevated().unwrap_or(false),
+                elevated,
                 now,
                 limits: Limits::standard(),
                 large_run_confirmed: std::collections::HashSet::new(),

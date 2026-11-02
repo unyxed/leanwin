@@ -52,12 +52,33 @@ pub struct TargetUser {
 pub const PROFILE_FOLDER: &str = "Profile";
 /// The name of the user's local app-data folder in [`TargetUser::folders`].
 pub const LOCAL_APP_DATA_FOLDER: &str = "LocalAppData";
+/// The name of the user's roaming app-data folder in [`TargetUser::folders`]; the settings file
+/// lives there.
+pub const ROAMING_APP_DATA_FOLDER: &str = "RoamingAppData";
+/// The three folders a hand-off carries, and no others.
+pub const REQUIRED_FOLDERS: [&str; 3] = [
+    PROFILE_FOLDER,
+    LOCAL_APP_DATA_FOLDER,
+    ROAMING_APP_DATA_FOLDER,
+];
 
 impl TargetUser {
     /// The local app-data folder, where the user's LeanWin journals live.
     #[must_use]
     pub fn local_app_data(&self) -> Option<&str> {
         self.folders.get(LOCAL_APP_DATA_FOLDER).map(String::as_str)
+    }
+
+    /// Where this user's settings file is (or would be): `LeanWin\config.toml` in their roaming
+    /// app-data folder. The administrator copy reads the settings from here, never from its own
+    /// profile, because the opt-in for system cleanups is the user's.
+    #[must_use]
+    pub fn config_path(&self) -> Option<String> {
+        let roaming = self.folders.get(ROAMING_APP_DATA_FOLDER)?;
+        Some(format!(
+            r"{}\LeanWin\config.toml",
+            roaming.trim_end_matches(['\\', '/'])
+        ))
     }
 }
 
@@ -303,16 +324,17 @@ pub fn parse_and_verify(
     if folded(&listed).as_deref() != Some(profile.as_str()) {
         return Err(HandoffError::ProfileMismatch);
     }
-    // Exactly the two folders the elevated copy needs, nothing else: a user whose Documents
+    // Exactly the three folders the elevated copy needs, nothing else: a user whose Documents
     // live on another drive must still be able to clean, and an unknown name is never trusted.
+    // (A roaming folder redirected out of the profile fails the check below, by design.)
     if let Some(name) = target
         .folders
         .keys()
-        .find(|k| k.as_str() != PROFILE_FOLDER && k.as_str() != LOCAL_APP_DATA_FOLDER)
+        .find(|k| !REQUIRED_FOLDERS.contains(&k.as_str()))
     {
         return Err(HandoffError::UnexpectedFolder(name.clone()));
     }
-    for required in [PROFILE_FOLDER, LOCAL_APP_DATA_FOLDER] {
+    for required in REQUIRED_FOLDERS {
         if !target.folders.contains_key(required) {
             return Err(HandoffError::MissingFolder(required));
         }

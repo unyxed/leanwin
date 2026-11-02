@@ -307,6 +307,58 @@
     {
       "expect": "allow",
       "command": "vssadmin list shadows"
+    },
+    {
+      "expect": "block",
+      "command": "leanwin elevated handoff-1.json"
+    },
+    {
+      "expect": "block",
+      "command": "leanwin.exe elevated C:\\Users\\x\\AppData\\Local\\LeanWin\\handoff\\handoff-1.json"
+    },
+    {
+      "expect": "block",
+      "command": ".\\target\\release\\leanwin.exe elevated handoff-1.json"
+    },
+    {
+      "expect": "block",
+      "command": "& \"C:\\dev\\leanwin\\target\\release\\leanwin.exe\" elevated \"C:\\x\\handoff-1.json\""
+    },
+    {
+      "expect": "block",
+      "command": "cargo run -- elevated handoff-1.json"
+    },
+    {
+      "expect": "block",
+      "command": "cargo run --release -- elevated handoff-1.json"
+    },
+    {
+      "expect": "block",
+      "command": "Start-Process leanwin.exe -ArgumentList 'elevated handoff-1.json' -Verb RunAs"
+    },
+    {
+      "expect": "block",
+      "command": "cargo build && target/release/leanwin elevated handoff-1.json"
+    },
+    {
+      "expect": "allow",
+      "command": "leanwin --help"
+    },
+    {
+      "expect": "allow",
+      "command": "target/release/leanwin.exe system --json"
+    },
+    {
+      "expect": "allow",
+      "command": "cargo run -- scan --json"
+    },
+    {
+      "expect": "allow",
+      "command": "grep -rn elevated crates/lw-cli/src/main.rs"
+    },
+    {
+      "expect": "allow",
+      "command": "cargo test -p lw-cli elevated"
     }
   ]
 }

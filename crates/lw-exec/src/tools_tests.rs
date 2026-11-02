@@ -681,3 +681,9 @@ fn an_executor_for_another_users_profile_refuses_a_folder_outside_it() {
     );
     assert!(!elsewhere.exists());
 }
+
+#[test]
+fn tools_get_their_own_hidden_console_so_a_closed_window_does_not_cut_them_off() {
+    // CREATE_NO_WINDOW is 0x08000000. Not DETACHED_PROCESS (0x8) and not a shared console.
+    assert_eq!(tool_creation_flags(), 0x0800_0000);
+}

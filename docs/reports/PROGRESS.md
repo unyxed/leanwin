@@ -75,7 +75,16 @@ Since the state below: `lw-engine::system` (read-only `SystemReport`, injected `
   `Settings::with_unverified_optin` / `is_opted_in`, file key `accept_unverified`, engine `set_unverified_optin`.
   A mode in the file alone never enables a shipped-off rule. The ON/OFF CONTROL ITSELF belongs on the System screen (step 4);
   the CLI has no mode commands and the Settings list shows these rules as Off only.
-- NEXT: step 3 `leanwin elevated <file>`.
+- Step 3 DONE (T30 6-6e): `leanwin elevated <file>` (hidden command) = `lw-cli/src/elevated_cmd.rs` over
+  `lw-engine::elevated` (`open_with` consumes + verifies the hand-off, requires real admin, reads the USER's settings with no
+  link followed, every change's rule must be switched on, steps rebuilt with `order_steps`). COM prep (`prepare_com`, run once,
+  remembered) is the first statement of `main` for that command. No `--yes`; the user types `yes`; "Press Enter" returns on EOF.
+  Hand-off now carries exactly Profile + LocalAppData + RoamingAppData. Tools get `CREATE_NO_WINDOW`; recovery never writes
+  into a journal holding an unfinished tool/restore-point record (`tool_may_not_have_finished`). Hook rule `leanwin-elevated`
+  + 13 self-test cases (90 total). NOT proven (needs the sandbox, step 6): the real COM order, the real restore point.
+- NEXT: step 4 (System screen). The advisor said: put the opt-in toggle on the SETTINGS screen (the System screen points
+  there) unless the owner agrees otherwise. The normal-copy side (write hand-off via `lw_exec::handoff_store::write_handoff`,
+  then `relaunch_elevated`) must fill all three folder keys; if already elevated, still go through the same confirm flow.
 
 **REMAINING M5 WORK, in order (about 7-10 chunks):**
 1. Engine glue for running system cleanups: restore-point DELETIONS before creating the S12 point (else our own new

@@ -615,6 +615,14 @@ fn verified_for(profile: &std::path::Path) -> Verified {
         "LocalAppData".to_string(),
         profile.join("AppData").join("Local").display().to_string(),
     );
+    folders.insert(
+        "RoamingAppData".to_string(),
+        profile
+            .join("AppData")
+            .join("Roaming")
+            .display()
+            .to_string(),
+    );
     Verified {
         target: crate::handoff::TargetUser {
             sid: "S-1-5-21-1-2-3-1001".to_string(),
@@ -666,4 +674,98 @@ fn the_elevated_session_refuses_a_target_without_a_local_app_data_folder() {
     let mut v = verified_for(&profile);
     v.target.folders.remove("LocalAppData");
     assert!(ElevatedSession::new(&v, 0).is_err());
+}
+
+// ---- one ordering function for both sides ----
+
+fn ops_of(plan: &SystemPlan) -> Vec<ToolOp> {
+    tools(plan).into_iter().cloned().collect()
+}
+
+#[test]
+fn ordering_a_plans_own_changes_gives_back_the_plan() {
+    for selection in [
+        everything(),
+        Selection {
+            older_drivers: true,
+            ..Selection::default()
+        },
+        Selection {
+            old_restore_points: true,
+            ..Selection::default()
+        },
+        Selection {
+            store: StoreChoice::ResetBase,
+            hibernation: HibernationChoice::Off,
+            ..Selection::default()
+        },
+    ] {
+        let plan = plan_system(&report(), &selection);
+        assert_eq!(order_steps(&ops_of(&plan)), plan.steps);
+    }
+}
+
+#[test]
+fn a_shuffled_file_is_put_in_the_safe_order() {
+    let wanted = plan_system(&report(), &everything());
+    let mut shuffled = ops_of(&wanted);
+    shuffled.reverse();
+    let steps = order_steps(&shuffled);
+    assert_eq!(
+        steps[0],
+        Step::Tool(ToolOp::DeleteOldestRestorePoint(
+            DriveLetter::parse('C').unwrap()
+        ))
+    );
+    assert_eq!(steps[1], Step::MakeRestorePoint);
+    assert_eq!(steps.len(), wanted.steps.len());
+}
+
+#[test]
+fn duplicates_are_dropped() {
+    let c = ToolOp::DeleteOldestRestorePoint(DriveLetter::parse('C').unwrap());
+    let d = ToolOp::DeleteOldestRestorePoint(DriveLetter::parse('d').unwrap());
+    let ops = vec![
+        c.clone(),
+        c.clone(),
+        d.clone(),
+        ToolOp::HibernateOff,
+        ToolOp::HibernateOff,
+    ];
+    let steps = order_steps(&ops);
+    assert_eq!(
+        steps,
+        vec![
+            Step::Tool(c),
+            Step::Tool(d),
+            Step::MakeRestorePoint,
+            Step::Tool(ToolOp::HibernateOff)
+        ]
+    );
+    // An operation names only its drive, so a second deletion on a drive is an exact repeat:
+    // at most one per drive, whatever the file says.
+    let c = ToolOp::DeleteOldestRestorePoint(DriveLetter::parse('C').unwrap());
+    assert_eq!(
+        order_steps(&[c.clone(), c.clone(), c.clone()]),
+        vec![Step::Tool(c)]
+    );
+}
+
+#[test]
+fn reset_base_absorbs_the_plain_cleanup() {
+    let steps = order_steps(&[ToolOp::CleanComponentStore, ToolOp::ResetBaseComponentStore]);
+    assert_eq!(
+        steps,
+        vec![
+            Step::MakeRestorePoint,
+            Step::Tool(ToolOp::ResetBaseComponentStore)
+        ]
+    );
+}
+
+#[test]
+fn a_restore_point_is_only_planned_when_something_needs_one() {
+    let steps = order_steps(&[ToolOp::EnableReservedStorage]);
+    assert_eq!(steps[0], Step::MakeRestorePoint);
+    assert_eq!(order_steps(&[]), vec![]);
 }

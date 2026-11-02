@@ -16,6 +16,10 @@ fn target() -> TargetUser {
         "LocalAppData".to_string(),
         format!("{PROFILE}\\AppData\\Local"),
     );
+    folders.insert(
+        "RoamingAppData".to_string(),
+        format!("{PROFILE}\\AppData\\Roaming"),
+    );
     folders.insert("Profile".to_string(), PROFILE.to_string());
     TargetUser {
         sid: SID.to_string(),
@@ -176,6 +180,8 @@ fn the_two_folders_must_be_inside_the_profile() {
         ("LocalAppData", ""),
         ("LocalAppData", r"C:\Users\testuserX"),
         ("Profile", r"C:\Users\testuser\.."),
+        ("RoamingAppData", r"D:\Roaming"),
+        ("RoamingAppData", r"C:\Users\testuser2\AppData\Roaming"),
     ] {
         let mut t = target();
         t.folders.insert(name.to_string(), path.to_string());
@@ -191,9 +197,9 @@ fn the_two_folders_must_be_inside_the_profile() {
 }
 
 #[test]
-fn only_the_profile_and_local_app_data_folders_are_accepted() {
+fn only_the_three_named_folders_are_accepted() {
     // A user whose Documents live on another drive must still be able to clean, and an unknown
-    // name is never trusted: the elevated copy needs exactly these two.
+    // name is never trusted: the elevated copy needs exactly these three.
     for extra in ["Documents", "Downloads", "Sneaky", "profile", ""] {
         let mut t = target();
         t.folders
@@ -211,7 +217,7 @@ fn only_the_profile_and_local_app_data_folders_are_accepted() {
 
 #[test]
 fn a_missing_required_folder_is_refused() {
-    for missing in ["Profile", "LocalAppData"] {
+    for missing in ["Profile", "LocalAppData", "RoamingAppData"] {
         let mut t = target();
         t.folders.remove(missing);
         let text = Handoff::new(NOW, t, &[ToolOp::CleanComponentStore])
@@ -225,11 +231,15 @@ fn a_missing_required_folder_is_refused() {
 }
 
 #[test]
-fn the_verified_target_names_the_local_app_data_folder() {
+fn the_verified_target_names_the_folders_for_the_journal_and_the_settings() {
     let verified = verify(&good_json(), NOW).unwrap();
     assert_eq!(
         verified.target.local_app_data(),
         Some(r"C:\Users\testuser\AppData\Local")
+    );
+    assert_eq!(
+        verified.target.config_path().as_deref(),
+        Some(r"C:\Users\testuser\AppData\Roaming\LeanWin\config.toml")
     );
 }
 

@@ -39,8 +39,15 @@ use crate::executor::{Done, Executor, Outcome};
 /// Most characters of a tool's output kept in the journal.
 pub const OUTPUT_LIMIT: usize = 2000;
 
-/// `CREATE_NO_WINDOW`: do not flash a console window.
+/// `CREATE_NO_WINDOW`: do not flash a console window. The tool is a console program and still
+/// gets a console of its own, so closing LeanWin's window (or Ctrl+C there) is not sent to it:
+/// a half-finished component store cleanup must not be cut off by a closed window.
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+/// The process creation flags every tool is started with.
+pub(crate) fn tool_creation_flags() -> u32 {
+    CREATE_NO_WINDOW
+}
 
 /// What a finished tool left behind.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -125,7 +132,7 @@ impl Spawner for SystemSpawner {
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
-            .creation_flags(CREATE_NO_WINDOW)
+            .creation_flags(tool_creation_flags())
             .output()?;
         let mut bytes = output.stdout;
         bytes.extend_from_slice(&output.stderr);
@@ -173,6 +180,14 @@ impl RestorePointMaker for SystemRestorePointMaker {
             .map(|_sequence_number| ())
             .map_err(|e| e.to_string())
     }
+}
+
+/// Prepares the process for making restore points: COM and its security, once. The administrator
+/// copy calls this as the first thing it does, before any other Windows call, because Windows
+/// allows the security set-up only before other COM use. It makes no restore point. The answer is
+/// remembered, so the restore point step reports a failure here instead of repeating it.
+pub fn prepare_system_restore() -> Result<(), String> {
+    lw_win::mutate::restore_point::prepare_com().map_err(|e| e.to_string())
 }
 
 /// The user's explicit choice, on the plan screen, to go on without a restore point (S12).

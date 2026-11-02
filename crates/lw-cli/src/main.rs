@@ -4,6 +4,7 @@ mod analyze_cmd;
 mod clean_cmd;
 mod discover_cmd;
 mod doctor_cmd;
+mod elevated_cmd;
 mod scan_cmd;
 mod strings;
 mod system_cmd;
@@ -43,6 +44,14 @@ enum Command {
     Doctor(JsonArgs),
     #[command(about = strings::SYSTEM_ABOUT)]
     System(JsonArgs),
+    #[command(hide = true, about = strings::ELEVATED_ABOUT)]
+    Elevated(ElevatedArgs),
+}
+
+#[derive(Args)]
+struct ElevatedArgs {
+    #[arg(value_name = "FILE", help = strings::ELEVATED_FILE_HELP)]
+    file: std::path::PathBuf,
 }
 
 #[derive(Subcommand)]
@@ -189,7 +198,15 @@ fn open_screens() -> ExitCode {
     }
 }
 
+/// True when this process was started as the administrator copy.
+fn is_elevated_command() -> bool {
+    std::env::args_os().nth(1).is_some_and(|a| a == "elevated")
+}
+
 fn main() -> ExitCode {
+    // The administrator copy sets up COM and its security before anything else in the process:
+    // Windows accepts that only before other COM use, and the restore point needs it.
+    let com_setup = is_elevated_command().then(lw_engine::elevated::prepare_for_restore_points);
     let cli = Cli::parse();
     match cli.command {
         None => open_screens(),
@@ -223,6 +240,10 @@ fn main() -> ExitCode {
             args.json,
             args.method.into(),
         )),
+        Some(Command::Elevated(args)) => {
+            let problem = com_setup.and_then(Result::err);
+            ExitCode::from(elevated_cmd::run_command(&args.file, problem.as_deref()))
+        }
         Some(Command::History(args)) => finish(undo_cmd::history_command(args.json)),
         Some(Command::Restore(args)) => finish(undo_cmd::restore_command(
             &args.session,

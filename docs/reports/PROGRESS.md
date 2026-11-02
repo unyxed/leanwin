@@ -92,6 +92,12 @@ Since the state below: `lw-engine::system` (read-only `SystemReport`, injected `
   action with its rule + exact command (`lw_engine::system_run::*_command_line`); History counts `windows_changes` and
   `restore_points`. Snapshots re-approved (sidebar line). KNOWN LIMITATION for M5.md: the elevated window prints no progress for
   long cleanups (PRODUCT 4.4 asked for a bar or elapsed time); it only says "do not close this window".
+- Step 5 DONE: synthetic German samples (restore-point copies read by shape; storage with decimal commas rejected; component
+  store report rejected), French/German driver listings; FOUND AND FIXED a real hazard: dates are read month-first, so on a
+  day-first PC two packages could be mis-ordered. A driver copy is now offered only if it is older under BOTH readings
+  (`Date::read_day_first`, tests in drivers_tests). `compile_error!` for `test-support` in release builds (lw-safety lib.rs);
+  `cargo build --release -p lw-cli` still fine. These samples are SYNTHETIC (D22 decision 3); say so in M5.md.
+- NEXT: step 6 sandbox e2e. WARN the owner before `cargo xtask sandbox` (a window opens for several minutes).
 - (plan, kept for reference) Step 4 PART 2: (a) `RuleInfo.can_opt_in/opted_in`, `SettingsChange::OptIn{rule,on}`, Settings `m` on such a
   rule asks y/n "not yet verified on a real PC" (turning off asks nothing); (b) `Backend::system()` -> `SystemView` (model.rs,
   made-up values in tests) and `Backend::start_system_cleanup(action)` (real: keep last `SystemReport` in a Mutex, `plan_system`

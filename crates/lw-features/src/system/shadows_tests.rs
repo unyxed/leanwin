@@ -281,3 +281,27 @@ fn no_storage_entry_is_not_mistaken_for_a_reading() {
     // The tool also exits with 1 here, so the engine must judge by the text, not the exit code.
     assert!(parse_shadow_storage(EMPTY_STORAGE).is_err());
 }
+
+// ---- another language (synthetic samples written by hand; no real capture) ----
+
+const GERMAN_COPIES: &str = include_str!("../../../../tests/fixtures/tools/vss-shadows.de.txt");
+const GERMAN_STORAGE: &str =
+    include_str!("../../../../tests/fixtures/tools/vss-shadowstorage.de.txt");
+
+#[test]
+fn a_german_copy_listing_is_read_by_shape_and_counts_two_restore_points() {
+    // Labels are translated and never read; the quoted provider and the type identifier are not
+    // translated, and the lines are recognised by where they are.
+    let counts = count_shadow_copies(GERMAN_COPIES).unwrap();
+    assert_eq!((counts.get('C'), counts.restore_points('C')), (2, 2));
+    assert!(counts.may_delete_oldest('C'));
+}
+
+#[test]
+fn a_german_storage_listing_with_decimal_commas_is_rejected_not_guessed() {
+    // "2,03 GB" is not read: a size we cannot read for certain is never shown as a figure.
+    assert_eq!(
+        parse_shadow_storage(GERMAN_STORAGE),
+        Err(ShadowError::BadFigure)
+    );
+}

@@ -26,6 +26,23 @@ pub struct Date {
     pub day: u8,
 }
 
+impl Date {
+    /// The same text read day first instead of month first. A date whose second number is above
+    /// twelve can only be month first and reads the same either way.
+    #[must_use]
+    pub fn read_day_first(self) -> Date {
+        if self.day <= 12 {
+            Date {
+                year: self.year,
+                month: self.day,
+                day: self.month,
+            }
+        } else {
+            self
+        }
+    }
+}
+
 /// One driver package in the driver store.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DriverPackage {
@@ -147,7 +164,8 @@ pub fn parse_driver_list(text: &str) -> Result<Vec<DriverPackage>, DriverListErr
 
 /// The packages that are older copies of a driver with a newer one installed.
 ///
-/// A group is only considered when every member has a known date. Packages that tie for the
+/// A group is only considered when every member has a known date, and a copy is offered only
+/// when it is older whether the dates are read month first or day first. Packages that tie for the
 /// newest are all kept, so a tie offers nothing.
 #[must_use]
 pub fn older_versions(drivers: &[DriverPackage]) -> Vec<&DriverPackage> {
@@ -163,7 +181,19 @@ pub fn older_versions(drivers: &[DriverPackage]) -> Vec<&DriverPackage> {
         let Some(best) = members.iter().map(|d| d.rank()).max() else {
             continue;
         };
-        older.extend(members.iter().filter(|d| d.rank() < best));
+        // The listing does not say whether its dates are month first or day first. A copy counts
+        // as older only when it is older under both readings; if they disagree, nothing is
+        // offered, because a wrong guess would remove the newer driver.
+        let day_first =
+            |d: &DriverPackage| (d.date.map(Date::read_day_first), d.version_parts.clone());
+        let Some(best_day_first) = members.iter().map(|d| day_first(d)).max() else {
+            continue;
+        };
+        older.extend(
+            members
+                .iter()
+                .filter(|d| d.rank() < best && day_first(d) < best_day_first),
+        );
     }
     // Keep the order of the listing.
     older.sort_by_key(|d| drivers.iter().position(|x| x.published == d.published));

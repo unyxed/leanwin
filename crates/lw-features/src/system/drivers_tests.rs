@@ -398,3 +398,71 @@ fn the_recorded_extension_and_class_version_entries_are_in_the_fixture_and_parse
             .any(|d| d.original == "anydeskprintdriver.inf")
     );
 }
+
+// ---- dates that could be read two ways (day first or month first) ----
+
+fn offered(blocks: &[(&str, &str, &str)]) -> Vec<String> {
+    let drivers = listing_with(blocks);
+    older_versions(&drivers)
+        .iter()
+        .map(|d| d.published.clone())
+        .collect()
+}
+
+#[test]
+fn dates_that_order_differently_when_read_day_first_offer_nothing() {
+    // Month first: 01/03/2023 is 3 January and 10/02/2023 is 2 October, so oem2 is newer.
+    // Day first: 1 March and 10 February, so oem1 is newer. The text does not say which, and a
+    // wrong guess would remove the newer driver, so neither is offered.
+    let blocks = [
+        ("oem1.inf", "a.inf", "01/03/2023 1.0.0.0"),
+        ("oem2.inf", "a.inf", "10/02/2023 1.0.0.0"),
+    ];
+    assert_eq!(offered(&blocks), Vec::<String>::new());
+}
+
+#[test]
+fn dates_that_order_the_same_either_way_still_offer_the_older_copy() {
+    // 8 November 2022 or 11 August 2022 is before 10 April 2023 or 4 October 2023 either way.
+    let blocks = [
+        ("oem1.inf", "a.inf", "08/11/2022 1.0.0.0"),
+        ("oem2.inf", "a.inf", "10/04/2023 1.0.0.0"),
+    ];
+    assert_eq!(offered(&blocks), ["oem1.inf"]);
+}
+
+#[test]
+fn a_date_with_a_day_above_twelve_can_only_be_month_first() {
+    let blocks = [
+        ("oem1.inf", "a.inf", "10/31/2020 1.0.0.0"),
+        ("oem2.inf", "a.inf", "01/05/2026 1.0.0.0"),
+    ];
+    assert_eq!(offered(&blocks), ["oem1.inf"]);
+}
+
+#[test]
+fn the_same_day_read_either_way_falls_back_to_the_version() {
+    // 05/05/2022 reads the same both ways, so the version decides, as before.
+    let blocks = [
+        ("oem1.inf", "a.inf", "05/05/2022 1.0.0.0"),
+        ("oem2.inf", "a.inf", "05/05/2022 2.0.0.0"),
+    ];
+    assert_eq!(offered(&blocks), ["oem1.inf"]);
+}
+
+#[test]
+fn a_listing_in_french_or_german_is_read_but_a_day_first_date_is_never_trusted() {
+    // Synthetic samples written by hand from the documented shape (no real capture): the labels
+    // are translated, the values are not.
+    let german = "Microsoft PnP-Dienstprogramm\n\nVeröffentlichter Name: oem7.inf\nOriginalname:      a.inf\nAnbietername:      Acme\nKlassenname:       System\nKlassen-GUID:      {4d36e97d-e325-11ce-bfc1-08002be10318}\nTreiberdatum und -version: 31.01.2020 1.0.0.0\nSignaturgeber:     Acme\n\nVeröffentlichter Name: oem8.inf\nOriginalname:      a.inf\nAnbietername:      Acme\nKlassenname:       System\nKlassen-GUID:      {4d36e97d-e325-11ce-bfc1-08002be10318}\nTreiberdatum und -version: 15.03.2022 2.0.0.0\nSignaturgeber:     Acme\n";
+    let drivers = parse_driver_list(german).unwrap();
+    assert_eq!(drivers.len(), 2);
+    assert!(drivers.iter().all(|d| d.date.is_none()));
+    assert_eq!(older_versions(&drivers).len(), 0);
+
+    let french = "Utilitaire PnP de Microsoft\n\nNom publié :       oem7.inf\nNom d'origine :    a.inf\nNom du fournisseur : Acme\nNom de classe :    System\nGUID de classe :   {4d36e97d-e325-11ce-bfc1-08002be10318}\nDate et version du pilote : 31/01/2020 1.0.0.0\nNom du signataire : Acme\n\nNom publié :       oem8.inf\nNom d'origine :    a.inf\nNom du fournisseur : Acme\nNom de classe :    System\nGUID de classe :   {4d36e97d-e325-11ce-bfc1-08002be10318}\nDate et version du pilote : 15/03/2022 2.0.0.0\nNom du signataire : Acme\n";
+    let drivers = parse_driver_list(french).unwrap();
+    assert_eq!(drivers.len(), 2);
+    // 31/01/2020 cannot be month first, so the group's dates are unknown and nothing is offered.
+    assert_eq!(older_versions(&drivers).len(), 0);
+}

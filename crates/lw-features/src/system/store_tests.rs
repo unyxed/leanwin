@@ -163,3 +163,14 @@ fn the_sandbox_report_with_an_empty_last_cleanup_date_is_read() {
     assert_eq!(r.reclaimable_packages, 0);
     assert!(r.cleanup_recommended);
 }
+
+#[test]
+fn a_report_in_german_is_not_read_and_nothing_is_offered() {
+    // Synthetic sample written by hand. The runner asks for English, but Windows may still print
+    // some text translated; anything that is not the expected English report means "do nothing".
+    let german = include_str!("../../../../tests/fixtures/tools/dism-analyze-store.de.txt");
+    assert_eq!(
+        parse_store_report(german),
+        Err(StoreReportError::NotRecognised)
+    );
+}

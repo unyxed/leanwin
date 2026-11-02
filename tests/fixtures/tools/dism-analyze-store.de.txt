@@ -1,0 +1,24 @@
+
+Tool zur Imageverwaltung und -bereitstellung
+Version: 10.0.26100.9549
+
+Imageversion: 10.0.26200.9711
+
+[==========================100,0%==========================]
+
+Komponentenspeicher (WinSxS)-Informationen:
+
+Vom Windows-Explorer gemeldete Größe des Komponentenspeichers : 22,69 GB
+
+Tatsächliche Größe des Komponentenspeichers : 21,32 GB
+
+    Mit Windows gemeinsam verwendet : 8,78 GB
+    Sicherungen und deaktivierte Features : 12,54 GB
+    Cache und temporäre Daten :  0 Bytes
+
+Datum der letzten Bereinigung : 2026-10-31 12:54:13
+
+Anzahl wiederherstellbarer Pakete : 3
+Komponentenspeicherbereinigung empfohlen : Ja
+
+Der Vorgang wurde erfolgreich beendet.

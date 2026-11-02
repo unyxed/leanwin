@@ -8,7 +8,8 @@ Owner accepted M4 on 2026-11-02 (used the screen, delete + undo of a throw-away 
 Counted + Reserved vs Windows in use. CI was green on the last commit of `m4-analyzer`.
 
 **Still unmeasured:** memory of the file-table (admin) run. The owner's output did not include the line and the window
-is closed; I am not elevated. Ask the owner to run `.	argetelease\leanwin.exe analyze C:` in an admin terminal once
+is closed; I am not elevated. Ask the owner to run `.	arget
+elease\leanwin.exe analyze C:` in an admin terminal once
 and paste the `Memory used` line (low priority, target 300 MB at 2M entries; walker measured 143.6 MiB at 1.07M).
 
 **Open for the owner:** the Recycle Bin for analyzer delete comes later (T16); D19/S9 question (decide with M6);
@@ -66,6 +67,15 @@ Since the state below: `lw-engine::system` (read-only `SystemReport`, injected `
 `Class Version` lines; 90 packages, 20 older copies), real-sample fixtures from the sandbox probe in
 `tests/fixtures/tools/`. Sandbox run PASSED (all test programs as admin). Owner was invited (optional) to run
 `.\target\release\leanwin.exe system` in an admin terminal and paste the output to check the two admin-only sections.
+
+**SESSION 2 PROGRESS (branch `m5-system`, check green after each):**
+- Step 1 DONE (commit 5a7c6c9, T30): `lw-engine::system_run` (planner, fresh re-checks, run loop with a `Doer`, `ElevatedSession`),
+  `Journal::create_in_profile` / `Executor::new_for_profile`, hand-off now carries only Profile + LocalAppData.
+- Step 2 DONE: opt-in per rule. `lw_config::can_opt_in_unverified` (system kind, shipped off, unverified, max mode above off),
+  `Settings::with_unverified_optin` / `is_opted_in`, file key `accept_unverified`, engine `set_unverified_optin`.
+  A mode in the file alone never enables a shipped-off rule. The ON/OFF CONTROL ITSELF belongs on the System screen (step 4);
+  the CLI has no mode commands and the Settings list shows these rules as Off only.
+- NEXT: step 3 `leanwin elevated <file>`.
 
 **REMAINING M5 WORK, in order (about 7-10 chunks):**
 1. Engine glue for running system cleanups: restore-point DELETIONS before creating the S12 point (else our own new

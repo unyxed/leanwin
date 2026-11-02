@@ -42,7 +42,7 @@ pub use found::{
 };
 pub use lw_catalog::embedded as embedded_catalog;
 pub use lw_catalog::{Catalog, Tokens};
-pub use lw_config::{ChangeError, Settings, allowed_modes};
+pub use lw_config::{ChangeError, Settings, allowed_modes, can_opt_in_unverified};
 pub use lw_features::now_filetime;
 pub use lw_scan::treemap::{Cells, layout as treemap_layout};
 pub use lw_scan::views::{
@@ -60,7 +60,7 @@ pub use scan::{
 };
 pub use settings::{
     SettingsError, add_exclusion, forget_found, remember_found, save as save_settings, set_mode,
-    set_quarantine_days,
+    set_quarantine_days, set_unverified_optin,
 };
 pub use undo::{
     DEFAULT_RETENTION_DAYS, PurgeReport, PurgeScope, RestoreError, RestoreFailure, RestoredItem,

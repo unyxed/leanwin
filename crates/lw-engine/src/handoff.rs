@@ -48,6 +48,19 @@ pub struct TargetUser {
     pub folders: BTreeMap<String, String>,
 }
 
+/// The name of the user's profile folder in [`TargetUser::folders`].
+pub const PROFILE_FOLDER: &str = "Profile";
+/// The name of the user's local app-data folder in [`TargetUser::folders`].
+pub const LOCAL_APP_DATA_FOLDER: &str = "LocalAppData";
+
+impl TargetUser {
+    /// The local app-data folder, where the user's LeanWin journals live.
+    #[must_use]
+    pub fn local_app_data(&self) -> Option<&str> {
+        self.folders.get(LOCAL_APP_DATA_FOLDER).map(String::as_str)
+    }
+}
+
 /// One planned operation in file form.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
@@ -210,6 +223,10 @@ pub enum HandoffError {
     LookupFailed,
     /// A folder is not inside the profile.
     FolderOutsideProfile(String),
+    /// The file names a folder other than the two that are allowed.
+    UnexpectedFolder(String),
+    /// A required folder is missing from the file.
+    MissingFolder(&'static str),
     /// The file carries no operations.
     NoOps,
     /// The file carries too many operations.
@@ -234,6 +251,15 @@ impl fmt::Display for HandoffError {
             Self::LookupFailed => f.write_str("Windows could not confirm whose profile this is."),
             Self::FolderOutsideProfile(name) => {
                 write!(f, "The folder {name} is outside the user's profile.")
+            }
+            Self::UnexpectedFolder(name) => {
+                write!(f, "The hand-off file names a folder it may not ({name}).")
+            }
+            Self::MissingFolder(name) => {
+                write!(
+                    f,
+                    "The hand-off file does not say where the {name} folder is."
+                )
             }
             Self::NoOps => f.write_str("The hand-off file has nothing to do."),
             Self::TooManyOps => f.write_str("The hand-off file asks for too many actions."),
@@ -277,8 +303,27 @@ pub fn parse_and_verify(
     if folded(&listed).as_deref() != Some(profile.as_str()) {
         return Err(HandoffError::ProfileMismatch);
     }
+    // Exactly the two folders the elevated copy needs, nothing else: a user whose Documents
+    // live on another drive must still be able to clean, and an unknown name is never trusted.
+    if let Some(name) = target
+        .folders
+        .keys()
+        .find(|k| k.as_str() != PROFILE_FOLDER && k.as_str() != LOCAL_APP_DATA_FOLDER)
+    {
+        return Err(HandoffError::UnexpectedFolder(name.clone()));
+    }
+    for required in [PROFILE_FOLDER, LOCAL_APP_DATA_FOLDER] {
+        if !target.folders.contains_key(required) {
+            return Err(HandoffError::MissingFolder(required));
+        }
+    }
     for (name, path) in &target.folders {
-        if !inside(&profile, path) {
+        let ok = if name == PROFILE_FOLDER {
+            folded(path).as_deref() == Some(profile.as_str())
+        } else {
+            inside(&profile, path)
+        };
+        if !ok {
             return Err(HandoffError::FolderOutsideProfile(name.clone()));
         }
     }

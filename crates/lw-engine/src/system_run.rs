@@ -1,0 +1,436 @@
+//! Planning and running the Windows system cleanups (component store, old drivers, old restore
+//! points, hibernation file).
+//!
+//! Why it exists: the Guard and the Executor decide whether *one* change may run; this module
+//! decides *which* changes make up a run, in what order, and what happens when one fails. The
+//! order matters for safety (S12):
+//!
+//! 1. Restore-point deletions come first, at most one per drive. If our own new restore point
+//!    existed already, "two restore points exist" would be true by our doing and the rule that
+//!    the newest one is always kept would mean nothing.
+//! 2. Then one restore point, but only if some remaining change needs one.
+//! 3. Then the other changes, in plan order.
+//!
+//! The plan is pure: it only reads a [`SystemReport`]. Before each driver removal or restore point
+//! deletion the run asks Windows again (never one cached listing), and anything unreadable or
+//! changed means "skip", never "go ahead". If the restore point step fails, nothing after it
+//! runs. A journal error stops the whole run at once; a single change that fails (a driver that is
+//! in use, say) does not stop the others.
+//!
+//! The run loop is generic over a small [`Doer`] so every branch is tested; the real one,
+//! [`ExecutorDoer`], only forwards to the Executor, whose Guard doors refuse everything in a
+//! development build.
+
+use std::io;
+use std::path::PathBuf;
+
+use lw_catalog::Catalog;
+use lw_config::Settings;
+use lw_exec::{Done, Executor, Outcome, QuarantineRoots, RestorePointMaker, Spawner, run_query};
+use lw_features::system::drivers::{DriverPackage, parse_driver_list, recheck_driver};
+use lw_features::system::shadows::count_shadow_copies;
+use lw_safety::{
+    DriveLetter, DriverName, DriverTarget, ExtraProtected, GuardContext, Limits, Patterns,
+    ProtectedList, QueryOp, RuleMeta, SystemLayout, ToolOp,
+};
+
+use crate::EngineError;
+use crate::clean::{build_confinement, session_id};
+use crate::env::EnvError;
+use crate::handoff::Verified;
+use crate::system::{Section, SystemReport};
+
+/// What the owner can ask for on the component store.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum StoreChoice {
+    /// Leave it alone.
+    #[default]
+    Leave,
+    /// The normal cleanup.
+    Clean,
+    /// The stronger cleanup that also makes installed updates permanent.
+    ResetBase,
+}
+
+/// What the owner can ask for on the hibernation file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum HibernationChoice {
+    /// Leave it alone.
+    #[default]
+    Leave,
+    /// Make it smaller (keeps Fast Startup).
+    Reduced,
+    /// Switch hibernation off (also ends Fast Startup).
+    Off,
+}
+
+/// The cleanups the owner chose on the System screen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Selection {
+    /// The component store.
+    pub store: StoreChoice,
+    /// Every older copy of a driver that a newer version replaces.
+    pub older_drivers: bool,
+    /// The oldest restore point on each drive that has two or more.
+    pub old_restore_points: bool,
+    /// The hibernation file.
+    pub hibernation: HibernationChoice,
+}
+
+/// One step of a run.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Step {
+    /// Make a Windows restore point (S12).
+    MakeRestorePoint,
+    /// Run one change through its official tool.
+    Tool(ToolOp),
+}
+
+/// Something that was asked for and is not in the plan, with the reason in plain words.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LeftOut {
+    /// What it was.
+    pub what: String,
+    /// Why it was left alone.
+    pub why: String,
+}
+
+/// The ordered steps of a run and what was left out.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SystemPlan {
+    /// What to do, in this order.
+    pub steps: Vec<Step>,
+    /// What was asked for but is not planned.
+    pub left_out: Vec<LeftOut>,
+}
+
+/// The description Windows shows for the restore point LeanWin makes.
+pub const RESTORE_POINT_DESCRIPTION: &str = "LeanWin: before a system cleanup";
+
+fn leave_out(list: &mut Vec<LeftOut>, what: &str, why: &str) {
+    list.push(LeftOut {
+        what: what.to_string(),
+        why: why.to_string(),
+    });
+}
+
+/// Explains a section that could not be used.
+fn why_not_ready<T>(section: &Section<T>) -> &'static str {
+    match section {
+        Section::NeedsAdmin => "it needs administrator rights, and LeanWin does not have them.",
+        Section::Unreadable(_) => "LeanWin could not read what Windows has there.",
+        Section::Ready(_) => "there is nothing to do.",
+    }
+}
+
+fn target_of(package: &DriverPackage) -> Option<DriverTarget> {
+    DriverTarget::new(
+        DriverName::parse(&package.published)?,
+        &package.original,
+        &package.provider,
+        &package.class_guid,
+        &package.version,
+        package.date.map(|d| (d.year, d.month, d.day)),
+    )
+}
+
+/// Orders the chosen cleanups into steps. Pure: it reads the report and changes nothing.
+#[must_use]
+pub fn plan_system(report: &SystemReport, selection: &Selection) -> SystemPlan {
+    let mut deletions: Vec<ToolOp> = Vec::new();
+    let mut changes: Vec<ToolOp> = Vec::new();
+    let mut left_out = Vec::new();
+
+    match selection.store {
+        StoreChoice::Leave => {}
+        choice => match &report.store {
+            Section::Ready(_) => changes.push(if choice == StoreChoice::ResetBase {
+                ToolOp::ResetBaseComponentStore
+            } else {
+                ToolOp::CleanComponentStore
+            }),
+            other => leave_out(&mut left_out, "The component store", why_not_ready(other)),
+        },
+    }
+
+    if selection.older_drivers {
+        match &report.drivers {
+            Section::Ready(summary) => {
+                for package in &summary.older {
+                    match target_of(package) {
+                        Some(target) => changes.push(ToolOp::DeleteDriver(target)),
+                        None => leave_out(
+                            &mut left_out,
+                            &format!("Driver {}", package.published),
+                            "Windows did not describe it completely, so it is left alone.",
+                        ),
+                    }
+                }
+            }
+            other => leave_out(&mut left_out, "Old driver packages", why_not_ready(other)),
+        }
+    }
+
+    if selection.old_restore_points {
+        match &report.restore {
+            Section::Ready(summary) => {
+                let mut seen = Vec::new();
+                for drive in &summary.deletable_drives {
+                    let Some(letter) = DriveLetter::parse(*drive) else {
+                        continue;
+                    };
+                    if !seen.contains(&letter.get()) {
+                        seen.push(letter.get());
+                        deletions.push(ToolOp::DeleteOldestRestorePoint(letter));
+                    }
+                }
+            }
+            other => leave_out(&mut left_out, "Old restore points", why_not_ready(other)),
+        }
+    }
+
+    match selection.hibernation {
+        HibernationChoice::Leave => {}
+        choice => match &report.hibernation {
+            Section::Ready(Some(_)) => changes.push(if choice == HibernationChoice::Off {
+                ToolOp::HibernateOff
+            } else {
+                ToolOp::HibernateReduced
+            }),
+            Section::Ready(None) => leave_out(
+                &mut left_out,
+                "The hibernation file",
+                "there is no hibernation file.",
+            ),
+            other => leave_out(&mut left_out, "The hibernation file", why_not_ready(other)),
+        },
+    }
+
+    let mut steps: Vec<Step> = deletions.into_iter().map(Step::Tool).collect();
+    if changes.iter().any(ToolOp::needs_restore_point) {
+        steps.push(Step::MakeRestorePoint);
+    }
+    steps.extend(changes.into_iter().map(Step::Tool));
+    SystemPlan { steps, left_out }
+}
+
+fn listing(spawner: &dyn Spawner, query: QueryOp) -> Result<String, &'static str> {
+    run_query(spawner, query)
+        .map(|r| r.text)
+        .map_err(|_| "recheck_unreadable")
+}
+
+/// Asks Windows again, right before a change, whether it still matches what the plan was made
+/// from. `Err` carries a stable code and means "skip it". Anything that cannot be read counts as
+/// a mismatch.
+pub fn recheck(spawner: &dyn Spawner, op: &ToolOp) -> Result<(), &'static str> {
+    match op {
+        ToolOp::DeleteDriver(target) => {
+            let text = listing(spawner, QueryOp::DriverList)?;
+            let current = parse_driver_list(&text).map_err(|_| "recheck_unreadable")?;
+            recheck_driver(&current, target)
+        }
+        ToolOp::DeleteOldestRestorePoint(drive) => {
+            let text = listing(spawner, QueryOp::ShadowCopies)?;
+            let copies = count_shadow_copies(&text).map_err(|_| "recheck_unreadable")?;
+            if copies.may_delete_oldest(drive.get()) {
+                Ok(())
+            } else {
+                Err("restore_point_not_deletable")
+            }
+        }
+        _ => Ok(()),
+    }
+}
+
+/// The catalog rule behind a change, with the mode the user's settings give it. A rule that is
+/// switched off (every system rule is, until the owner turns it on) stays `Off` and the Guard
+/// refuses it. `None` when the catalog has no such rule.
+#[must_use]
+pub fn system_rule_meta(catalog: &Catalog, settings: &Settings, op: &ToolOp) -> Option<RuleMeta> {
+    let rule = catalog
+        .rules()
+        .iter()
+        .find(|r| r.id.as_str() == op.rule_id())?;
+    Some(RuleMeta {
+        id: rule.id.clone(),
+        tier: rule.tier,
+        mode: settings.effective(rule).mode,
+        max_mode: rule.max_mode,
+        roots: Vec::new(),
+        include: Patterns::none(),
+        exclude: Patterns::none(),
+        needs_admin: rule.admin,
+        min_age_ticks: None,
+        quarantine_optout: false,
+        allow_link_target: false,
+    })
+}
+
+/// What became of one step.
+#[derive(Debug)]
+pub enum StepResult {
+    /// The step was tried; this is what the Executor reported.
+    Ran(Outcome),
+    /// The step was never started, with a stable code.
+    NotRun(&'static str),
+}
+
+/// The result of a whole run.
+#[derive(Debug)]
+pub struct RunReport {
+    /// Each step with its result, in order.
+    pub results: Vec<(Step, StepResult)>,
+    /// The run stopped before the end (the restore point step failed).
+    pub stopped_early: bool,
+}
+
+/// Whatever actually performs the steps. The real one is [`ExecutorDoer`].
+pub trait Doer {
+    /// Makes the restore point.
+    fn make_restore_point(&mut self) -> io::Result<Outcome>;
+    /// Runs one change.
+    fn run_tool(&mut self, op: &ToolOp) -> io::Result<Outcome>;
+}
+
+fn restore_point_is_in_place(outcome: &Outcome) -> bool {
+    matches!(
+        outcome,
+        Outcome::Done(Done::RestorePointMade) | Outcome::Skipped("restore_point_already_made")
+    )
+}
+
+/// Walks the steps. If the restore point step does not end with a restore point in place, nothing
+/// after it runs. A journal error (`Err`) ends the run at once; the steps already done were
+/// journaled before they ran.
+pub fn drive(steps: &[Step], doer: &mut dyn Doer) -> io::Result<RunReport> {
+    let mut results = Vec::with_capacity(steps.len());
+    let mut stopped_early = false;
+    for step in steps {
+        if stopped_early {
+            results.push((step.clone(), StepResult::NotRun("stopped_before_this_step")));
+            continue;
+        }
+        let outcome = match step {
+            Step::MakeRestorePoint => doer.make_restore_point()?,
+            Step::Tool(op) => doer.run_tool(op)?,
+        };
+        if *step == Step::MakeRestorePoint && !restore_point_is_in_place(&outcome) {
+            stopped_early = true;
+        }
+        results.push((step.clone(), StepResult::Ran(outcome)));
+    }
+    Ok(RunReport {
+        results,
+        stopped_early,
+    })
+}
+
+/// Performs steps through the Executor, which asks the Guard before each one.
+pub struct ExecutorDoer<'e, 'a> {
+    executor: &'e mut Executor<'a>,
+    rules: &'e dyn Fn(&ToolOp) -> Option<RuleMeta>,
+    spawner: &'e dyn Spawner,
+    maker: &'e dyn RestorePointMaker,
+}
+
+impl<'e, 'a> ExecutorDoer<'e, 'a> {
+    /// `rules` finds the rule behind a change; `spawner` and `maker` are the real ones in a
+    /// release build and fakes in tests.
+    pub fn new(
+        executor: &'e mut Executor<'a>,
+        rules: &'e dyn Fn(&ToolOp) -> Option<RuleMeta>,
+        spawner: &'e dyn Spawner,
+        maker: &'e dyn RestorePointMaker,
+    ) -> ExecutorDoer<'e, 'a> {
+        ExecutorDoer {
+            executor,
+            rules,
+            spawner,
+            maker,
+        }
+    }
+}
+
+impl Doer for ExecutorDoer<'_, '_> {
+    fn make_restore_point(&mut self) -> io::Result<Outcome> {
+        self.executor
+            .ensure_restore_point(self.maker, RESTORE_POINT_DESCRIPTION)
+    }
+
+    fn run_tool(&mut self, op: &ToolOp) -> io::Result<Outcome> {
+        let Some(meta) = (self.rules)(op) else {
+            return Ok(Outcome::Skipped("no_rule_for_this_change"));
+        };
+        let spawner = self.spawner;
+        self.executor
+            .run_tool(&meta, op, spawner, &|asked| recheck(spawner, asked))
+    }
+}
+
+/// Everything the administrator copy of LeanWin needs to run a system plan for another user.
+///
+/// It is built from a hand-off that already passed `handoff::parse_and_verify`. Two things are
+/// deliberately *not* taken from the file or from the process's own folders: whether this process
+/// is an administrator (asked of Windows), and where the journal goes (the target user's LeanWin
+/// folder, so their History and start-up recovery see the run; `Executor::new_for_profile`
+/// refuses anything that is not really inside that profile).
+#[derive(Debug)]
+pub struct ElevatedSession {
+    ctx: GuardContext,
+    profile: PathBuf,
+    journal_dir: PathBuf,
+    id: String,
+}
+
+impl ElevatedSession {
+    /// Builds the session. `now` is the current time in `FILETIME` ticks.
+    pub fn new(verified: &Verified, now: i64) -> Result<ElevatedSession, EngineError> {
+        let local = verified.target.local_app_data().ok_or_else(|| {
+            EngineError::Environment(EnvError::Windows(lw_win::WinError {
+                api: "hand-off",
+                // ERROR_INVALID_PARAMETER: the file did not say where the journal goes.
+                hresult: 0x8007_0057_u32.cast_signed(),
+            }))
+        })?;
+        let layout = SystemLayout::detect().map_err(|e| EngineError::Environment(e.into()))?;
+        let protected = ProtectedList::new(&layout, &ExtraProtected::default())
+            .map_err(|e| EngineError::Environment(e.into()))?;
+        Ok(ElevatedSession {
+            ctx: GuardContext {
+                protected,
+                confinement: build_confinement(),
+                // Asked of Windows; if it cannot say, the answer is "no" and every change is
+                // refused with "needs administrator rights".
+                elevated: lw_win::process::is_elevated().unwrap_or(false),
+                now,
+                limits: Limits::standard(),
+                large_run_confirmed: std::collections::HashSet::new(),
+            },
+            profile: PathBuf::from(&verified.target.profile),
+            journal_dir: PathBuf::from(local).join("LeanWin").join("journal"),
+            id: session_id(now, std::process::id()),
+        })
+    }
+
+    /// What the Guard knows about this session.
+    #[must_use]
+    pub fn context(&self) -> &GuardContext {
+        &self.ctx
+    }
+
+    /// Opens the Executor, with its journal in the target user's LeanWin folder.
+    pub fn executor(&self) -> io::Result<Executor<'_>> {
+        Executor::new_for_profile(
+            &self.ctx,
+            &self.profile,
+            &self.journal_dir,
+            QuarantineRoots::new(),
+            &self.id,
+        )
+    }
+}
+
+#[cfg(test)]
+#[path = "system_run_tests.rs"]
+mod tests;

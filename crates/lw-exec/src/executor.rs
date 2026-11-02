@@ -169,6 +169,28 @@ impl<'a> Executor<'a> {
         })
     }
 
+    /// Starts a session for another user's profile: the administrator copy of LeanWin, which
+    /// must write its journal where that user's History and start-up recovery look. The journal
+    /// folder must lie inside `profile`, and no link on the way is followed (see
+    /// [`Journal::create_in_profile`]).
+    pub fn new_for_profile(
+        ctx: &'a GuardContext,
+        profile: &std::path::Path,
+        journal_dir: &std::path::Path,
+        quarantine: QuarantineRoots,
+        session: &str,
+    ) -> io::Result<Executor<'a>> {
+        Ok(Executor {
+            ctx,
+            usage: Usage::default(),
+            journal: Journal::create_in_profile(profile, journal_dir, session)?,
+            quarantine,
+            session: session.to_string(),
+            next_item: 1,
+            restore: RestorePointStatus::NotDone,
+        })
+    }
+
     /// The journal file of this session.
     #[must_use]
     pub fn journal_path(&self) -> &std::path::Path {

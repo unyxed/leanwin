@@ -18,6 +18,7 @@ pub mod review;
 pub mod scan;
 pub mod settings;
 pub mod system;
+pub mod system_run;
 pub mod undo;
 
 #[cfg(test)]

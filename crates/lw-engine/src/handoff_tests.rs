@@ -166,15 +166,16 @@ fn a_failed_lookup_is_refused_not_guessed() {
 }
 
 #[test]
-fn every_folder_must_be_inside_the_profile() {
+fn the_two_folders_must_be_inside_the_profile() {
     for (name, path) in [
-        ("Documents", "D:\\Documents"),
-        ("Sneaky", "C:\\Users\\testuser\\..\\other\\AppData"),
-        ("Sibling", "C:\\Users\\testuser2\\AppData"),
-        ("Windows", "C:\\Windows"),
-        ("Relative", "AppData\\Local"),
-        ("Empty", ""),
-        ("Prefix", "C:\\Users\\testuserX"),
+        ("LocalAppData", r"D:\Local"),
+        ("LocalAppData", r"C:\Users\testuser\..\other\AppData"),
+        ("LocalAppData", r"C:\Users\testuser2\AppData"),
+        ("LocalAppData", r"C:\Windows"),
+        ("LocalAppData", r"AppData\Local"),
+        ("LocalAppData", ""),
+        ("LocalAppData", r"C:\Users\testuserX"),
+        ("Profile", r"C:\Users\testuser\.."),
     ] {
         let mut t = target();
         t.folders.insert(name.to_string(), path.to_string());
@@ -190,11 +191,54 @@ fn every_folder_must_be_inside_the_profile() {
 }
 
 #[test]
-fn the_profile_folder_itself_and_forward_slashes_are_fine() {
+fn only_the_profile_and_local_app_data_folders_are_accepted() {
+    // A user whose Documents live on another drive must still be able to clean, and an unknown
+    // name is never trusted: the elevated copy needs exactly these two.
+    for extra in ["Documents", "Downloads", "Sneaky", "profile", ""] {
+        let mut t = target();
+        t.folders
+            .insert(extra.to_string(), r"C:\Users\testuser\x".to_string());
+        let text = Handoff::new(NOW, t, &[ToolOp::CleanComponentStore])
+            .to_json()
+            .unwrap();
+        assert_eq!(
+            verify(&text, NOW).unwrap_err(),
+            HandoffError::UnexpectedFolder(extra.to_string()),
+            "{extra:?}"
+        );
+    }
+}
+
+#[test]
+fn a_missing_required_folder_is_refused() {
+    for missing in ["Profile", "LocalAppData"] {
+        let mut t = target();
+        t.folders.remove(missing);
+        let text = Handoff::new(NOW, t, &[ToolOp::CleanComponentStore])
+            .to_json()
+            .unwrap();
+        assert_eq!(
+            verify(&text, NOW).unwrap_err(),
+            HandoffError::MissingFolder(missing),
+        );
+    }
+}
+
+#[test]
+fn the_verified_target_names_the_local_app_data_folder() {
+    let verified = verify(&good_json(), NOW).unwrap();
+    assert_eq!(
+        verified.target.local_app_data(),
+        Some(r"C:\Users\testuser\AppData\Local")
+    );
+}
+
+#[test]
+fn forward_slashes_and_a_trailing_backslash_are_fine() {
     let mut t = target();
     t.folders.insert(
-        "Slashes".to_string(),
-        "C:/Users/testuser/AppData".to_string(),
+        "LocalAppData".to_string(),
+        r"C:/Users/testuser/AppData/Local\".to_string(),
     );
     let text = Handoff::new(NOW, t, &[ToolOp::CleanComponentStore])
         .to_json()
@@ -274,6 +318,8 @@ fn every_error_has_a_plain_message() {
         HandoffError::ProfileMismatch,
         HandoffError::LookupFailed,
         HandoffError::FolderOutsideProfile("Documents".to_string()),
+        HandoffError::UnexpectedFolder("Documents".to_string()),
+        HandoffError::MissingFolder("Profile"),
         HandoffError::NoOps,
         HandoffError::TooManyOps,
         HandoffError::BadOp(3),

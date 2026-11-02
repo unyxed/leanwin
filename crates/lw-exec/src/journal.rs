@@ -11,6 +11,39 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
+/// The parts of `path` below `base`, comparing names the way Windows does (case-insensitively).
+/// `None` when `path` is not inside `base`, or has a `.` or `..` part.
+fn below(base: &Path, path: &Path) -> Option<Vec<std::ffi::OsString>> {
+    use std::path::Component;
+    let fold = |c: &Component<'_>| c.as_os_str().to_string_lossy().to_lowercase();
+    let base_parts: Vec<Component<'_>> = base.components().collect();
+    let path_parts: Vec<Component<'_>> = path.components().collect();
+    if path_parts.len() < base_parts.len() {
+        return None;
+    }
+    if !base_parts
+        .iter()
+        .zip(&path_parts)
+        .all(|(a, b)| fold(a) == fold(b))
+    {
+        return None;
+    }
+    let rest = &path_parts[base_parts.len()..];
+    rest.iter()
+        .map(|c| match c {
+            Component::Normal(name) => Some((*name).to_os_string()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// True for a symbolic link, a junction or any other reparse point.
+fn is_link(meta: &fs::Metadata) -> bool {
+    use std::os::windows::fs::MetadataExt;
+    const REPARSE_POINT: u32 = 0x400;
+    meta.file_type().is_symlink() || meta.file_attributes() & REPARSE_POINT != 0
+}
+
 /// Bumped whenever the shape of a record changes, so old journals stay readable.
 pub const SCHEMA_VERSION: u32 = 1;
 
@@ -48,6 +81,44 @@ impl Journal {
             path,
             next_seq: 1,
         })
+    }
+
+    /// Creates the journal of a run that works for another user's profile (the administrator
+    /// copy of LeanWin, which must write where the user's own History and start-up recovery will
+    /// look, not into the administrator's profile).
+    ///
+    /// That tree is writable by the ordinary user, so the administrator must not follow anything
+    /// the user planted: `dir` must lie inside `profile`, every folder on the way is created one
+    /// at a time and must be a real folder (a link or a file there is refused), and the final
+    /// location is checked once more after the file exists. Anything odd is an error and nothing
+    /// is left behind.
+    pub fn create_in_profile(profile: &Path, dir: &Path, session: &str) -> io::Result<Journal> {
+        let bad = |why: &str| io::Error::new(io::ErrorKind::InvalidInput, why.to_string());
+        let rest = below(profile, dir)
+            .ok_or_else(|| bad("the journal folder is not inside the user's profile"))?;
+        if rest.is_empty() {
+            return Err(bad("the journal folder must be below the profile"));
+        }
+        let mut current = profile.to_path_buf();
+        for part in rest {
+            current.push(part);
+            match fs::symlink_metadata(&current) {
+                Ok(meta) if meta.is_dir() && !is_link(&meta) => {}
+                Ok(_) => return Err(bad("a link or file is where a journal folder should be")),
+                Err(e) if e.kind() == io::ErrorKind::NotFound => fs::create_dir(&current)?,
+                Err(e) => return Err(e),
+            }
+        }
+        let journal = Journal::create(&current, session)?;
+        let inside = fs::canonicalize(profile)
+            .and_then(|root| fs::canonicalize(&current).map(|real| (root, real)))
+            .is_ok_and(|(root, real)| below(&root, &real).is_some());
+        if !inside {
+            drop(journal);
+            let _ = fs::remove_file(current.join(format!("{session}.jsonl")));
+            return Err(bad("the journal folder leads out of the user's profile"));
+        }
+        Ok(journal)
     }
 
     /// Reopens an existing journal **only** to record how a crash was recovered. It continues the
@@ -206,6 +277,70 @@ mod tests {
         let _b = j.intent(&json!({})).unwrap();
         j.result(a, "ok", "deleted", None).unwrap();
         assert_eq!(unfinished(&read(j.path()).unwrap()), vec![2]);
+    }
+
+    fn profile(d: &tempfile::TempDir) -> PathBuf {
+        let p = d.path().join("profile");
+        fs::create_dir(&p).unwrap();
+        p
+    }
+
+    #[test]
+    fn a_journal_for_another_user_is_made_inside_that_users_profile() {
+        let d = dir();
+        let p = profile(&d);
+        let target = p
+            .join("AppData")
+            .join("Local")
+            .join("LeanWin")
+            .join("journal");
+        let mut j = Journal::create_in_profile(&p, &target, "s1").unwrap();
+        j.intent(&json!({"action": "x"})).unwrap();
+        assert!(j.path().starts_with(&target));
+        assert!(target.is_dir());
+        // The profile's name may be written in any case.
+        let shouted = PathBuf::from(p.to_string_lossy().to_uppercase()).join("AppData");
+        assert!(Journal::create_in_profile(&p, &shouted.join("Local"), "s2").is_ok());
+    }
+
+    #[test]
+    fn a_journal_folder_outside_the_profile_is_refused() {
+        let d = dir();
+        let p = profile(&d);
+        let sibling = d.path().join("profile2").join("journal");
+        let longer = d.path().join("profileX");
+        let parent = p.join("..").join("other");
+        for bad in [sibling, longer, parent, d.path().to_path_buf(), p.clone()] {
+            assert!(
+                Journal::create_in_profile(&p, &bad, "s1").is_err(),
+                "{bad:?}"
+            );
+        }
+        assert!(!d.path().join("profile2").exists());
+        assert!(!d.path().join("profileX").exists());
+        assert!(!d.path().join("other").exists());
+    }
+
+    #[test]
+    fn a_link_on_the_way_is_refused_and_nothing_is_written_through_it() {
+        let d = dir();
+        let p = profile(&d);
+        let elsewhere = d.path().join("elsewhere");
+        fs::create_dir(&elsewhere).unwrap();
+        // A junction where the LeanWin folder should be: the elevated copy would otherwise
+        // write wherever the user pointed it.
+        lw_testkit::junction(&p.join("LeanWin"), &elsewhere).unwrap();
+        let target = p.join("LeanWin").join("journal");
+        assert!(Journal::create_in_profile(&p, &target, "s1").is_err());
+        assert_eq!(fs::read_dir(&elsewhere).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn a_file_where_a_folder_should_be_is_refused() {
+        let d = dir();
+        let p = profile(&d);
+        fs::write(p.join("LeanWin"), b"not a folder").unwrap();
+        assert!(Journal::create_in_profile(&p, &p.join("LeanWin").join("journal"), "s1").is_err());
     }
 
     #[test]

@@ -632,3 +632,52 @@ fn the_guard_sees_the_executors_own_restore_state_and_nothing_a_caller_says() {
         ]
     );
 }
+
+#[test]
+fn an_executor_for_another_users_profile_journals_inside_that_profile() {
+    let dir = tempfile::Builder::new()
+        .prefix("leanwin-it-")
+        .tempdir()
+        .unwrap();
+    let profile = dir.path().join("user");
+    std::fs::create_dir(&profile).unwrap();
+    let journals = profile
+        .join("AppData")
+        .join("Local")
+        .join("LeanWin")
+        .join("journal");
+    let ctx = context();
+    let mut ex =
+        Executor::new_for_profile(&ctx, &profile, &journals, QuarantineRoots::new(), "s1").unwrap();
+    // It journals like any other executor (the confined door refuses the tool).
+    let op = ToolOp::CleanComponentStore;
+    let out = ex
+        .run_tool_with(
+            &rule(&op),
+            &op,
+            &Fake::new(journals.join("s1.jsonl"), 0, b""),
+            &fine,
+            allow,
+        )
+        .unwrap();
+    assert!(matches!(out, Outcome::Done(_)) || matches!(out, Outcome::ToolFailed { .. }));
+    assert!(ex.journal_path().starts_with(&journals));
+    assert_ne!(journal::read(ex.journal_path()).unwrap().len(), 0);
+}
+
+#[test]
+fn an_executor_for_another_users_profile_refuses_a_folder_outside_it() {
+    let dir = tempfile::Builder::new()
+        .prefix("leanwin-it-")
+        .tempdir()
+        .unwrap();
+    let profile = dir.path().join("user");
+    std::fs::create_dir(&profile).unwrap();
+    let elsewhere = dir.path().join("admin").join("journal");
+    let ctx = context();
+    assert!(
+        Executor::new_for_profile(&ctx, &profile, &elsewhere, QuarantineRoots::new(), "s1")
+            .is_err()
+    );
+    assert!(!elsewhere.exists());
+}

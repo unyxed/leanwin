@@ -55,6 +55,33 @@ screen, sandbox e2e, `docs/reports/M5.md`. Hibernation: use hiberfil.sys size, n
 
 Open for the owner later: clarify "report only for now" vs the real actions for the second group.
 
+**Runner state (commit 7877b52):** `lw-safety::tool` (ToolOp, door `authorize_tool`, 3 new refusals),
+`lw-exec::tools` (Spawner trait, SystemSpawner, Query, `Executor::run_tool`), `lw-win` (System32 folder, console
+decoding), Guard `test-support` feature + xtask rule. `cargo xtask check` green.
+
+**MUST FIX BEFORE ANY ENGINE/CLI CODE CALLS THE RUNNER (advisor review, all accepted):**
+1. Seal the spawner boundary: `ToolCommand` fields private, `Query` moves into lw-safety as `QueryOp`, `Spawner::run`
+   takes a sealed `Launch` only lw-exec can build (from `&AuthorizedTool` or `QueryOp`); `compile_fail` doctests.
+   Today lw-engine could call `SystemSpawner.run(&ToolCommand{..})` with any arguments, bypassing Guard and journal.
+2. `RestorePointStatus` must be opaque and single-use, produced only by lw-exec's restore-point step; "go without one"
+   only from the plan-confirmation path. `DeleteDriver` carries the scan-time identity (original name, provider, class
+   GUID, version, date), and the Executor re-runs the query itself to re-check (check whether lw-exec may depend on
+   lw-features). Record as a T row.
+3. test-support holes: xtask must also scan package `[features]` tables (`foo = ["lw-safety/test-support"]`); forbid
+   `for_test` outside `*_tests.rs`/`tests/`; consider `compile_error!` for test-support in release (check how
+   `xtask sandbox` builds test programs first).
+4. Restore-point deletion: `vssadmin delete shadows /oldest` is scoped by `/for=` only. Verify in the docs. Count only
+   copies positively recognised as System Restore (the fixtures have `Type:`/`Provider:` lines); refuse the drive if any
+   copy there is unrecognised, or a backup tool's snapshot could make the only restore point look deletable.
+5. CLAUDE.md rule 5: none of the nine command lines or exit-code handling has a recorded source. Do a docs pass
+   (`/English`, `/StartComponentCleanup`, `/ResetBase`, `/Set-ReservedStorageState`, `/delete-driver` in-use behaviour,
+   `/for /oldest /quiet`, `powercfg /hibernate /type reduced`); put URLs in the rules' evidence; every rule stays
+   disabled until the sandbox confirms it.
+6. D21: refuse the second-group ops (reserved storage, Windows.old, Installer orphans) in the door with
+   `NotInThisBuild` until the owner confirms they should be real actions.
+7. When a CLI/TUI entry point for system cleanups is added, add its destructive forms to `guard-host.ps1` with
+   self-test cases (a release build on the host is unconfined).
+
 Quirks: Windows Sandbox's C: is a layered image (file IDs and allocation differ; the file table holds only physical
 files), so walker-vs-file-table comparison runs on `cargo xtask fixtures`, and two tests skip loudly in the sandbox.
 Tooling: the host hook has false positives on shell text that mentions LeanWin together with restore/remove words; use

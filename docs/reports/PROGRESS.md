@@ -14,7 +14,21 @@ and paste the `Memory used` line (low priority, target 300 MB at 2M entries; wal
 **Open for the owner:** the Recycle Bin for analyzer delete comes later (T16); D19/S9 question (decide with M6);
 M2.md steps 4-6 were never run on the real PC.
 
-**Next:** M5. Re-read ROADMAP M5, make a task list, write safety tests first.
+## M5 in progress (branch `m5-system`)
+
+Done: driver-store listing parser `lw-features::system::drivers` (17 tests, real scrubbed fixture in
+`tests/fixtures/tools/`; parses by position/shape because labels are translated, fails closed, offers only older
+copies of a driver when all dates are known; dates only understood as month/day/year).
+Hook note: `guard-host.ps1` blocks any shell command whose text contains a system tool name (pnputil, vssadmin, ...)
+unless it is a read-only form, even inside a filename or notes text. Use the Read/Write/Edit tools or a script file.
+
+Next, in order: (1) readers for powercfg and vssadmin output: prefer locale-independent facts (hiberfil.sys size,
+WMI/COM) over parsing translated text; (2) DISM component-store parser (needs an admin capture); (3) `RunTool` action
+with a fixed allowlist in the Guard/Executor, tests first; (4) restore point creation; (5) elevation handoff
+(SAFETY 6) incl. the different-admin case; (6) rules from CATALOG 2.8; (7) System screen; (8) sandbox e2e; (9) M5.md.
+
+**Needs the owner (admin terminal):** save the output of the DISM AnalyzeComponentStore command and of the two
+read-only shadow-copy listing commands (`list shadowstorage`, `list shadows`) into `tests/fixtures/tools/raw/`.
 
 Quirks: Windows Sandbox's C: is a layered image (file IDs and allocation differ; the file table holds only physical
 files), so walker-vs-file-table comparison runs on `cargo xtask fixtures`, and two tests skip loudly in the sandbox.

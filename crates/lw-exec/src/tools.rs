@@ -161,6 +161,20 @@ pub trait RestorePointMaker {
     fn create(&self, approval: &AuthorizedRestorePoint, description: &str) -> Result<(), String>;
 }
 
+/// The real restore point maker: System Restore through its documented API. Windows reuses a
+/// restore point made in the last 24 hours and still reports success, so "made" here means "one
+/// exists from the last day". Never built in tests: it would make a real restore point.
+#[derive(Debug, Default)]
+pub struct SystemRestorePointMaker;
+
+impl RestorePointMaker for SystemRestorePointMaker {
+    fn create(&self, _approval: &AuthorizedRestorePoint, description: &str) -> Result<(), String> {
+        lw_win::mutate::restore_point::create_restore_point(description)
+            .map(|_sequence_number| ())
+            .map_err(|e| e.to_string())
+    }
+}
+
 /// The user's explicit choice, on the plan screen, to go on without a restore point (S12).
 /// Only that screen should make one; using it is journaled.
 #[derive(Debug)]

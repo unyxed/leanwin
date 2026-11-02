@@ -17,5 +17,5 @@ pub use journal::Journal;
 pub use quarantine::QuarantineRoots;
 pub use tools::{
     ExitClass, Launch, NoRestoreConfirmation, OUTPUT_LIMIT, QueryResult, RawRun, RestorePointMaker,
-    Spawner, SystemSpawner, classify_exit, program_path_in, run_query,
+    Spawner, SystemRestorePointMaker, SystemSpawner, classify_exit, program_path_in, run_query,
 };

@@ -13,6 +13,8 @@
 //! - Rename needs `DELETE` access, never replaces an existing target here, cannot cross volumes,
 //!   and `FileNameLength` counts bytes.
 
+pub mod restore_point;
+
 use std::ffi::c_void;
 use std::mem::{offset_of, size_of};
 

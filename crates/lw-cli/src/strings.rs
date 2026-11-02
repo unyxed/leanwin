@@ -224,6 +224,8 @@ pub const ELEVATED_ASK: &str =
     "Type yes and press Enter to start. Anything else stops here and nothing is changed.";
 /// Said when the user did not confirm.
 pub const ELEVATED_DECLINED: &str = "Nothing was changed.";
+/// Introduces what was typed, shown when the answer was not yes.
+pub const ELEVATED_READ: &str = "What was read:";
 /// Said as the run starts.
 pub const ELEVATED_RUNNING: &str = "Working. Please wait.";
 /// Said when the journal could not be written, so nothing was started.

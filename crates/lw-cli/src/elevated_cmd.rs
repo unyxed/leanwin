@@ -83,9 +83,14 @@ fn conversation<R: BufRead, W: Write>(
     let _ = write!(out, "{}", render_preview(&preview(&prepared)));
     let _ = write!(out, "{}", render_question());
     let _ = out.flush();
-    let mut answer = String::new();
-    if input.read_line(&mut answer).is_err() || !answer.trim().eq_ignore_ascii_case("yes") {
-        let _ = writeln!(out, "\n{}", strings::ELEVATED_DECLINED);
+    let answer = read_answer(input);
+    if !answer.eq_ignore_ascii_case("yes") {
+        let _ = writeln!(
+            out,
+            "\n{} ({} {answer:?})",
+            strings::ELEVATED_DECLINED,
+            strings::ELEVATED_READ
+        );
         return DECLINED;
     }
     let _ = writeln!(out, "\n{}", strings::ELEVATED_RUNNING);
@@ -104,6 +109,19 @@ fn conversation<R: BufRead, W: Write>(
             PROBLEM
         }
     }
+}
+
+/// One typed line, cleaned of what a pipe may add: a byte-order mark, NUL bytes (text sent as
+/// UTF-16), the line end and spaces. Anything unreadable ends up as something that is not "yes".
+fn read_answer<R: BufRead>(input: &mut R) -> String {
+    let mut bytes = Vec::new();
+    if input.read_until(b'\n', &mut bytes).is_err() {
+        return String::new();
+    }
+    let bytes: Vec<u8> = bytes.into_iter().filter(|b| *b != 0).collect();
+    String::from_utf8_lossy(&bytes)
+        .trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}')
+        .to_string()
 }
 
 /// The plan as the user sees it before anything runs.

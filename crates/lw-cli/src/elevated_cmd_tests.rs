@@ -182,6 +182,39 @@ fn anything_but_yes_runs_nothing_and_says_so() {
 }
 
 #[test]
+fn a_piped_yes_with_a_byte_order_mark_or_in_utf16_still_counts() {
+    // Windows PowerShell can pipe text with a BOM or as UTF-16; the word is what matters.
+    let utf16: Vec<u8> = "yes\r\n\r\n"
+        .encode_utf16()
+        .flat_map(u16::to_le_bytes)
+        .collect();
+    for typed in [b"\xEF\xBB\xBFyes\r\n\r\n".to_vec(), utf16] {
+        let (_root, prepared) = prepared();
+        let mut input = Cursor::new(typed);
+        let mut out = Vec::new();
+        let code = session(
+            Ok(prepared),
+            None,
+            &mut input,
+            &mut out,
+            &|_| no_preview(),
+            &|p| p.run(&Forbidden, &Forbidden),
+        );
+        let text = String::from_utf8(out).unwrap();
+        assert_eq!(code, PROBLEM, "{text}");
+        assert!(text.contains("Result"), "{text}");
+    }
+}
+
+#[test]
+fn a_declined_run_says_what_was_read() {
+    let (_root, prepared) = prepared();
+    let (code, text) = converse(Ok(prepared), "maybe\n\n", &|_| Err(io::Error::other("no")));
+    assert_eq!(code, DECLINED);
+    assert!(text.contains("\"maybe\""), "{text}");
+}
+
+#[test]
 fn yes_runs_the_plan_and_the_result_is_reported() {
     let (_root, prepared) = prepared();
     // The input holds the confirmation, then the Enter that closes the window.

@@ -4,5 +4,7 @@
 //! own tools print, and to fail closed when they cannot (SAFETY S7).
 
 pub mod drivers;
+pub mod store;
 
 pub use drivers::{DriverListError, DriverPackage, older_versions, parse_driver_list};
+pub use store::{StoreReport, StoreReportError, parse_store_report};

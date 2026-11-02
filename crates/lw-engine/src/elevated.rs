@@ -21,19 +21,21 @@ use std::fmt;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use lw_catalog::Catalog;
+use lw_catalog::{Catalog, Kind};
 use lw_config::Settings;
 use lw_core::Mode;
 use lw_exec::{RestorePointMaker, Spawner, read_file_in_profile};
-use lw_safety::{Confinement, RuleMeta, ToolOp};
+use lw_safety::{Confinement, GuardContext, Limits, RuleMeta, ToolOp, canonicalize};
 use lw_win::WinError;
 
-use crate::clean::build_confinement;
+use crate::clean::{Plan, Removal, Selection, build_admin_plan, build_confinement};
+use crate::env::Environment;
 use crate::handoff::{HandoffError, TargetUser, Verified, parse_and_verify};
+use crate::machine::Machine;
 use crate::now_filetime;
 use crate::system::{RestoreSummary, Section, StoreReport, restore_section, store_section};
 use crate::system_run::{
-    ElevatedSession, ExecutorDoer, RunReport, Step, drive, order_steps, system_rule_meta,
+    ElevatedSession, ExecutorDoer, RunReport, Step, drive, order_steps_with_rules, system_rule_meta,
 };
 
 /// The most a settings file may hold; a real one is a few hundred bytes.
@@ -52,6 +54,9 @@ pub enum ElevatedError {
     Settings(String),
     /// A change in the file belongs to a rule the user has not switched on; carries the rule's name.
     RuleNotOn(String),
+    /// The file names a rule that an administrator copy may not run as a file rule: not an
+    /// administrator file rule, or one that would keep an undo copy (D23). Carries its name.
+    RuleNotAllowed(String),
     /// Something else about this PC could not be set up.
     Setup(String),
 }
@@ -72,6 +77,10 @@ impl fmt::Display for ElevatedError {
                 f,
                 "\"{name}\" is not switched on in the user's settings, so nothing was done."
             ),
+            Self::RuleNotAllowed(name) => write!(
+                f,
+                "\"{name}\" cannot be run from the administrator window, so nothing was done."
+            ),
             Self::Setup(why) => write!(f, "This PC could not be set up for the cleanup: {why}"),
         }
     }
@@ -90,6 +99,23 @@ pub struct StepInfo {
     pub effect: Option<String>,
     /// True while the rule has not been verified on a real PC (decision D22).
     pub unverified: bool,
+    /// For a file rule: what the administrator copy's own scan found. `None` for the other steps.
+    pub found: Option<FoundFiles>,
+}
+
+/// What the scan found for one administrator file rule. Read-only; nothing is removed by a scan.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FoundFiles {
+    /// Files that would go.
+    pub files: u64,
+    /// Folders that would go once empty.
+    pub folders: u64,
+    /// Space they take on disk.
+    pub bytes: u64,
+    /// True when the files are deleted for good with no undo copy (always, for these rules).
+    pub no_undo: bool,
+    /// Why the rule has nothing to do (for example its folder is missing), if that is so.
+    pub left_out: Option<String>,
 }
 
 /// Read-only figures for the changes that a normal copy plans without them (it cannot read
@@ -110,6 +136,7 @@ pub struct Prepared {
     settings: Settings,
     catalog: Catalog,
     steps: Vec<Step>,
+    plan: Plan,
 }
 
 /// Opens the hand-off file at `path` on this PC: real clock, real profile list, real
@@ -133,18 +160,36 @@ pub fn open_with(
     elevated: bool,
     confinement: &Confinement,
 ) -> Result<Prepared, ElevatedError> {
+    let machine = Machine::detect().map_err(|e| ElevatedError::Setup(e.to_string()))?;
+    open_with_machine(path, now, profile_of, elevated, confinement, &machine)
+}
+
+/// Like [`open_with`], with the machine-wide folders supplied (tests point them into a test root).
+pub fn open_with_machine(
+    path: &Path,
+    now: i64,
+    profile_of: &dyn Fn(&str) -> Result<Option<String>, WinError>,
+    elevated: bool,
+    confinement: &Confinement,
+    machine: &Machine,
+) -> Result<Prepared, ElevatedError> {
     if !elevated {
         return Err(ElevatedError::NotAdministrator);
     }
     let text = lw_exec::handoff_store::consume_handoff(path, confinement)
         .map_err(|e| ElevatedError::File(e.to_string()))?;
     let verified = parse_and_verify(&text, now, profile_of).map_err(ElevatedError::Handoff)?;
-    prepare(&verified, now, elevated)
+    prepare(&verified, now, elevated, confinement, machine)
 }
 
-fn prepare(verified: &Verified, now: i64, elevated: bool) -> Result<Prepared, ElevatedError> {
+fn prepare(
+    verified: &Verified,
+    now: i64,
+    elevated: bool,
+    confinement: &Confinement,
+    machine: &Machine,
+) -> Result<Prepared, ElevatedError> {
     let setup = |e: crate::EngineError| ElevatedError::Setup(e.to_string());
-    let session = ElevatedSession::with_elevation(verified, now, elevated).map_err(setup)?;
     let catalog =
         lw_catalog::embedded().map_err(|problems| setup(crate::EngineError::Catalog(problems)))?;
     let settings = read_settings(&verified.target)?;
@@ -156,12 +201,95 @@ fn prepare(verified: &Verified, now: i64, elevated: bool) -> Result<Prepared, El
             None => return Err(ElevatedError::Setup("a rule is missing".to_string())),
         }
     }
+    for id in &verified.rules {
+        let rule = catalog
+            .rules()
+            .iter()
+            .find(|r| r.id.as_str() == id)
+            .ok_or_else(|| ElevatedError::Setup(format!("there is no rule called `{id}`")))?;
+        // Only administrator file rules; the file can never turn a user rule, a tool rule or a
+        // system area into a file step.
+        if !(matches!(rule.kind, Kind::Paths) && rule.admin) {
+            return Err(ElevatedError::RuleNotAllowed(rule.name.clone()));
+        }
+        if settings.effective(rule).mode == Mode::Off {
+            return Err(ElevatedError::RuleNotOn(rule.name.clone()));
+        }
+    }
+
+    // The elevated copy scans for itself, as the target user, with the machine's folders. The
+    // file carried rule ids only.
+    let env = Environment::for_target(&verified.target, machine, settings.clone())
+        .map_err(|e| ElevatedError::Setup(e.to_string()))?;
+    let plan = if verified.rules.is_empty() {
+        Plan::default()
+    } else {
+        let selection = Selection {
+            rules: verified.rules.clone(),
+            ..Selection::default()
+        };
+        build_admin_plan(&catalog, &env, &selection, now)
+            .map_err(|e| ElevatedError::Setup(e.to_string()))?
+    };
+    // D23: administrator file rules delete directly. One that would keep an undo copy (which a
+    // normal user could then read) is refused outright, never quietly downgraded.
+    if let Some(bad) = plan.rules.iter().find(|r| r.removal == Removal::Quarantine) {
+        return Err(ElevatedError::RuleNotAllowed(bad.name.clone()));
+    }
+
+    let ctx = guard_context(
+        &verified.target,
+        machine,
+        &env,
+        &plan,
+        now,
+        elevated,
+        confinement,
+    )?;
+    let session = ElevatedSession::with_context(verified, ctx).map_err(setup)?;
     Ok(Prepared {
-        steps: order_steps(&verified.ops),
+        steps: order_steps_with_rules(&verified.ops, &verified.rules),
         session,
         target: verified.target.clone(),
         settings,
         catalog,
+        plan,
+    })
+}
+
+/// What the Guard knows for this run: the build's confinement, the machine's folders, the user's
+/// protected folders and LeanWin's own folder in the user's profile, and whether this process is
+/// an administrator. The plan's own large rules are confirmed by the typed `yes` after the plan
+/// was shown (SAFETY section 4); the caller must show them first.
+fn guard_context(
+    target: &TargetUser,
+    machine: &Machine,
+    env: &Environment,
+    plan: &Plan,
+    now: i64,
+    elevated: bool,
+    confinement: &Confinement,
+) -> Result<GuardContext, ElevatedError> {
+    let setup = |why: String| ElevatedError::Setup(why);
+    let local = target
+        .local_app_data()
+        .ok_or_else(|| setup("the hand-off does not say where the journal goes.".to_string()))?;
+    let leanwin = canonicalize(&format!(r"{}\LeanWin", local.trim_end_matches('\\')))
+        .map_err(|e| setup(e.to_string()))?;
+    let protected = crate::env::build_protected(
+        &machine.layout,
+        &env.user_data_folders,
+        vec![leanwin],
+        &env.exclusions,
+    )
+    .map_err(|e| setup(e.to_string()))?;
+    Ok(GuardContext {
+        protected,
+        confinement: confinement.clone(),
+        elevated,
+        now,
+        limits: Limits::standard(),
+        large_run_confirmed: plan.large_rules().into_iter().collect(),
     })
 }
 
@@ -217,7 +345,31 @@ impl Prepared {
                     rule_name: None,
                     effect: None,
                     unverified: false,
+                    found: None,
                 },
+                Step::Files(id) => {
+                    let rule = self.catalog.rules().iter().find(|r| r.id.as_str() == id);
+                    let planned = self.plan.rules.iter().find(|r| r.id == *id);
+                    let left_out = self
+                        .plan
+                        .left_out
+                        .iter()
+                        .find(|l| l.id == *id)
+                        .map(|l| l.reason.clone());
+                    StepInfo {
+                        step: step.clone(),
+                        rule_name: rule.map(|r| r.name.clone()),
+                        effect: rule.map(|r| r.explain.effect.clone()),
+                        unverified: rule.is_none_or(|r| !r.verified),
+                        found: Some(FoundFiles {
+                            files: planned.map_or(0, |p| p.files),
+                            folders: planned.map_or(0, |p| p.folders),
+                            bytes: planned.map_or(0, |p| p.bytes),
+                            no_undo: true,
+                            left_out,
+                        }),
+                    }
+                }
                 Step::Tool(op) => {
                     let rule = self
                         .catalog
@@ -229,6 +381,7 @@ impl Prepared {
                         rule_name: rule.map(|r| r.name.clone()),
                         effect: rule.map(|r| r.explain.effect.clone()),
                         unverified: rule.is_none_or(|r| !r.verified),
+                        found: None,
                     }
                 }
             })
@@ -289,7 +442,8 @@ impl Prepared {
         let rules = |op: &ToolOp| self.rule_for(op);
         let journal = executor.journal_path().to_path_buf();
         let mut report = {
-            let mut doer = ExecutorDoer::new(&mut executor, &rules, spawner, maker);
+            let mut doer =
+                ExecutorDoer::new(&mut executor, &rules, spawner, maker).with_plan(&self.plan);
             drive(&self.steps, &mut doer)?
         };
         report.journal = Some(journal);

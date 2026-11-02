@@ -69,7 +69,7 @@ pub struct Overview {
 }
 
 /// A cleanup of Windows-managed storage that the System screen can start.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SystemAction {
     /// The normal component store cleanup.
     StoreClean,
@@ -83,6 +83,9 @@ pub enum SystemAction {
     HibernationReduced,
     /// Switch hibernation off.
     HibernationOff,
+    /// An administrator file rule (Windows temp, crash dumps, ...), by catalog id. The
+    /// administrator window scans its folders and deletes what it finds, for good.
+    AdminFiles(String),
 }
 
 /// Whether a cleanup can be started now.

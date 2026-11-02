@@ -26,7 +26,7 @@ pub fn run_command(json: bool) -> Result<Output, String> {
     Ok(Output { text, code: 0 })
 }
 
-fn size(bytes: u64) -> String {
+pub(crate) fn size(bytes: u64) -> String {
     ByteSize(bytes).to_string()
 }
 

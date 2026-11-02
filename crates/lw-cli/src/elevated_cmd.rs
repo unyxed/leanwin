@@ -135,13 +135,36 @@ pub fn render_plan(profile: &str, lines: &[StepInfo], com_problem: Option<&str>)
     for (n, line) in lines.iter().enumerate() {
         let what = match &line.step {
             Step::MakeRestorePoint => strings::ELEVATED_RESTORE_POINT.to_string(),
-            Step::Tool(_) => format!(
+            Step::Tool(_) | Step::Files(_) => format!(
                 "{}: {}",
                 line.rule_name.as_deref().unwrap_or("A Windows cleanup"),
                 line.effect.as_deref().unwrap_or("")
             ),
         };
         let _ = writeln!(text, "  {}. {what}", n + 1);
+        if let Some(found) = &line.found {
+            match (&found.left_out, found.files + found.folders) {
+                (Some(why), _) => {
+                    let _ = writeln!(text, "     {} {why}", strings::ELEVATED_FILES_NONE);
+                }
+                (None, 0) => {
+                    let _ = writeln!(text, "     {}", strings::ELEVATED_FILES_NONE);
+                }
+                (None, _) => {
+                    let _ = writeln!(
+                        text,
+                        "     {} {} files, {} folders, {}.",
+                        strings::ELEVATED_FILES_FOUND,
+                        found.files,
+                        found.folders,
+                        crate::system_cmd::size(found.bytes)
+                    );
+                    if found.no_undo {
+                        let _ = writeln!(text, "     {}", strings::ELEVATED_NO_UNDO);
+                    }
+                }
+            }
+        }
         if line.unverified {
             let _ = writeln!(text, "     {}", strings::ELEVATED_UNVERIFIED);
         }
@@ -215,12 +238,21 @@ fn skip_reason(code: &str) -> &'static str {
 /// True when every step finished its work (or was skipped for a harmless reason).
 fn report_is_clean(report: &RunReport) -> bool {
     !report.stopped_early
-        && report.results.iter().all(|(_, result)| {
-            matches!(
-                result,
-                StepResult::Ran(Outcome::Done(_) | Outcome::Skipped(_))
-            )
+        && report.results.iter().all(|(_, result)| match result {
+            StepResult::Ran(Outcome::Done(_) | Outcome::Skipped(_)) => true,
+            StepResult::Files(r) => r.refused.is_empty() && r.failed.is_empty(),
+            StepResult::Ran(_) | StepResult::NotRun(_) => false,
         })
+}
+
+/// "; 3 left alone" for a map of counts by code, or nothing when it is empty.
+fn count_note(counts: &std::collections::BTreeMap<String, u64>, what: &str) -> String {
+    let total: u64 = counts.values().sum();
+    if total == 0 {
+        String::new()
+    } else {
+        format!("; {total} {what}")
+    }
 }
 
 /// What happened, one line per step, then what to do next.
@@ -231,6 +263,7 @@ pub fn render_result(report: &RunReport) -> String {
         let name = match step {
             Step::MakeRestorePoint => strings::ELEVATED_RESTORE_POINT_SHORT.to_string(),
             Step::Tool(op) => op.rule_id().to_string(),
+            Step::Files(id) => id.clone(),
         };
         let what = match result {
             StepResult::Ran(outcome) => {
@@ -243,6 +276,14 @@ pub fn render_result(report: &RunReport) -> String {
                 );
                 describe_outcome(outcome)
             }
+            StepResult::Files(r) => format!(
+                "{} {} items, {} given back{}{}",
+                strings::ELEVATED_FILES_DONE,
+                r.deleted,
+                crate::system_cmd::size(r.bytes_freed),
+                count_note(&r.skipped, "left alone"),
+                count_note(&r.refused, "not allowed") + &count_note(&r.failed, "failed"),
+            ),
             StepResult::NotRun(_) => strings::ELEVATED_NOT_RUN.to_string(),
         };
         let _ = writeln!(text, "  {}. {name}: {what}", n + 1);

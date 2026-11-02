@@ -17,13 +17,14 @@ use crate::fmt::bytes;
 use crate::model::{ActionState, SystemAction, SystemActionInfo, SystemRow, SystemView};
 
 /// The rule that owns each action.
-fn rule_id(action: SystemAction) -> &'static str {
+fn rule_id(action: &SystemAction) -> &str {
     match action {
         SystemAction::StoreClean => "system.component-store",
         SystemAction::StoreResetBase => "system.component-store-resetbase",
         SystemAction::OlderDrivers => "system.driver-store",
         SystemAction::OldRestorePoints => "system.restore-points",
         SystemAction::HibernationReduced | SystemAction::HibernationOff => "system.hibernation",
+        SystemAction::AdminFiles(id) => id,
     }
 }
 
@@ -37,7 +38,7 @@ fn action_info(
     let rule = catalog
         .rules()
         .iter()
-        .find(|r| r.id.as_str() == rule_id(action))?;
+        .find(|r| r.id.as_str() == rule_id(&action))?;
     let on = settings.effective(rule).mode != Mode::Off;
     Some(SystemActionInfo {
         action,
@@ -271,6 +272,48 @@ pub fn build_view(
         });
     }
 
+    // The administrator file rules. A normal copy cannot read these folders, so the figures come
+    // from the administrator window, which scans them and shows what it found before it asks.
+    for rule in catalog.rules() {
+        if !(matches!(rule.kind, lw_engine::Kind::Paths) && rule.admin) {
+            continue;
+        }
+        let commands: Vec<String> = rule
+            .roots
+            .iter()
+            .map(|root| {
+                format!(
+                    "Deletes files in {root} (matching {})",
+                    rule.include.join(", ")
+                )
+            })
+            .collect();
+        let mut lines = vec![
+            rule.explain.what.clone(),
+            "The administrator window measures this before it asks you.".to_string(),
+        ];
+        if rule.min_age_hours > 0 {
+            lines.push(format!(
+                "Only files older than {} hours are touched.",
+                rule.min_age_hours
+            ));
+        }
+        lines.push(
+            "These files are deleted for good. LeanWin keeps no undo copy of them.".to_string(),
+        );
+        rows.push(SystemRow {
+            title: rule.name.clone(),
+            summary: "Measured by the administrator window".to_string(),
+            lines,
+            action: action_info(
+                SystemAction::AdminFiles(rule.id.to_string()),
+                commands,
+                catalog,
+                settings,
+            ),
+        });
+    }
+
     rows.push(match &report.pagefile {
         Section::Ready(p) => SystemRow {
             title: "Paging files (extra memory on disk)".to_string(),
@@ -365,12 +408,17 @@ mod tests {
     fn there_is_one_row_per_area_and_only_the_cleanups_have_actions() {
         let view = build_view(&report(), &catalog(), &Settings::defaults(), false);
         let titles: Vec<&str> = view.rows.iter().map(|r| r.title.as_str()).collect();
-        assert_eq!(view.rows.len(), 9, "{titles:?}");
+        let file_rules = catalog()
+            .rules()
+            .iter()
+            .filter(|r| matches!(r.kind, lw_engine::Kind::Paths) && r.admin)
+            .count();
+        assert!(file_rules >= 5, "the administrator file rules are shown");
+        assert_eq!(view.rows.len(), 9 + file_rules, "{titles:?}");
         let with_action: Vec<bool> = view.rows.iter().map(|r| r.action.is_some()).collect();
-        assert_eq!(
-            with_action,
-            [true, true, true, true, true, true, false, false, false]
-        );
+        let mut expected = vec![true; 6 + file_rules];
+        expected.extend([false, false, false]);
+        assert_eq!(with_action, expected);
     }
 
     #[test]
@@ -431,5 +479,38 @@ mod tests {
                 assert!(!lower.contains("/uninstall"), "{c}");
             }
         }
+    }
+
+    #[test]
+    fn an_administrator_file_row_says_there_is_no_undo_and_is_off_until_switched_on() {
+        let view = build_view(&report(), &catalog(), &Settings::defaults(), false);
+        let row = view
+            .rows
+            .iter()
+            .find(|r| r.title == "Windows temp folder")
+            .expect("the Windows temp rule has a row");
+        let action = row.action.as_ref().unwrap();
+        assert_eq!(
+            action.action,
+            SystemAction::AdminFiles("windows.temp".to_string())
+        );
+        assert_eq!(action.state, ActionState::SwitchedOff);
+        let detail = crate::strings::system_detail(row).join(
+            "
+",
+        );
+        assert!(detail.contains("no undo copy"), "{detail}");
+        assert!(
+            !detail.contains("A restore point is made first"),
+            "{detail}"
+        );
+        assert!(row.summary.contains("administrator window"));
+        let ask = crate::strings::opt_in_body("Windows temp folder", true).join(" ");
+        assert!(
+            ask.contains("for good") && ask.contains("no undo copy"),
+            "{ask}"
+        );
+        let ask = crate::strings::opt_in_body("Old driver packages", false).join(" ");
+        assert!(ask.contains("restore point"), "{ask}");
     }
 }

@@ -553,3 +553,70 @@ fn the_refusal_has_a_plain_message() {
     let e = ChangeError::OptInNotAvailable("Windows.old".to_string());
     assert!(e.to_string().contains("Windows.old"));
 }
+
+// ---- the same opt-in for administrator file rules (M5 completion, decision D23) ----
+
+const ADMIN_FILE_RULES: &str = r#"
+[[rule]]
+id = "windows.temp-test"
+name = "Windows temp"
+group = "Temporary files"
+tier = "safe"
+default_mode = "ask"
+max_mode = "auto"
+admin = true
+kind = "paths"
+roots = ['%SYSTEMROOT%\Temp']
+include = ["**/*"]
+enabled = false
+verified = false
+evidence = "test"
+note = "not run on a real PC yet"
+[rule.explain]
+what = "x"
+effect = "x"
+returns = "x"
+
+[[rule]]
+id = "windows.report-only-test"
+name = "Report only files"
+group = "Temporary files"
+tier = "safe"
+default_mode = "off"
+max_mode = "off"
+admin = true
+kind = "paths"
+roots = ['%SYSTEMROOT%\Temp']
+include = ["**/*"]
+enabled = false
+verified = false
+evidence = "test"
+note = "report only"
+[rule.explain]
+what = "x"
+effect = "x"
+returns = "x"
+"#;
+
+#[test]
+fn an_unverified_administrator_file_rule_can_be_opted_in_and_then_only_asks() {
+    let catalog = Catalog::parse(&[("a.toml", ADMIN_FILE_RULES), ("t.toml", RULES)]).unwrap();
+    let temp = rule(&catalog, "windows.temp-test");
+    assert_eq!(Settings::defaults().effective(temp).mode, Mode::Off);
+    let on = Settings::defaults()
+        .with_unverified_optin(temp, true)
+        .unwrap();
+    assert!(on.is_opted_in(temp));
+    // Never Auto, even though the rule's own maximum allows it (S9, and it is unverified).
+    assert_eq!(on.effective(temp).mode, Mode::Ask);
+    // A file rule that may not act at all, or one that is not for administrators, cannot.
+    let report_only = rule(&catalog, "windows.report-only-test");
+    assert!(matches!(
+        Settings::defaults().with_unverified_optin(report_only, true),
+        Err(ChangeError::OptInNotAvailable(_))
+    ));
+    assert!(matches!(
+        Settings::defaults().with_unverified_optin(rule(&catalog, "t.off"), true),
+        Err(ChangeError::OptInNotAvailable(_))
+    ));
+}

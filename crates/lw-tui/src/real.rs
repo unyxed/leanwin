@@ -322,6 +322,7 @@ impl Backend for RealBackend {
             SystemAction::OldRestorePoints => selection.old_restore_points = true,
             SystemAction::HibernationReduced => selection.hibernation = HibernationChoice::Reduced,
             SystemAction::HibernationOff => selection.hibernation = HibernationChoice::Off,
+            SystemAction::AdminFiles(id) => selection.file_rules.push(id),
         }
         let plan = plan_system(&report, &selection);
         if plan.steps.is_empty() {

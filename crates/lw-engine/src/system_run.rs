@@ -35,7 +35,7 @@ use lw_safety::{
 };
 
 use crate::EngineError;
-use crate::clean::{build_confinement, session_id};
+use crate::clean::{Plan, RuleResult, build_confinement, run_planned_rule, session_id};
 use crate::env::EnvError;
 use crate::handoff::Verified;
 use crate::system::{Section, SystemReport};
@@ -65,7 +65,7 @@ pub enum HibernationChoice {
 }
 
 /// The cleanups the owner chose on the System screen.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Selection {
     /// The component store.
     pub store: StoreChoice,
@@ -75,6 +75,10 @@ pub struct Selection {
     pub old_restore_points: bool,
     /// The hibernation file.
     pub hibernation: HibernationChoice,
+    /// Administrator file rules (Windows temp, crash dumps, ...), by catalog id. They are planned
+    /// blind: a normal copy cannot read those folders, so the administrator window scans them and
+    /// shows what it found before it asks.
+    pub file_rules: Vec<String>,
 }
 
 /// One step of a run.
@@ -84,6 +88,9 @@ pub enum Step {
     MakeRestorePoint,
     /// Run one change through its official tool.
     Tool(ToolOp),
+    /// Run an administrator file rule, by catalog id. What it removes is scanned by the
+    /// administrator copy itself, never taken from the hand-off file.
+    Files(String),
 }
 
 /// Something that was asked for and is not in the plan, with the reason in plain words.
@@ -225,7 +232,7 @@ pub fn plan_system(report: &SystemReport, selection: &Selection) -> SystemPlan {
     }
 
     SystemPlan {
-        steps: order_steps(&ops),
+        steps: order_steps_with_rules(&ops, &selection.file_rules),
         left_out,
     }
 }
@@ -241,6 +248,21 @@ pub fn plan_system(report: &SystemReport, selection: &Selection) -> SystemPlan {
 ///
 /// Exact duplicates are dropped, and making the updates permanent absorbs the plain cleanup,
 /// which it does anyway.
+#[must_use]
+pub fn order_steps_with_rules(ops: &[ToolOp], rules: &[String]) -> Vec<Step> {
+    let mut steps = order_steps(ops);
+    // File rules come last. They need no restore point, but a run that stops because the restore
+    // point could not be made stops entirely (see `drive`), file rules included.
+    for rule in rules {
+        let step = Step::Files(rule.clone());
+        if !steps.contains(&step) {
+            steps.push(step);
+        }
+    }
+    steps
+}
+
+/// The tool steps in their safe order; see [`order_steps_with_rules`] for file rules too.
 #[must_use]
 pub fn order_steps(ops: &[ToolOp]) -> Vec<Step> {
     let mut unique: Vec<&ToolOp> = Vec::new();
@@ -372,6 +394,8 @@ pub fn hibernation_command_line(off: bool) -> String {
 pub enum StepResult {
     /// The step was tried; this is what the Executor reported.
     Ran(Outcome),
+    /// A file rule ran; this is what happened to its items.
+    Files(RuleResult),
     /// The step was never started, with a stable code.
     NotRun(&'static str),
 }
@@ -393,6 +417,8 @@ pub trait Doer {
     fn make_restore_point(&mut self) -> io::Result<Outcome>;
     /// Runs one change.
     fn run_tool(&mut self, op: &ToolOp) -> io::Result<Outcome>;
+    /// Runs one administrator file rule over what was scanned for it.
+    fn run_rule(&mut self, rule: &str) -> io::Result<RuleResult>;
 }
 
 fn restore_point_is_in_place(outcome: &Outcome) -> bool {
@@ -416,6 +442,10 @@ pub fn drive(steps: &[Step], doer: &mut dyn Doer) -> io::Result<RunReport> {
         let outcome = match step {
             Step::MakeRestorePoint => doer.make_restore_point()?,
             Step::Tool(op) => doer.run_tool(op)?,
+            Step::Files(rule) => {
+                results.push((step.clone(), StepResult::Files(doer.run_rule(rule)?)));
+                continue;
+            }
         };
         if *step == Step::MakeRestorePoint && !restore_point_is_in_place(&outcome) {
             stopped_early = true;
@@ -435,6 +465,7 @@ pub struct ExecutorDoer<'e, 'a> {
     rules: &'e dyn Fn(&ToolOp) -> Option<RuleMeta>,
     spawner: &'e dyn Spawner,
     maker: &'e dyn RestorePointMaker,
+    plan: Option<&'e Plan>,
 }
 
 impl<'e, 'a> ExecutorDoer<'e, 'a> {
@@ -451,7 +482,16 @@ impl<'e, 'a> ExecutorDoer<'e, 'a> {
             rules,
             spawner,
             maker,
+            plan: None,
         }
+    }
+
+    /// The file rules this run may carry out, already scanned by the administrator copy. A file
+    /// step for a rule that is not in the plan does nothing.
+    #[must_use]
+    pub fn with_plan(mut self, plan: &'e Plan) -> ExecutorDoer<'e, 'a> {
+        self.plan = Some(plan);
+        self
     }
 }
 
@@ -468,6 +508,20 @@ impl Doer for ExecutorDoer<'_, '_> {
         let spawner = self.spawner;
         self.executor
             .run_tool(&meta, op, spawner, &|asked| recheck(spawner, asked))
+    }
+
+    fn run_rule(&mut self, rule: &str) -> io::Result<RuleResult> {
+        let planned = self
+            .plan
+            .and_then(|plan| plan.rules.iter().find(|r| r.id == rule));
+        match planned {
+            Some(planned) => run_planned_rule(self.executor, planned),
+            None => Ok(RuleResult {
+                id: rule.to_string(),
+                name: rule.to_string(),
+                ..RuleResult::default()
+            }),
+        }
     }
 }
 
@@ -531,6 +585,18 @@ impl ElevatedSession {
             journal_dir: PathBuf::from(local).join("LeanWin").join("journal"),
             id: session_id(now, std::process::id()),
         })
+    }
+
+    /// The same, with the Guard's context built by the caller: the administrator copy builds it
+    /// from the verified hand-off and the machine (file rules need the user's protected folders).
+    pub fn with_context(
+        verified: &Verified,
+        ctx: GuardContext,
+    ) -> Result<ElevatedSession, EngineError> {
+        let mut session = ElevatedSession::with_elevation(verified, 0, false)?;
+        session.id = session_id(ctx.now, std::process::id());
+        session.ctx = ctx;
+        Ok(session)
     }
 
     /// What the Guard knows about this session.

@@ -59,7 +59,7 @@ impl App {
         let Some(row) = self.system_row() else {
             return Vec::new();
         };
-        let Some((state, action)) = row.action.as_ref().map(|a| (a.state, a.action)) else {
+        let Some((state, action)) = row.action.as_ref().map(|a| (a.state, a.action.clone())) else {
             self.toast = Some(s::SYSTEM_ONLY_REPORTS.to_string());
             return Vec::new();
         };

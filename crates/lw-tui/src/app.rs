@@ -1159,7 +1159,7 @@ impl App {
             }
             self.overlay = Some(Overlay::Confirm(Confirm {
                 title: s::OPT_IN_TITLE.to_string(),
-                body: s::opt_in_body(&rule.name),
+                body: s::opt_in_body(&rule.name, rule.tier != lw_core::Tier::System),
                 action: ConfirmAction::OptIn(rule.id.clone()),
             }));
             return Vec::new();

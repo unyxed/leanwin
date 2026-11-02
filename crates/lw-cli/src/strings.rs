@@ -209,6 +209,15 @@ pub const ELEVATED_RESTORE_POINT: &str =
     "Make a Windows restore point first, so you can go back if something goes wrong.";
 /// The restore point step, in the result.
 pub const ELEVATED_RESTORE_POINT_SHORT: &str = "Restore point";
+/// Said under a file rule's line in the plan, before its figures.
+pub const ELEVATED_FILES_FOUND: &str = "Found:";
+/// Said under a file rule that has nothing to remove.
+pub const ELEVATED_FILES_NONE: &str = "Nothing to remove right now.";
+/// Said under every file rule: the files are deleted for good (D23).
+pub const ELEVATED_NO_UNDO: &str =
+    "These files are deleted for good. LeanWin keeps no undo copy of them.";
+/// What a file rule's result line says, before its counts.
+pub const ELEVATED_FILES_DONE: &str = "removed";
 /// Said next to every cleanup that has not run on a real PC yet (D22).
 pub const ELEVATED_UNVERIFIED: &str =
     "Not yet verified on a real PC. You switched it on yourself in the settings.";

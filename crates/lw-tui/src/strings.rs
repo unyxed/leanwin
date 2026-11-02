@@ -154,7 +154,9 @@ pub fn system_detail(row: &SystemRow) -> Vec<String> {
     ]);
     lines.extend(action.commands.iter().map(|c| format!("  {c}")));
     lines.push(String::new());
-    lines.push(if action.action == SystemAction::OldRestorePoints {
+    lines.push(if matches!(action.action, SystemAction::AdminFiles(_)) {
+        "No restore point is made for this one, and LeanWin keeps no undo copy: the files are deleted for good. Windows and programs rebuild what they need.".to_string()
+    } else if action.action == SystemAction::OldRestorePoints {
         // The one cleanup that makes no restore point: making one first would count as "two
         // exist" by our own doing and defeat the rule that the newest is always kept.
         "No new restore point is made for this one. LeanWin keeps the newest restore point and deletes the oldest only while two or more exist.".to_string()
@@ -176,7 +178,19 @@ pub const OPT_IN_TITLE: &str = "Switch on a cleanup that is not yet verified?";
 
 /// The question before an unverified Windows cleanup is switched on (decision D22).
 #[must_use]
-pub fn opt_in_body(name: &str) -> Vec<String> {
+pub fn opt_in_body(name: &str, files: bool) -> Vec<String> {
+    if files {
+        return vec![
+            format!("{name} is not yet verified on a real PC."),
+            "It deletes files in Windows' own folders for good: LeanWin keeps no undo copy of them."
+                .to_string(),
+            "It asks you again in a separate administrator window, which shows what it found first."
+                .to_string(),
+            String::new(),
+            "Switch it on only if you understand that. You can switch it off again here at any time."
+                .to_string(),
+        ];
+    }
     vec![
         format!("{name} is not yet verified on a real PC."),
         "It changes Windows itself, so LeanWin will make a restore point first and ask you again"

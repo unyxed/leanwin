@@ -64,6 +64,7 @@ fn everything() -> Selection {
         older_drivers: true,
         old_restore_points: true,
         hibernation: HibernationChoice::Reduced,
+        file_rules: Vec::new(),
     }
 }
 
@@ -72,7 +73,7 @@ fn tools(plan: &SystemPlan) -> Vec<&ToolOp> {
         .iter()
         .filter_map(|s| match s {
             Step::Tool(op) => Some(op),
-            Step::MakeRestorePoint => None,
+            Step::MakeRestorePoint | Step::Files(_) => None,
         })
         .collect()
 }
@@ -426,6 +427,10 @@ impl Doer for Script {
         self.calls.push(format!("{op:?}"));
         self.tool.remove(0)
     }
+    fn run_rule(&mut self, rule: &str) -> io::Result<RuleResult> {
+        self.calls.push(format!("files:{rule}"));
+        Ok(RuleResult::default())
+    }
 }
 
 #[allow(clippy::unnecessary_wraps)]
@@ -604,6 +609,7 @@ fn in_a_development_build_the_real_run_launches_and_makes_nothing() {
         match result {
             StepResult::Ran(Outcome::Refused(Refusal::ToolsConfined)) | StepResult::NotRun(_) => {}
             StepResult::Ran(other) => panic!("{step:?}: {other:?}"),
+            StepResult::Files(other) => panic!("{step:?}: {other:?}"),
         }
     }
     let journal = std::fs::read_to_string(executor.journal_path()).unwrap();
@@ -678,6 +684,7 @@ fn verified_for(profile: &std::path::Path) -> Verified {
             folders,
         },
         ops: vec![ToolOp::CleanComponentStore],
+        rules: Vec::new(),
     }
 }
 
@@ -816,4 +823,30 @@ fn a_restore_point_is_only_planned_when_something_needs_one() {
     let steps = order_steps(&[ToolOp::EnableReservedStorage]);
     assert_eq!(steps[0], Step::MakeRestorePoint);
     assert_eq!(order_steps(&[]), vec![]);
+}
+
+#[test]
+fn file_rules_alone_need_no_restore_point_and_come_after_the_tool_steps() {
+    let files = Selection {
+        file_rules: vec!["windows.temp".to_string(), "crash.minidump".to_string()],
+        ..Selection::default()
+    };
+    let plan = plan_system(&report(), &files);
+    assert_eq!(
+        plan.steps,
+        [
+            Step::Files("windows.temp".to_string()),
+            Step::Files("crash.minidump".to_string())
+        ],
+        "no tool change, so no restore point"
+    );
+    let mixed = Selection {
+        store: StoreChoice::Clean,
+        ..files
+    };
+    let steps = plan_system(&report(), &mixed).steps;
+    assert_eq!(steps[0], Step::MakeRestorePoint);
+    assert_eq!(steps[1], Step::Tool(ToolOp::CleanComponentStore));
+    assert_eq!(steps[2], Step::Files("windows.temp".to_string()));
+    assert_eq!(steps.len(), 4);
 }

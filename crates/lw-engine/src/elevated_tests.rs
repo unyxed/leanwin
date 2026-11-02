@@ -336,3 +336,187 @@ fn the_preview_reads_only_what_the_plan_changes() {
     assert!(matches!(preview.store, Some(Section::Ready(_))));
     assert!(matches!(preview.restore, Some(Section::Ready(_))));
 }
+
+// ---- administrator file rules (decision D23) ----
+
+use crate::machine::Machine;
+use crate::system_run::StepResult;
+
+/// A spawner and restore point maker that must never be used: file rules start no tool.
+struct NoTools;
+
+impl lw_exec::Spawner for NoTools {
+    fn run(&self, _l: &lw_exec::Launch) -> std::io::Result<lw_exec::RawRun> {
+        panic!("a file rule must not start a tool");
+    }
+}
+
+impl lw_exec::RestorePointMaker for NoTools {
+    fn create(&self, _a: &lw_safety::AuthorizedRestorePoint, _d: &str) -> Result<(), String> {
+        panic!("a file rule must not make a restore point");
+    }
+}
+
+impl Fixture {
+    /// A machine whose Windows folder is `Windows` inside the test root.
+    fn machine(&self) -> Machine {
+        let windows = self.root.mkdir("Windows").unwrap();
+        let data = self.root.mkdir("ProgramData").unwrap();
+        let users = self.root.mkdir("Users").unwrap();
+        Machine::from_folders(
+            windows.to_str().unwrap(),
+            data.to_str().unwrap(),
+            users.to_str().unwrap(),
+        )
+        .unwrap()
+    }
+
+    fn handoff_with_rules(&self, ops: &[ToolOp], rules: &[&str]) -> std::path::PathBuf {
+        let text = Handoff::new(NOW, self.target(), ops)
+            .with_rules(rules.iter().map(|r| (*r).to_string()).collect())
+            .to_json()
+            .unwrap();
+        self.root
+            .write("handoff-test1.json", text.as_bytes())
+            .unwrap()
+    }
+
+    fn open_files(&self, file: &std::path::Path) -> Result<Prepared, ElevatedError> {
+        open_with_machine(
+            file,
+            NOW,
+            &self.lookup(),
+            true,
+            &self.confinement,
+            &self.machine(),
+        )
+    }
+}
+
+#[test]
+fn an_administrator_file_rule_deletes_old_files_directly_and_journals_for_the_user() {
+    let f = fixture();
+    f.opt_in(&["windows.temp"]);
+    f.root.write("Windows/Temp/old.tmp", b"old").unwrap();
+    f.root.write("Windows/Temp/sub/deep.tmp", b"old").unwrap();
+    f.root
+        .write("Windows/System32/keep.dll", b"system")
+        .unwrap();
+    let file = f.handoff_with_rules(&[], &["windows.temp"]);
+    let prepared = f.open_files(&file).unwrap();
+    assert_eq!(prepared.steps(), [Step::Files("windows.temp".to_string())]);
+
+    // The plan can be described before anything runs, with what the scan found.
+    let lines = prepared.describe();
+    assert_eq!(lines.len(), 1);
+    assert_eq!(lines[0].rule_name.as_deref(), Some("Windows temp folder"));
+    assert!(lines[0].unverified);
+    let found = lines[0].found.as_ref().expect("the scan result is shown");
+    assert_eq!(found.files, 2);
+    assert!(found.no_undo, "admin file rules keep no undo copy (D23)");
+    assert!(
+        f.root.path().join("Windows/Temp/old.tmp").exists(),
+        "scanning removes nothing"
+    );
+
+    let report = prepared.run(&NoTools, &NoTools).unwrap();
+    assert!(!report.stopped_early);
+    let StepResult::Files(result) = &report.results[0].1 else {
+        panic!("{:?}", report.results[0]);
+    };
+    assert!(result.deleted >= 2, "{result:?}");
+    assert_eq!(result.quarantined, 0);
+    assert!(
+        result.refused.is_empty() && result.failed.is_empty(),
+        "{result:?}"
+    );
+    assert!(!f.root.path().join("Windows/Temp/old.tmp").exists());
+    assert!(!f.root.path().join("Windows/Temp/sub/deep.tmp").exists());
+    assert!(f.root.path().join("Windows/System32/keep.dll").exists());
+
+    // One journal, in the target user's folder, and it names the rule.
+    let journal_dir = f
+        .profile
+        .join("AppData")
+        .join("Local")
+        .join("LeanWin")
+        .join("journal");
+    let entries: Vec<_> = std::fs::read_dir(&journal_dir).unwrap().flatten().collect();
+    assert_eq!(entries.len(), 1);
+    let text = std::fs::read_to_string(entries[0].path()).unwrap();
+    assert!(text.contains("windows.temp"), "{text}");
+    assert!(
+        !f.profile
+            .join("AppData")
+            .join("Local")
+            .join("LeanWin")
+            .join("undo")
+            .exists()
+    );
+}
+
+#[test]
+fn a_file_rule_that_is_not_switched_on_stops_the_whole_plan() {
+    let f = fixture();
+    f.root.write("Windows/Temp/old.tmp", b"old").unwrap();
+    let file = f.handoff_with_rules(&[], &["windows.temp"]);
+    assert!(matches!(
+        f.open_files(&file),
+        Err(ElevatedError::RuleNotOn(_))
+    ));
+    assert!(f.root.path().join("Windows/Temp/old.tmp").exists());
+}
+
+#[test]
+fn only_administrator_file_rules_may_be_named_never_a_user_rule_or_an_unknown_one() {
+    let f = fixture();
+    f.opt_in(&["windows.temp"]);
+    for id in ["user.temp", "no.such.rule", "system.component-store"] {
+        let file = f.handoff_with_rules(&[], &["windows.temp", id]);
+        let refused = f.open_files(&file).unwrap_err();
+        assert!(
+            matches!(
+                refused,
+                ElevatedError::RuleNotAllowed(_) | ElevatedError::Setup(_)
+            ),
+            "{id}: {refused:?}"
+        );
+    }
+}
+
+#[test]
+fn when_the_restore_point_fails_the_file_rules_do_not_run_either() {
+    let f = fixture();
+    f.opt_in(&["system.component-store", "windows.temp"]);
+    f.root.write("Windows/Temp/old.tmp", b"old").unwrap();
+    let file = f.handoff_with_rules(&[ToolOp::CleanComponentStore], &["windows.temp"]);
+    let prepared = f.open_files(&file).unwrap();
+    // File rules come last, after the restore point and the tool.
+    assert_eq!(
+        prepared.steps(),
+        [
+            Step::MakeRestorePoint,
+            Step::Tool(ToolOp::CleanComponentStore),
+            Step::Files("windows.temp".to_string())
+        ]
+    );
+    // In a development build the restore point is refused, so the whole run stops.
+    let report = prepared.run(&NoTools, &NoTools).unwrap();
+    assert!(report.stopped_early);
+    assert!(matches!(report.results[2].1, StepResult::NotRun(_)));
+    assert!(f.root.path().join("Windows/Temp/old.tmp").exists());
+}
+
+#[test]
+fn a_file_rule_with_a_protected_or_missing_folder_plans_nothing() {
+    let f = fixture();
+    f.opt_in(&["windows.temp"]);
+    // No Windows\Temp folder at all: nothing to do, and no error.
+    let file = f.handoff_with_rules(&[], &["windows.temp"]);
+    let prepared = f.open_files(&file).unwrap();
+    let report = prepared.run(&NoTools, &NoTools).unwrap();
+    let StepResult::Files(result) = &report.results[0].1 else {
+        panic!("{:?}", report.results[0]);
+    };
+    assert_eq!(result.deleted, 0);
+}

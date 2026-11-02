@@ -130,11 +130,35 @@ pub fn launch_with(
         .iter()
         .filter_map(|s| match s {
             Step::Tool(op) => Some(op.clone()),
-            Step::MakeRestorePoint => None,
+            Step::MakeRestorePoint | Step::Files(_) => None,
         })
         .collect();
-    if ops.is_empty() {
+    let rules: Vec<String> = steps
+        .iter()
+        .filter_map(|s| match s {
+            Step::Files(id) => Some(id.clone()),
+            Step::MakeRestorePoint | Step::Tool(_) => None,
+        })
+        .collect();
+    if ops.is_empty() && rules.is_empty() {
         return Err(LaunchError::NothingToDo);
+    }
+    for id in &rules {
+        let rule = catalog
+            .rules()
+            .iter()
+            .find(|r| r.id.as_str() == id)
+            .ok_or_else(|| LaunchError::Setup(format!("there is no rule called `{id}`")))?;
+        // Only administrator file rules, and only ones the user switched on.
+        if !(matches!(rule.kind, lw_catalog::Kind::Paths) && rule.admin) {
+            return Err(LaunchError::Setup(format!(
+                "\"{}\" is not an administrator cleanup of files",
+                rule.name
+            )));
+        }
+        if env.settings.effective(rule).mode == Mode::Off {
+            return Err(LaunchError::RuleNotOn(rule.name.clone()));
+        }
     }
     for op in &ops {
         match system_rule_meta(catalog, &env.settings, op) {
@@ -160,11 +184,12 @@ pub fn launch_with(
         folders,
     };
     let text = Handoff::new(now, target, &ops)
+        .with_rules(rules.clone())
         .to_json()
         .map_err(|e| LaunchError::Setup(e.to_string()))?;
     // The exact text, through the exact checks the administrator copy will apply.
     let verified = parse_and_verify(&text, now, profile_of).map_err(LaunchError::Handoff)?;
-    if verified.ops != ops {
+    if verified.ops != ops || verified.rules != rules {
         return Err(LaunchError::Setup(
             "the plan did not survive the hand-off check unchanged".to_string(),
         ));

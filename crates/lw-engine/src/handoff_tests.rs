@@ -284,6 +284,7 @@ fn an_operation_with_an_invalid_value_is_refused() {
         created: NOW,
         target: target(),
         ops: vec![planned],
+        rules: Vec::new(),
     };
     assert_eq!(
         verify(&handoff.to_json().unwrap(), NOW).unwrap_err(),
@@ -336,4 +337,69 @@ fn every_error_has_a_plain_message() {
     ] {
         assert!(e.to_string().len() > 10, "{e:?}");
     }
+}
+
+// ---- file rules (D23): the file carries rule ids only, never paths ----
+
+fn json_with_rules(rules: &[&str]) -> String {
+    Handoff::new(NOW, target(), &[])
+        .with_rules(rules.iter().map(|r| (*r).to_string()).collect())
+        .to_json()
+        .unwrap()
+}
+
+#[test]
+fn a_file_with_only_rule_ids_is_a_valid_handoff() {
+    let text = json_with_rules(&["windows.temp", "crash.minidump"]);
+    let verified = verify(&text, NOW + MINUTE).unwrap();
+    assert_eq!(verified.ops.len(), 0);
+    assert_eq!(verified.rules, ["windows.temp", "crash.minidump"]);
+}
+
+#[test]
+fn an_older_file_without_rule_ids_still_reads_and_carries_none() {
+    let verified = verify(&good_json(), NOW).unwrap();
+    assert_eq!(verified.rules.len(), 0);
+    assert!(
+        !good_json().contains("rules"),
+        "an empty list is not written"
+    );
+}
+
+#[test]
+fn a_file_with_neither_operations_nor_rules_is_refused() {
+    assert_eq!(verify(&json_with_rules(&[]), NOW), Err(HandoffError::NoOps));
+}
+
+#[test]
+fn a_rule_id_that_is_not_shaped_like_one_is_refused() {
+    for bad in [
+        "",
+        r"..\..\Windows",
+        r"C:\Windows\Temp",
+        "Windows.Temp",
+        "windows temp",
+        "windows.temp/",
+        &"a".repeat(65),
+    ] {
+        assert_eq!(
+            verify(&json_with_rules(&["windows.temp", bad]), NOW),
+            Err(HandoffError::BadRule(1)),
+            "{bad:?}"
+        );
+    }
+}
+
+#[test]
+fn too_many_rules_or_a_repeated_rule_is_refused() {
+    let many: Vec<String> = (0..=MAX_RULES).map(|n| format!("rule.n{n}")).collect();
+    let refs: Vec<&str> = many.iter().map(String::as_str).collect();
+    assert_eq!(
+        verify(&json_with_rules(&refs), NOW),
+        Err(HandoffError::TooManyOps)
+    );
+    assert_eq!(
+        verify(&json_with_rules(&["windows.temp", "windows.temp"]), NOW),
+        Err(HandoffError::BadRule(1))
+    );
 }

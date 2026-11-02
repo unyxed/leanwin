@@ -15,6 +15,7 @@ pub mod elevated;
 pub mod env;
 pub mod found;
 pub mod handoff;
+pub mod machine;
 pub mod review;
 pub mod scan;
 pub mod settings;
@@ -43,7 +44,7 @@ pub use found::{
     found_report, plan_found, run_found,
 };
 pub use lw_catalog::embedded as embedded_catalog;
-pub use lw_catalog::{Catalog, Tokens};
+pub use lw_catalog::{Catalog, Kind, Tokens};
 pub use lw_config::{ChangeError, Settings, allowed_modes, can_opt_in_unverified};
 pub use lw_exec::{Done, Outcome};
 pub use lw_features::now_filetime;

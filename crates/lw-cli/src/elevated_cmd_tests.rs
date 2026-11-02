@@ -321,3 +321,69 @@ fn skip_reasons_cover_every_code_the_rechecks_give() {
         assert_ne!(skip_reason(code), "");
     }
 }
+
+#[test]
+fn a_file_rule_is_shown_with_its_figures_and_the_no_undo_warning_and_reported_after() {
+    use lw_engine::RuleResult;
+    use lw_engine::elevated::FoundFiles;
+    use lw_engine::system_run::Step;
+    let line = |found: FoundFiles| StepInfo {
+        step: Step::Files("windows.temp".to_string()),
+        rule_name: Some("Windows temp folder".to_string()),
+        effect: Some("Old temporary files disappear.".to_string()),
+        unverified: true,
+        found: Some(found),
+    };
+    let plan = render_plan(
+        "C:/Users/testuser",
+        &[
+            line(FoundFiles {
+                files: 12,
+                folders: 3,
+                bytes: 3 * 1024 * 1024,
+                no_undo: true,
+                left_out: None,
+            }),
+            line(FoundFiles {
+                files: 0,
+                folders: 0,
+                bytes: 0,
+                no_undo: true,
+                left_out: Some("its folder is not there.".to_string()),
+            }),
+        ],
+        None,
+    );
+    assert!(
+        plan.contains("Windows temp folder: Old temporary files disappear."),
+        "{plan}"
+    );
+    assert!(plan.contains("Found: 12 files, 3 folders"), "{plan}");
+    assert!(plan.contains("deleted for good"), "{plan}");
+    assert!(
+        plan.contains("Nothing to remove right now. its folder is not there."),
+        "{plan}"
+    );
+
+    let mut done = RuleResult {
+        deleted: 15,
+        bytes_freed: 3 * 1024 * 1024,
+        ..RuleResult::default()
+    };
+    done.skipped.insert("in_use".to_string(), 2);
+    let mut report = RunReport {
+        results: vec![(
+            Step::Files("windows.temp".to_string()),
+            StepResult::Files(done.clone()),
+        )],
+        stopped_early: false,
+        journal: None,
+    };
+    let text = render_result(&report);
+    assert!(text.contains("windows.temp: removed 15 items"), "{text}");
+    assert!(text.contains("2 left alone"), "{text}");
+    assert!(report_is_clean(&report), "skipped items are harmless");
+    done.failed.insert("io".to_string(), 1);
+    report.results[0].1 = StepResult::Files(done);
+    assert!(!report_is_clean(&report));
+}

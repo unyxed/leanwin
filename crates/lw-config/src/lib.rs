@@ -130,12 +130,14 @@ pub fn allowed_modes(rule: &Rule) -> Vec<Mode> {
         .collect()
 }
 
-/// Whether `rule` is a Windows storage cleanup that ships off because it has not been verified on
+/// Whether `rule` is a Windows storage cleanup (or an administrator file rule) that ships off because it has not been verified on
 /// a real PC, and that may act at all. Only such a rule can be switched on with the explicit
 /// opt-in (decision D22); a report-only area (`max_mode = "off"`) never can.
 #[must_use]
 pub fn can_opt_in_unverified(rule: &Rule) -> bool {
-    matches!(rule.kind, Kind::System(_))
+    // An administrator file rule counts too (D23): the normal copy never runs it, only the
+    // administrator copy does, and only after this same explicit opt-in.
+    (matches!(rule.kind, Kind::System(_)) || (matches!(rule.kind, Kind::Paths) && rule.admin))
         && !rule.enabled
         && !rule.verified
         && rule.max_mode != Mode::Off

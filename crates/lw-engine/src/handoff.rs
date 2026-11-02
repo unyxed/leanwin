@@ -31,6 +31,8 @@ pub const VERSION: u32 = 1;
 pub const MAX_BYTES: usize = 64 * 1024;
 /// Most operations one file may carry.
 pub const MAX_OPS: usize = 64;
+/// Most file rules one file may name.
+pub const MAX_RULES: usize = 16;
 /// A hand-off older than this is refused (`FILETIME` ticks, 10 minutes).
 const MAX_AGE: i64 = 10 * 60 * 10_000_000;
 /// How far in the future a hand-off may be dated (clock differences, 60 seconds).
@@ -192,6 +194,10 @@ pub struct Handoff {
     pub target: TargetUser,
     /// What to do, in order.
     pub ops: Vec<PlannedOp>,
+    /// Administrator file rules to run, by id only. The administrator copy scans their folders
+    /// itself; the file never carries a path or a file list (D23). Absent in older files.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rules: Vec<String>,
 }
 
 impl Handoff {
@@ -203,7 +209,15 @@ impl Handoff {
             created,
             target,
             ops: ops.iter().map(PlannedOp::from_tool_op).collect(),
+            rules: Vec::new(),
         }
+    }
+
+    /// The same hand-off, also naming administrator file rules by id.
+    #[must_use]
+    pub fn with_rules(mut self, rules: Vec<String>) -> Handoff {
+        self.rules = rules;
+        self
     }
 
     /// The file text.
@@ -219,6 +233,10 @@ pub struct Verified {
     pub target: TargetUser,
     /// The operations, rebuilt through the checked constructors.
     pub ops: Vec<ToolOp>,
+    /// Ids of the administrator file rules to run. Only their shape is checked here; whether each
+    /// is a real rule, an administrator rule, and switched on is checked against the catalog and
+    /// the user's settings by the caller.
+    pub rules: Vec<String>,
 }
 
 /// Why a hand-off was refused. Each one means "do nothing".
@@ -254,6 +272,8 @@ pub enum HandoffError {
     TooManyOps,
     /// The operation at this position has an invalid value.
     BadOp(usize),
+    /// The rule id at this position is not shaped like one, or repeats an earlier one.
+    BadRule(usize),
 }
 
 impl fmt::Display for HandoffError {
@@ -285,6 +305,7 @@ impl fmt::Display for HandoffError {
             Self::NoOps => f.write_str("The hand-off file has nothing to do."),
             Self::TooManyOps => f.write_str("The hand-off file asks for too many actions."),
             Self::BadOp(n) => write!(f, "Action {} in the hand-off file is not valid.", n + 1),
+            Self::BadRule(n) => write!(f, "Rule {} in the hand-off file is not valid.", n + 1),
         }
     }
 }
@@ -350,17 +371,35 @@ pub fn parse_and_verify(
         }
     }
 
-    if handoff.ops.is_empty() {
+    if handoff.ops.is_empty() && handoff.rules.is_empty() {
         return Err(HandoffError::NoOps);
     }
-    if handoff.ops.len() > MAX_OPS {
+    if handoff.ops.len() > MAX_OPS || handoff.rules.len() > MAX_RULES {
         return Err(HandoffError::TooManyOps);
+    }
+    for (index, id) in handoff.rules.iter().enumerate() {
+        if !is_rule_id(id) || handoff.rules[..index].contains(id) {
+            return Err(HandoffError::BadRule(index));
+        }
     }
     let mut ops = Vec::with_capacity(handoff.ops.len());
     for (index, planned) in handoff.ops.iter().enumerate() {
         ops.push(planned.to_tool_op().ok_or(HandoffError::BadOp(index))?);
     }
-    Ok(Verified { target, ops })
+    Ok(Verified {
+        target,
+        ops,
+        rules: handoff.rules,
+    })
+}
+
+/// A catalog rule id: lower-case letters, digits, dots and dashes, up to 64 characters.
+fn is_rule_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 64
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'.' || b == b'-')
 }
 
 /// An absolute `X:\...` path with forward slashes turned into backslashes, no trailing slash, and

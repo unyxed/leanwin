@@ -59,6 +59,17 @@ Open for the owner later: clarify "report only for now" vs the real actions for 
 `lw-exec::tools` (Spawner trait, SystemSpawner, Query, `Executor::run_tool`), `lw-win` (System32 folder, console
 decoding), Guard `test-support` feature + xtask rule. `cargo xtask check` green.
 
+**M5 REMAINING WORK (as of commit 2a08bd4; `cargo xtask check` green):** (a) elevation handoff, SAFETY section 6 incl.
+the different-admin account case (write tests first); (b) the `system.*` rules in `catalog/` (all `enabled=false`, evidence =
+T27 + sandbox-pending; hibernation default off; second group report-only per D21); (c) engine glue: scan reports for the
+System screen from the parsers (component store, driver list/older copies, shadow storage/copies, hiberfil.sys size,
+pagefile, Windows.old sizes), and the plan/run path that calls `ensure_restore_point` then `run_tool` with
+`recheck_driver` as the re-check; (d) CLI: read-only `leanwin system` report first (hook rules for any destructive form);
+(e) TUI System screen; (f) Windows.old (SAFETY 5.3) and Installer-cache orphans (5.2) are report-only per D21; (g) sandbox
+e2e: verify every command line (order of `/English`, in-use driver behaviour, exit codes, restore point creation with
+COM security, 24-hour reuse), then record results in the rules' evidence; (h) `docs/reports/M5.md` with the owner
+acceptance checklist (TESTING 6). Restore point maker is `lw_exec::SystemRestorePointMaker` (never build it in tests).
+
 **Review status (updated):** DONE: 1 (launcher sealed: `ToolCommand` private, `QueryOp` in lw-safety, `Launch` made only
 by lw-exec, compile_fail tests), 3 partly (xtask scans feature tables + forbids `AuthorizedTool::for_test` outside
 `*_tests.rs`; the `compile_error!` for release builds is NOT done: check how `xtask sandbox` builds test programs first),

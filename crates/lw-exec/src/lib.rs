@@ -10,7 +10,12 @@ pub mod journal;
 pub mod quarantine;
 pub mod recovery;
 mod restore;
+pub mod tools;
 
 pub use executor::{Done, Executor, Outcome};
 pub use journal::Journal;
 pub use quarantine::QuarantineRoots;
+pub use tools::{
+    ExitClass, OUTPUT_LIMIT, Query, QueryResult, RawRun, Spawner, SystemSpawner, classify_exit,
+    program_path_in, run_query,
+};

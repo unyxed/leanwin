@@ -492,6 +492,13 @@ pub(crate) fn provoked_codes() -> Vec<&'static str> {
     ]
 }
 
+#[cfg(feature = "test-support")]
+#[test]
+fn the_test_support_approval_carries_its_op() {
+    let approved = AuthorizedTool::for_test(ToolOp::HibernateOn);
+    assert_eq!(approved.op(), &ToolOp::HibernateOn);
+}
+
 #[test]
 fn the_new_refusals_have_codes_and_plain_messages() {
     for r in [

@@ -734,13 +734,18 @@ pub(crate) fn tally(result: &mut RuleResult, item: &Item, outcome: &Outcome) {
             result.quarantined += 1;
             result.bytes_quarantined = result.bytes_quarantined.saturating_add(item.allocated);
         }
+        // A tool run is not a file removal and must never count as freed bytes. File items never
+        // produce it; system cleanups report through their own path.
+        Outcome::Done(Done::ToolRan { .. }) => {}
         Outcome::Done(_) => {
             result.deleted += 1;
             result.bytes_freed = result.bytes_freed.saturating_add(item.allocated);
         }
         Outcome::Skipped(_) => *result.skipped.entry(outcome.code()).or_insert(0) += 1,
         Outcome::Refused(_) => *result.refused.entry(outcome.code()).or_insert(0) += 1,
-        Outcome::Failed(_) => *result.failed.entry(outcome.code()).or_insert(0) += 1,
+        Outcome::Failed(_) | Outcome::ToolFailed { .. } => {
+            *result.failed.entry(outcome.code()).or_insert(0) += 1;
+        }
     }
 }
 

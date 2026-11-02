@@ -252,6 +252,16 @@ impl AuthorizedTool {
     }
 }
 
+#[cfg(feature = "test-support")]
+impl AuthorizedTool {
+    /// An approval that skipped the Guard. Exists only for other crates' tests, which cannot
+    /// reach the real door because development builds refuse every tool (S16).
+    #[must_use]
+    pub fn for_test(op: ToolOp) -> AuthorizedTool {
+        AuthorizedTool { op }
+    }
+}
+
 /// Decides whether `op` may run on behalf of `rule`. Call it immediately before starting the tool.
 pub fn authorize_tool(
     ctx: &GuardContext,

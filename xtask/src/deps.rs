@@ -16,6 +16,10 @@ use std::process::Command;
 const EXECUTOR: &str = "lw-exec";
 /// The test-only harness crate.
 const TESTKIT: &str = "lw-testkit";
+/// The crate that holds the Guard.
+const SAFETY: &str = "lw-safety";
+/// A Guard feature that makes approvals without a real machine. Tests only (SAFETY S16).
+const TEST_SUPPORT: &str = "test-support";
 /// The only crates allowed to depend on the executor.
 const ALLOWED_DEPENDENTS: &[&str] = &["lw-engine", "lw-cli"];
 
@@ -54,6 +58,13 @@ pub fn violations(metadata: &Value) -> Result<Vec<String>> {
                 found.push(format!(
                     "{name} has a {kind} dependency on {EXECUTOR}; only {} may",
                     ALLOWED_DEPENDENTS.join(" and ")
+                ));
+            }
+            let features = dependency["features"].as_array().into_iter().flatten();
+            let enables_test_support = features.into_iter().any(|f| f == TEST_SUPPORT);
+            if target == Some(SAFETY) && enables_test_support && kind != "dev" {
+                found.push(format!(
+                    "{name} turns on `{TEST_SUPPORT}` of {SAFETY} in a {kind} dependency; it may only be a dev-dependency"
                 ));
             }
             if target == Some(TESTKIT) && kind != "dev" {
@@ -114,6 +125,31 @@ mod tests {
             assert_eq!(found.len(), 1, "kind {kind:?}");
             assert!(found[0].contains("only be a dev-dependency"));
         }
+    }
+
+    #[test]
+    fn the_guard_test_support_feature_may_only_be_turned_on_by_dev_dependencies() {
+        let with = |kind: Option<&str>| {
+            json!({ "packages": [{
+                "name": "lw-exec",
+                "dependencies": [{"name": "lw-safety", "kind": kind, "features": ["test-support"]}]
+            }]})
+        };
+        assert_eq!(
+            violations(&with(Some("dev"))).unwrap(),
+            Vec::<String>::new()
+        );
+        for kind in [None, Some("build")] {
+            let found = violations(&with(kind)).unwrap();
+            assert_eq!(found.len(), 1, "kind {kind:?}");
+            assert!(found[0].contains("test-support"));
+        }
+        // A normal dependency that does not turn the feature on is fine.
+        let plain = json!({ "packages": [{
+            "name": "lw-exec",
+            "dependencies": [{"name": "lw-safety", "kind": null, "features": []}]
+        }]});
+        assert_eq!(violations(&plain).unwrap(), Vec::<String>::new());
     }
 
     #[test]

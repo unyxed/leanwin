@@ -59,6 +59,18 @@ Open for the owner later: clarify "report only for now" vs the real actions for 
 `lw-exec::tools` (Spawner trait, SystemSpawner, Query, `Executor::run_tool`), `lw-win` (System32 folder, console
 decoding), Guard `test-support` feature + xtask rule. `cargo xtask check` green.
 
+**STATE (commit b6feca9, check green, sandbox PASSED with the probe):** done since the direction check: D22 owner
+decisions; host hook tightened (file names no longer trip it); sandbox probe + T29; `catalog/system.toml` (10 `system`
+rules, all off/unverified, `Kind::System`, `lw_core::SystemArea`); `catalog/windows.toml` (5 file rules, disabled);
+catalog rejects a file/tool rule at tier `system`; root check accepts carved-out file claims. NEXT: (1) engine system
+report (parsers -> `SystemReport`, incl. pagefile, hiberfil.sys size, Windows.old sizes, package cache) with the
+sandbox-proven rules in mind; (2) engine glue per advisor point 3 (deletions BEFORE the restore point; journal in the
+TARGET user's folder; only Profile+LocalAppData in the hand-off; re-check via fresh listing); (3) opt-in for unverified
+rules (Settings, D22) -- the catalog forbids `enabled=true` + `verified=false`, so this needs a per-rule user flag in
+lw-config; (4) CLI `leanwin system` (read-only) and `leanwin elevated <file>`; (5) TUI System screen; (6) sandbox e2e: enable
+System Restore inside the sandbox, create + delete restore points through the real elevated sequence (COM init FIRST),
+run component-store cleanup for real; (7) M5.md. Still unanswered: nothing; the owner chose synthetic non-English samples.
+
 **ADVISOR DIRECTION CHECK (2026-11-02, after the hand-off): follow these.**
 1. ROADMAP M5 also needs the path rules `windows.temp`, `windows.wer` (ProgramData part), `windows.update-download`,
    `windows.cbs-old-logs`, `crash.kernel/minidump/livekernel` (carve-outs already exist in protected.rs); and

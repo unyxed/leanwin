@@ -22,13 +22,38 @@ copies of a driver when all dates are known; dates only understood as month/day/
 Hook note: `guard-host.ps1` blocks any shell command whose text contains a system tool name (pnputil, vssadmin, ...)
 unless it is a read-only form, even inside a filename or notes text. Use the Read/Write/Edit tools or a script file.
 
-Next, in order: (1) readers for powercfg and vssadmin output: prefer locale-independent facts (hiberfil.sys size,
-WMI/COM) over parsing translated text; (2) DISM component-store parser (needs an admin capture); (3) `RunTool` action
-with a fixed allowlist in the Guard/Executor, tests first; (4) restore point creation; (5) elevation handoff
-(SAFETY 6) incl. the different-admin case; (6) rules from CATALOG 2.8; (7) System screen; (8) sandbox e2e; (9) M5.md.
+Also done: component-store report parser (`system::store`, 12 tests), shadow-copy storage + per-drive copy counts
+(`system::shadows`, 15 tests; `CopyCounts::may_delete_oldest(drive)` needs 2+ copies on THAT drive). Real owner captures
+are scrubbed into `tests/fixtures/tools/*.en.txt`. Full `cargo xtask check` was green after these (baseline).
+Owner decision D21: all CATALOG 2.8 cleanups wanted, hibernation off by default but available, "very strong
+safeguards"; the second group (Windows.old, reserved storage, Installer orphans) is report-only first, ask again before
+enabling their actions (the owner also ticked "report only for now").
 
-**Needs the owner (admin terminal):** save the output of the DISM AnalyzeComponentStore command and of the two
-read-only shadow-copy listing commands (`list shadowstorage`, `list shadows`) into `tests/fixtures/tools/raw/`.
+**NEXT: the tool runner. Design (reviewed by the advisor, follow it):**
+1. Closed typed op enum in `lw-safety` (`ToolOp`): argv is built in code, never from TOML. Validated newtypes
+   (`PublishedName` only from the driver parser, `DriveLetter`). Never emit `/force`, `/all`, `/uninstall`.
+2. Spawn by absolute path from `GetSystemDirectoryW` (never a bare name, planted-exe risk). No shell, no `cmd /c`.
+   Ask the servicing tool for English output.
+3. Queries and mutations live in `lw-exec`, as separate types so a query can never become a mutation. `lw-engine` passes
+   query text to the `lw-features` parsers. No forbidden-API-scan exception without owner approval.
+4. Guard branch for `RunTool` requires: system-tier rule with the rule-to-op mapping fixed in code; mode not Auto (S9);
+   admin; restore-point evidence or explicit "proceed without" confirmation (S12); in confined (debug) builds only the
+   sandbox user may run tool ops (a test-root marker means nothing for system tools). Each new `Refusal` goes in
+   `Refusal::ALL` with its own test; lw-safety keeps 100% line coverage.
+5. Re-check right before spawning (like `ItemIdentity`): each op carries a scan-time snapshot; re-run the query and
+   compare. Driver names like `oem12.inf` can be reused by Windows: compare original name, provider, version and date and
+   that it is still not the newest. Re-take the shadow-copy count AFTER the restore point is created.
+6. Inject the spawner and the restore-point creator as traits. Host tests use a recording fake that asserts exact argv;
+   no test may ever construct the real spawner.
+7. Journal the intent with the exact argv before spawning (S11), then the exit code and bounded output. Per-op exit-code
+   table from Microsoft docs (servicing tool 3010 = reboot needed; driver tool refusing an in-use driver is a skip, not a
+   failure). Never kill the servicing tool on a timeout.
+8. Decode tool output from raw bytes via the console/OEM code page in `lw-win`; once queries work, capture one fixture
+   through the runner itself so parsers are tested on what they really receive.
+Then: restore point creation, elevation handoff (SAFETY 6, different-admin case), rules from CATALOG 2.8, System
+screen, sandbox e2e, `docs/reports/M5.md`. Hibernation: use hiberfil.sys size, not translated powercfg text.
+
+Open for the owner later: clarify "report only for now" vs the real actions for the second group.
 
 Quirks: Windows Sandbox's C: is a layered image (file IDs and allocation differ; the file table holds only physical
 files), so walker-vs-file-table comparison runs on `cargo xtask fixtures`, and two tests skip loudly in the sandbox.

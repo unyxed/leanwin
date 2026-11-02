@@ -1,0 +1,58 @@
+---
+source: crates/lw-tui/src/analyzer_tests.rs
+expression: render(&d.app)
+---
+ LeanWin Analyzer: where the space went
+┌────────────┐ Folders   Map   Largest files   By kind
+│ 1 Home     │6.1 GiB counted in 8 files, 10 folders; Windows says 8.1 GiB is in
+│ 2 Clean    │use
+│ 3 History  │2.0 GiB of that needs administrator rights to see (file table,
+│ 4 Settings │shadow copies, other users' folders).
+│>5 Analyze  │┌ C:\Users ──────────────────────────────────────────────────────┐
+│            ││>testuser                                                       │
+│            ││3.4 GiB                                                         │
+│            ││                                                                │
+│            ││                                                                │
+│            ││                                                                │
+│            ││                                                                │
+│            ││                                                                │
+│            ││                                                                │
+│            ││                                                                │
+│            ││                                                                │
+│            ││                                                                │
+│            ││                                                                │
+│            ││                                                                │
+│            ││                                                                │
+│? help      ││                                                                │
+└────────────┘└────────────────────────────────────────────────────────────────┘
+ Enter open  Left up  d undo-store  j/k tile  v view  / other folder  Esc back
+--- styles ---
+A = Style::new().fg(Color::Rgb(79, 193, 233)).bg(Color::Reset).underline_color(Color::Reset).bold()
+B = Style::new().fg(Color::Reset).bg(Color::Reset).underline_color(Color::Reset)
+C = Style::new().fg(Color::Rgb(138, 143, 152)).bg(Color::Reset).underline_color(Color::Reset)
+D = Style::new().fg(Color::Reset).bg(Color::Rgb(43, 49, 59)).underline_color(Color::Reset).bold()
+E = Style::new().fg(Color::Rgb(255, 255, 255)).bg(Color::Rgb(47, 93, 168)).underline_color(Color::Reset).bold().reversed()
+AAAAAAAAABBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+CCCCCCCCCCCCCCCCCCCCCCCBDDDDDBCCCCCCCCCCCCCCCBCCCCCCCCCBBBBBBBBBBBBBBBBBBBBBBBBB
+CBBBBBBBBBBBBCBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+CBBBBBBBBBBBBCBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+CBBBBBBBBBBBBCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCBBBB
+CBBBBBBBBBBBBCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+CAAAAAAAAAAAACCAAAAAAAAAACCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC
+CBBBBBBBBBBBBCCEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEC
+CBBBBBBBBBBBBCCEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEC
+CBBBBBBBBBBBBCCEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEC
+CBBBBBBBBBBBBCCEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEC
+CBBBBBBBBBBBBCCEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEC
+CBBBBBBBBBBBBCCEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEC
+CBBBBBBBBBBBBCCEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEC
+CBBBBBBBBBBBBCCEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEC
+CBBBBBBBBBBBBCCEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEC
+CBBBBBBBBBBBBCCEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEC
+CBBBBBBBBBBBBCCEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEC
+CBBBBBBBBBBBBCCEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEC
+CBBBBBBBBBBBBCCEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEC
+CBBBBBBBBBBBBCCEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEC
+CCCCCCCBBBBBBCCEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEC
+CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC
+CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCBB

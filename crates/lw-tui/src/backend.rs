@@ -5,15 +5,16 @@
 //! threads. Two implementations exist: [`crate::real::RealBackend`] for this PC and the made-up
 //! ones in tests.
 
+use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
 use lw_core::Mode;
 use lw_engine::{
-    FoundPlan, FoundReport, Plan, Progress, PurgeReport, PurgeScope, RestoredItem, RunReport,
-    ScanReport,
+    Analysis, DeletePlan, FoundPlan, FoundReport, Plan, Progress, PurgeReport, PurgeScope,
+    RestoredItem, RunReport, ScanReport,
 };
 
-use crate::model::{Library, Overview};
+use crate::model::{AnalyzeProgress, Library, Overview};
 
 /// What a run should do.
 #[derive(Debug, Clone)]
@@ -28,6 +29,8 @@ pub enum RunJob {
     },
     /// A clean of found folders; the files go to the undo store.
     Found(FoundPlan),
+    /// Something picked in the analyzer; the files go to the undo store.
+    Delete(DeletePlan),
 }
 
 /// A change to the settings.
@@ -62,6 +65,8 @@ pub trait Backend: Send + Sync {
     fn plan(&self, rule_ids: &[String]) -> Result<Plan, String>;
     /// Plans a clean of found folders (read-only).
     fn plan_found(&self, paths: &[String]) -> Result<FoundPlan, String>;
+    /// Plans moving a file or folder picked in the analyzer to the undo store (read-only).
+    fn plan_delete(&self, path: &str) -> Result<DeletePlan, String>;
     /// Runs a job, reporting progress and stopping between batches when `cancel` is set.
     fn run(
         &self,
@@ -77,6 +82,14 @@ pub trait Backend: Send + Sync {
     fn purge(&self, scope: PurgeScope) -> Result<PurgeReport, String>;
     /// Removes exactly these items (session id, item number) from the undo store for good.
     fn free(&self, items: &[(String, u64)]) -> Result<PurgeReport, String>;
+    /// Scans a drive or folder (read-only), reporting progress. Stopping early returns what was
+    /// found so far, marked as cancelled.
+    fn analyze(
+        &self,
+        path: &str,
+        observer: &mut dyn FnMut(&AnalyzeProgress),
+        cancel: &AtomicBool,
+    ) -> Result<Arc<Analysis>, String>;
     /// Saves a settings change and returns the new overview.
     fn change(&self, change: SettingsChange) -> Result<Overview, String>;
 }

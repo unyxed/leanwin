@@ -263,6 +263,8 @@ try {
     # --- the test programs -------------------------------------------------------------------
     $programs = Get-ChildItem 'C:\lw\dist\tests' -Filter *.exe -ErrorAction SilentlyContinue | Sort-Object Name
     Add-Check 'test programs were shipped' ($programs.Count -gt 0) "$($programs.Count) programs"
+    # (The walker-vs-file-table cross-check is not run here: this C: is a layered container image,
+    # so the file table holds only the physical files. It runs on the VHDX from `cargo xtask fixtures`.)
     foreach ($program in $programs) {
         Write-Log "running $($program.Name)"
         $log = Join-Path $results "tests-$($program.BaseName).log"
@@ -273,6 +275,22 @@ try {
         $seconds = [int]((Get-Date) - $started).TotalSeconds
         Add-Check "tests: $($program.BaseName)" ($p.ExitCode -eq 0) "exit=$($p.ExitCode), ${seconds}s, $summary"
     }
+
+    # --- M4: the analyzer reads the file table of this clean Windows ------------------------
+    $mft = Invoke-Leanwin @('analyze', 'C:', '--method', 'mft', '--json', '--top', '3')
+    $mftOk = $false; $detail = "exit=$($mft.code)"
+    try {
+        $a = ($mft.text | ConvertFrom-Json).analysis
+        $counted = [double]$a.totals.alloc
+        $reserved = [double]$a.volume.reserved
+        $used = [double]$a.volume.used
+        $gap = [math]::Abs($used - $counted - $reserved) / $used
+        $mftOk = ($mft.code -eq 0) -and ($a.method -eq 'mft') -and ($gap -lt 0.01)
+        $detail = "method=$($a.method), counted=$([int]($counted/1MB)) MiB, reserved=$([int]($reserved/1MB)) MiB, used=$([int]($used/1MB)) MiB, gap=$([math]::Round($gap*100,2))%, read in $($a.elapsed_ms) ms"
+    } catch { $detail = "could not read the result: $($mft.text.Substring(0, [math]::Min(300, $mft.text.Length)))" }
+    Add-Check 'analyze C: through the file table is within 1% of what Windows reports in use' $mftOk $detail
+    $walk = Invoke-Leanwin @('analyze', 'C:\Windows', '--method', 'walker', '--json', '--top', '3')
+    Add-Check 'analyze a folder with the walker works' ($walk.code -eq 0 -and $walk.text -match '"method": "walker"') "exit=$($walk.code)"
 
     # --- protection manifest, after ----------------------------------------------------------
     Write-Log 'hashing system files (after)'

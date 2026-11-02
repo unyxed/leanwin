@@ -90,6 +90,31 @@ pub fn suppress_crash_dialogs() -> u32 {
     previous.0
 }
 
+/// The most memory this program has used so far (peak working set), in bytes; 0 if Windows will
+/// not say. Used to report what a scan really cost.
+#[must_use]
+pub fn peak_memory_bytes() -> u64 {
+    use windows::Win32::System::ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
+    let mut counters = PROCESS_MEMORY_COUNTERS {
+        cb: u32::try_from(size_of::<PROCESS_MEMORY_COUNTERS>()).unwrap_or(0),
+        ..PROCESS_MEMORY_COUNTERS::default()
+    };
+    // SAFETY: `counters` is a writable structure with `cb` set to its size, as the API requires;
+    // the pseudo-handle of the current process is always valid and needs no closing.
+    let ok = unsafe {
+        GetProcessMemoryInfo(
+            GetCurrentProcess(),
+            &raw mut counters,
+            u32::try_from(size_of::<PROCESS_MEMORY_COUNTERS>()).unwrap_or(0),
+        )
+    };
+    if ok.is_ok() {
+        counters.PeakWorkingSetSize as u64
+    } else {
+        0
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

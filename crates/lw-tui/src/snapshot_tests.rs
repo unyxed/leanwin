@@ -5,14 +5,14 @@
 
 use std::collections::{BTreeMap, HashSet};
 use std::fmt::Write as _;
-use std::sync::Mutex;
 use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, Mutex};
 
 use lw_core::{Mode, Tier};
 use lw_engine::{
-    DriveInfo, FoundFolder, FoundPlan, FoundReport, Plan, PlannedRule, Progress, PurgeReport,
-    PurgeScope, Removal, RestoredItem, RuleReport, RuleResult, RunReport, ScanReport,
-    SessionSummary, SkipReport, Status, WaitingItem,
+    Analysis, DriveInfo, FoundFolder, FoundPlan, FoundReport, Index, Plan, PlannedRule, Progress,
+    PurgeReport, PurgeScope, Removal, RestoredItem, RuleReport, RuleResult, RunReport, ScanReport,
+    SessionSummary, SkipReport, Status, VolumeUse, WaitingItem,
 };
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
@@ -21,14 +21,14 @@ use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use crate::app::{App, Msg, Screen};
 use crate::backend::{Backend, RunJob, SettingsChange};
 use crate::exec::Driver;
-use crate::model::{Library, Overview, RuleInfo};
+use crate::model::{AnalyzeProgress, Library, Overview, RuleInfo};
 use crate::theme::{ColorMode, Theme};
 use crate::views;
 
 /// 2026-10-30 12:00 UTC as Windows ticks.
 const NOW: i64 = (1_793_361_600 + 11_644_473_600) * 10_000_000;
-const GIB: u64 = 1024 * 1024 * 1024;
-const MIB: u64 = 1024 * 1024;
+pub(crate) const GIB: u64 = 1024 * 1024 * 1024;
+pub(crate) const MIB: u64 = 1024 * 1024;
 
 fn info(id: &str, name: &str, group: &str, tier: Tier, mode: Mode, allowed: &[Mode]) -> RuleInfo {
     RuleInfo {
@@ -321,18 +321,55 @@ fn run_report() -> RunReport {
     }
 }
 
+/// A made-up scan of a drive: believable folders and files, no disk involved.
+fn analysis(root: &str) -> Analysis {
+    let index = Index::synthetic(
+        root,
+        &[
+            ("Users\\testuser\\Videos\\holiday.mkv", 3 * GIB, 3 * GIB),
+            ("Users\\testuser\\Videos\\clip.mp4", 400 * MIB, 400 * MIB),
+            ("Users\\testuser\\Documents\\thesis.pdf", 8 * MIB, 8 * MIB),
+            ("Users\\testuser\\notes.txt", 2048, 4096),
+            ("Windows\\System32\\big.dll", 600 * MIB, 600 * MIB),
+            ("Windows\\Logs\\setup.log", 20 * MIB, 20 * MIB),
+            ("Program Files\\Tool\\tool.exe", 90 * MIB, 90 * MIB),
+            ("pagefile.sys", 2 * GIB, 2 * GIB),
+        ],
+    );
+    let counted = index.stats().total_alloc;
+    Analysis {
+        index,
+        elapsed: std::time::Duration::from_millis(8900),
+        volume: Some(VolumeUse {
+            total: 953 * GIB,
+            free: 953 * GIB - counted - 2 * GIB,
+            used: counted + 2 * GIB,
+            not_counted: 2 * GIB,
+            reserved: 0,
+        }),
+        protection: None,
+        method: "walker",
+        note: None,
+    }
+    .with_protection(lw_engine::Environment::detect().unwrap().protected)
+}
+
 /// A backend with made-up answers. It remembers the mode changes it was given.
-struct Fake {
+pub(crate) struct Fake {
     overview: Mutex<Overview>,
-    runs: Mutex<Vec<String>>,
+    pub(crate) runs: Mutex<Vec<String>>,
     /// The scopes purges were asked with.
     purges: Mutex<Vec<String>>,
     /// How many items a start-up (expired) purge reports removing.
     expired: u64,
+    /// The paths analyses were asked for.
+    pub(crate) analyses: Mutex<Vec<String>>,
+    /// The paths analyzer removals were planned for.
+    pub(crate) deletes: Mutex<Vec<String>>,
 }
 
 impl Fake {
-    fn new() -> Fake {
+    pub(crate) fn new() -> Fake {
         Fake::with_expired(0)
     }
 
@@ -341,6 +378,8 @@ impl Fake {
             overview: Mutex::new(overview()),
             runs: Mutex::new(Vec::new()),
             purges: Mutex::new(Vec::new()),
+            analyses: Mutex::new(Vec::new()),
+            deletes: Mutex::new(Vec::new()),
             expired,
         }
     }
@@ -362,17 +401,23 @@ impl Backend for Fake {
     fn plan_found(&self, _paths: &[String]) -> Result<FoundPlan, String> {
         Ok(FoundPlan::display_only(found().folders))
     }
+    fn plan_delete(&self, path: &str) -> Result<lw_engine::DeletePlan, String> {
+        self.deletes.lock().unwrap().push(path.to_string());
+        Ok(lw_engine::DeletePlan::display_only(path, true, 2, 3 * GIB))
+    }
     fn run(
         &self,
         job: RunJob,
         observer: &mut dyn FnMut(&Progress),
         _cancel: &AtomicBool,
     ) -> Result<RunReport, String> {
+        let from_analyzer = matches!(job, RunJob::Delete(_));
         self.runs.lock().unwrap().push(match job {
             RunJob::Rules {
                 confirmed_large, ..
             } => format!("rules large={}", confirmed_large.len()),
             RunJob::Found(_) => "found".to_string(),
+            RunJob::Delete(plan) => format!("delete {}", plan.path),
         });
         observer(&Progress {
             rule: "Temporary files".into(),
@@ -383,7 +428,11 @@ impl Backend for Fake {
             freed_bytes: 90 * MIB,
             quarantined_bytes: 0,
         });
-        Ok(run_report())
+        let mut report = run_report();
+        if from_analyzer {
+            report.rules[0].id = "analyzer".into();
+        }
+        Ok(report)
     }
     fn library(&self) -> Result<Library, String> {
         Ok(library())
@@ -415,6 +464,24 @@ impl Backend for Fake {
             left: 0,
         })
     }
+    fn analyze(
+        &self,
+        path: &str,
+        observer: &mut dyn FnMut(&AnalyzeProgress),
+        _cancel: &AtomicBool,
+    ) -> Result<Arc<Analysis>, String> {
+        self.analyses.lock().unwrap().push(path.to_string());
+        observer(&AnalyzeProgress {
+            files: 10,
+            dirs: 2,
+            bytes: 5 * GIB,
+            current: "C:\\Users\\testuser".into(),
+        });
+        if path.starts_with("Z:") {
+            return Err("Z:\\ cannot be read: the path was not found".into());
+        }
+        Ok(Arc::new(analysis(path)))
+    }
     fn change(&self, change: SettingsChange) -> Result<Overview, String> {
         let mut o = self.overview.lock().unwrap();
         match change {
@@ -441,21 +508,21 @@ fn theme(mode: ColorMode) -> Theme {
     }
 }
 
-fn key(c: char) -> Msg {
+pub(crate) fn key(c: char) -> Msg {
     Msg::Key(KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE))
 }
 
-fn code(c: KeyCode) -> Msg {
+pub(crate) fn code(c: KeyCode) -> Msg {
     Msg::Key(KeyEvent::new(c, KeyModifiers::NONE))
 }
 
-fn driver(backend: &Fake, size: (u16, u16), mode: ColorMode) -> Driver<'_> {
+pub(crate) fn driver(backend: &Fake, size: (u16, u16), mode: ColorMode) -> Driver<'_> {
     Driver::start(App::new(theme(mode), NOW, size), backend)
 }
 
 /// The screen as text, followed by a map of the styles used (one letter per distinct style), so
 /// a snapshot also notices a change of color or emphasis.
-fn render(app: &App) -> String {
+pub(crate) fn render(app: &App) -> String {
     let (w, h) = app.size;
     let mut terminal = Terminal::new(TestBackend::new(w, h)).unwrap();
     terminal.draw(|f| views::draw(app, f)).unwrap();
@@ -496,7 +563,11 @@ fn render(app: &App) -> String {
     out
 }
 
-fn screens(name: &str, sizes: &[(u16, u16)], build: impl Fn(&Fake, (u16, u16)) -> Driver<'_>) {
+pub(crate) fn screens(
+    name: &str,
+    sizes: &[(u16, u16)],
+    build: impl Fn(&Fake, (u16, u16)) -> Driver<'_>,
+) {
     for &(w, h) in sizes {
         let backend = Fake::new();
         let d = build(&backend, (w, h));
@@ -504,7 +575,7 @@ fn screens(name: &str, sizes: &[(u16, u16)], build: impl Fn(&Fake, (u16, u16)) -
     }
 }
 
-const BOTH: [(u16, u16); 2] = [(80, 24), (160, 48)];
+pub(crate) const BOTH: [(u16, u16); 2] = [(80, 24), (160, 48)];
 
 // ---- snapshots ---------------------------------------------------------------------------
 

@@ -26,6 +26,8 @@ pub mod theme;
 pub mod views;
 
 #[cfg(test)]
+mod analyzer_tests;
+#[cfg(test)]
 mod snapshot_tests;
 
 pub use app::{App, Cmd, Msg, Reply, Screen};

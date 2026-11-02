@@ -18,6 +18,87 @@ pub const SIDEBAR_CLEAN: &str = "Clean";
 pub const SIDEBAR_HISTORY: &str = "History";
 pub const SIDEBAR_SETTINGS: &str = "Settings";
 pub const SIDEBAR_HINT: &str = "? help";
+/// Sidebar entry.
+pub const SIDEBAR_ANALYZE: &str = "Analyze";
+/// Title of the box that asks for a folder to analyze.
+pub const ANALYZE_PATH_TITLE: &str = "Folder or drive to analyze (like D:\\Games)";
+/// Heading of the picker.
+pub const ANALYZE_PICK: &str = "What do you want to look at?";
+/// Under the drive list.
+pub const ANALYZE_PICK_HINT: &str = "Enter scans the drive. Press / to type any folder instead.";
+/// Said while a scan runs.
+pub const ANALYZE_READING: &str =
+    "Reading the disk. Nothing is changed. Esc stops and shows what was found.";
+/// Said after a scan was stopped early.
+pub const ANALYZE_PARTIAL: &str = "Stopped early: these numbers are incomplete.";
+/// Explains the gap between Windows' figure and the count.
+pub const ANALYZE_GAP: &str =
+    "of that needs administrator rights to see (file table, shadow copies, other users' folders).";
+/// Explains the reserved storage line.
+pub const ANALYZE_RESERVED: &str = "is kept free by Windows for updates (reserved storage).";
+/// Detail pane: Windows' component store.
+pub const ANALYZE_WINSXS: &str = "This is Windows' component store. Most of its files are the same files that also appear in System32 and other Windows folders (hard links), so Explorer's properties show a bigger number. LeanWin counts every file once, so this is the real space it takes. Windows manages it; LeanWin never removes it.";
+/// Detail pane: a link.
+pub const ANALYZE_IS_LINK: &str = "A link. Shown, but never followed.";
+/// Detail pane: a cloud file.
+pub const ANALYZE_IS_CLOUD: &str = "Stored online. Only what it takes on this PC is counted.";
+/// Detail pane: an unreadable folder.
+pub const ANALYZE_UNREADABLE: &str =
+    "Windows would not let LeanWin open this folder, so its size is unknown.";
+/// Title of the question before an analyzer removal.
+pub const DELETE_TITLE: &str = "Move this to the undo store?";
+/// Shown after an analyzer removal, until the next scan.
+pub const ANALYZE_STALE: &str = "You removed something since this scan. Press r to scan again.";
+/// Detail pane: why an entry has a lock.
+pub const ANALYZE_LOCKED: &str = "Protected: ";
+/// Detail pane: a protected entry cannot be removed.
+pub const ANALYZE_NOT_REMOVABLE: &str = "LeanWin will not remove this.";
+
+/// The question before an analyzer removal, in plain words.
+#[must_use]
+pub fn delete_body(plan: &lw_engine::DeletePlan, days: u32) -> Vec<String> {
+    let what = if plan.is_dir {
+        format!("{} files in {}", plan.files, plan.path)
+    } else {
+        plan.path.clone()
+    };
+    let mut lines = vec![
+        what,
+        format!("They take {} on disk.", crate::fmt::bytes(plan.bytes)),
+        String::new(),
+        format!(
+            "Nothing is deleted. The files move to LeanWin's undo store and stay there for {days} days; \
+             History (or u on the results) brings them back."
+        ),
+    ];
+    if plan.is_dir {
+        lines.push("Empty folders stay where they are.".to_string());
+    }
+    let mut left = Vec::new();
+    for (n, what) in [
+        (plan.protected, "protected files"),
+        (plan.system, "system files"),
+        (plan.cloud, "online-only files"),
+        (plan.links, "links"),
+        (plan.unreadable, "unreadable entries"),
+    ] {
+        if n > 0 {
+            left.push(format!("{n} {what}"));
+        }
+    }
+    if !left.is_empty() {
+        lines.push(String::new());
+        lines.push(format!("Left alone: {}.", left.join(", ")));
+    }
+    lines.push(String::new());
+    lines.push("y move them    n keep them".to_string());
+    lines
+}
+
+/// Detail pane: a repeated hard link.
+pub const ANALYZE_LINK_COPY: &str =
+    "Same file as another name: its space is counted once, under the other name.";
+
 pub const DEV_BUILD: &str = "development build: changes nothing real";
 pub const NO_ADMIN: &str = "Running without admin rights.";
 pub const ADMIN: &str = "Running as administrator.";

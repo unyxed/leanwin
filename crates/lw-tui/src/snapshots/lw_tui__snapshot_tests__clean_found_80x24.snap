@@ -8,7 +8,7 @@ expression: render(&d.app)
 │>2 Clean    ││ [ ] [safe] Temporary files                702  331.0 MiB  Ask  │
 │ 3 History  ││ [ ] [safe] Thumbnail cache                 30  213.0 MiB  Ask  │
 │ 4 Settings ││ Crash dumps                                                    │
-│            ││ [ ] [mod ] Crash dumps                     10    3.0 MiB  Ask  │
+│ 5 Analyze  ││ [ ] [mod ] Crash dumps                     10    3.0 MiB  Ask  │
 │ ┌ ExampleApp ──────────────────────────────────────────────────────────────┐ │
 │ │No rule covers this folder; it only looks like a cache.                   │ │
 │ │App: ExampleApp                                                           │ │

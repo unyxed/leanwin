@@ -7,11 +7,12 @@
 
 use std::cell::RefCell;
 use std::collections::{BTreeSet, HashSet};
+use std::sync::Arc;
 
 use lw_core::Mode;
 use lw_engine::{
-    FoundPlan, FoundReport, Plan, PlanEntry, Progress, PurgeReport, PurgeScope, RestoredItem,
-    RunReport, ScanReport, Status,
+    Analysis, DeletePlan, FoundPlan, FoundReport, Plan, PlanEntry, Progress, PurgeReport,
+    PurgeScope, RestoredItem, RunReport, ScanReport, Status,
 };
 use ratatui::crossterm::event::{
     KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
@@ -19,9 +20,13 @@ use ratatui::crossterm::event::{
 use ratatui::layout::Rect;
 
 use crate::backend::{RunJob, SettingsChange};
-use crate::model::{Library, Overview, RuleInfo};
+use crate::model::{AnalyzeProgress, Library, Overview, RuleInfo};
 use crate::strings as s;
 use crate::theme::Theme;
+
+mod analyzer;
+
+pub use analyzer::{AnalyzerTab, AnalyzerView};
 
 /// Smallest terminal that gets the real screens.
 pub const MIN_WIDTH: u16 = 80;
@@ -45,14 +50,17 @@ pub enum Screen {
     History,
     /// Modes, undo days, exclusions.
     Settings,
+    /// Where the space went.
+    Analyzer,
 }
 
 /// The screens in the sidebar.
-pub const SIDEBAR: [Screen; 4] = [
+pub const SIDEBAR: [Screen; 5] = [
     Screen::Home,
     Screen::Clean,
     Screen::History,
     Screen::Settings,
+    Screen::Analyzer,
 ];
 
 /// Something loaded in the background.
@@ -111,6 +119,12 @@ pub enum Reply {
     Purged(Result<PurgeReport, String>),
     /// A settings change was saved (or refused).
     Changed(Result<Overview, String>),
+    /// A step of an analyzer scan.
+    AnalyzeProgress(AnalyzeProgress),
+    /// The end of an analyzer scan.
+    Analyzed(Result<Arc<Analysis>, String>),
+    /// What moving the analyzer pick would do.
+    DeletePlan(Result<DeletePlan, String>),
 }
 
 /// An input to the app.
@@ -160,6 +174,10 @@ pub enum Cmd {
     Free(Vec<(String, u64)>),
     /// Save a settings change.
     Change(SettingsChange),
+    /// Scan a drive or folder for the analyzer.
+    Analyze(String),
+    /// Plan moving something picked in the analyzer to the undo store.
+    PlanDelete(String),
     /// Leave the program.
     Quit,
 }
@@ -197,6 +215,8 @@ pub enum ConfirmAction {
     PurgeAll,
     /// Remove exactly these undo-store items for good.
     FreeItems(Vec<(String, u64)>),
+    /// Move the analyzer pick to the undo store.
+    DeletePicked,
 }
 
 /// What the text box is for.
@@ -206,6 +226,8 @@ pub enum InputPurpose {
     Filter,
     /// A folder to protect.
     Exclusion,
+    /// A drive or folder to analyze.
+    AnalyzePath,
 }
 
 /// A one-line text box.
@@ -425,6 +447,8 @@ pub struct App {
     pub history: HistoryView,
     /// Settings cursor.
     pub settings_cursor: usize,
+    /// Analyzer state.
+    pub analyzer: AnalyzerView,
     /// Set when the program should end.
     pub quit: bool,
     /// Click targets recorded by the last draw.
@@ -458,6 +482,7 @@ impl App {
             results: None,
             history: HistoryView::default(),
             settings_cursor: 0,
+            analyzer: AnalyzerView::default(),
             quit: false,
             hits: RefCell::new(Vec::new()),
             startup_purge: StartupPurge::NotYet,
@@ -654,6 +679,9 @@ impl App {
             }
             Reply::RunDone(Ok(report)) => {
                 self.run = None;
+                if report.rules.iter().any(|r| r.id == "analyzer") {
+                    self.analyzer.stale = true;
+                }
                 self.results = Some(ResultsView {
                     report,
                     details: false,
@@ -703,6 +731,13 @@ impl App {
                 self.library = Load::Loading;
                 cmds.push(Cmd::LoadLibrary);
             }
+            Reply::AnalyzeProgress(p) => {
+                if self.analyzer.state.is_loading() {
+                    self.analyzer.progress = Some(p);
+                }
+            }
+            Reply::Analyzed(r) => self.on_analyzed(r),
+            Reply::DeletePlan(r) => self.on_delete_plan(r),
             Reply::Changed(Ok(overview)) => {
                 self.overview = Load::Ready(overview);
                 self.toast = Some(s::SAVED.to_string());
@@ -846,7 +881,7 @@ impl App {
         if self.focus == Focus::Sidebar {
             return self.on_sidebar_key(key);
         }
-        if let KeyCode::Char(c @ '1'..='4') = key.code
+        if let KeyCode::Char(c @ '1'..='5') = key.code
             && !matches!(self.screen, Screen::Run)
         {
             let n = usize::from(c as u8 - b'1');
@@ -860,6 +895,7 @@ impl App {
             Screen::Results => self.results_key(key),
             Screen::History => self.history_key(key),
             Screen::Settings => self.settings_key(key),
+            Screen::Analyzer => self.analyzer_key(key),
         }
     }
 
@@ -931,6 +967,7 @@ impl App {
                 self.go(Screen::History)
             }
             KeyCode::Char('f') => self.ask_purge_all(),
+            KeyCode::Char('a') => self.go(Screen::Analyzer),
             _ => Vec::new(),
         }
     }
@@ -1146,6 +1183,7 @@ impl App {
             Screen::Settings => {
                 self.settings_cursor = row.min(self.settings_rows().len().saturating_sub(1));
             }
+            Screen::Analyzer => self.analyzer_set(row),
             _ => {}
         }
     }
@@ -1193,6 +1231,7 @@ impl App {
                 self.settings_cursor =
                     step(self.settings_cursor, delta, self.settings_rows().len());
             }
+            Screen::Analyzer => self.analyzer_move(delta),
             _ => {}
         }
     }
@@ -1299,6 +1338,7 @@ impl App {
         let total_items = match &job {
             RunJob::Rules { plan, .. } => plan.rules.iter().map(|r| r.files + r.folders).sum(),
             RunJob::Found(plan) => plan.folders.iter().map(|f| f.folder.files).sum(),
+            RunJob::Delete(plan) => plan.files,
         };
         self.run = Some(RunView {
             progress: None,
@@ -1617,6 +1657,10 @@ impl App {
                     .map(|(session, items)| Cmd::Restore { session, items })
                     .collect()
             }
+            ConfirmAction::DeletePicked => match self.analyzer.pending_delete.take() {
+                Some(plan) => self.begin_run(RunJob::Delete(plan), true),
+                None => Vec::new(),
+            },
             ConfirmAction::PurgeAll => vec![Cmd::Purge(PurgeScope::All)],
             ConfirmAction::FreeItems(items) => {
                 self.history.selected.clear();
@@ -1634,6 +1678,7 @@ impl App {
                 self.move_cursor(1);
                 Vec::new()
             }
+            InputPurpose::AnalyzePath => self.apply_analyze_path(&text),
             InputPurpose::Exclusion => {
                 if text.is_empty() {
                     Vec::new()

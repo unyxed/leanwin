@@ -2,7 +2,64 @@
 
 Read this first at the start of every session. Update it at the end.
 
-## Current milestone
+## STATUS: M4 (Analyzer) ACCEPTED and merged into `main`; next is M5 (Windows system, admin, elevation handoff)
+
+Owner accepted M4 on 2026-11-02 (used the screen, delete + undo of a throw-away file worked). D20: the 1% target means
+Counted + Reserved vs Windows in use. CI was green on the last commit of `m4-analyzer`.
+
+**Still unmeasured:** memory of the file-table (admin) run. The owner's output did not include the line and the window
+is closed; I am not elevated. Ask the owner to run `.	argetelease\leanwin.exe analyze C:` in an admin terminal once
+and paste the `Memory used` line (low priority, target 300 MB at 2M entries; walker measured 143.6 MiB at 1.07M).
+
+**Open for the owner:** the Recycle Bin for analyzer delete comes later (T16); D19/S9 question (decide with M6);
+M2.md steps 4-6 were never run on the real PC.
+
+**Next:** M5. Re-read ROADMAP M5, make a task list, write safety tests first.
+
+Quirks: Windows Sandbox's C: is a layered image (file IDs and allocation differ; the file table holds only physical
+files), so walker-vs-file-table comparison runs on `cargo xtask fixtures`, and two tests skip loudly in the sandbox.
+Tooling: the host hook has false positives on shell text that mentions LeanWin together with restore/remove words; use
+the Edit tool for those edits.
+
+## (older notes) M4 in progress
+CI on main was green at start (run 41298277552). `cargo xtask check` green after every slice below.
+
+Done on `m4-analyzer`:
+1. `lw-win::enumerate`: bulk folder listing (`FileIdExtdDirectoryInfo`, fallback `FindFirstFileExW`). T25: listed
+   sizes can be stale for files being written (1 in ~400 seen in System32); file IDs are exact.
+2. `lw-scan`: parallel walker (std threads, no new deps), compact `Index`, hard links counted once under the
+   smallest path (deterministic, same answer for 1 or 8 threads), links/cloud files listed not entered.
+3. `lw-scan::views`: largest files, by category, by extension, biggest children.
+4. `lw-engine::analyze` + `leanwin analyze PATH [--top N] [--json]`.
+   **Measured (unelevated, this PC, C:\):** 8.9 s for 791,438 files / 275,500 folders; counted 135.3 GiB vs 154.6 GiB
+   in use per Windows (gap 19.3 GiB = 12.5%). The gap is expected without admin (569 folders unreadable, file table,
+   shadow copies); the 1% target needs the MFT reader. Memory not measured yet.
+
+5. TUI Analyzer screen: sidebar entry 5 (`5`, or `a` on Home): drive picker / typed folder, live scan with Esc to stop,
+   views Folders, Map (squarified treemap, `lw-scan::treemap`), Largest files (top 1000), By kind; detail pane at 100+ cols.
+   Snapshots at 80x24 and 160x48, 16-colour and true-colour. Home has no analyzer card (PRODUCT 4.1 does not list one).
+
+6. Analyzer delete (owner decision: undo store first, Recycle Bin later). `d` on a row: protected entries give their
+   reason (lock `[P]` shown on rows and in the detail pane; `lw-safety::ProtectedList::check_text` is display-only);
+   otherwise a plan (`lw-features::review::gather` + `lw-engine::review`) and a question; `y` moves the files to the undo
+   store as user-approved review items (never deleted outright), results screen, undo via `u`. Folders stay in place.
+   `.vhdx`, vaults, Windows, etc. are refused. End-to-end test with the real backend in a confined root.
+
+7. MFT reader (T26): `lw-scan::mft` + `lw-win::rawvol`, analyze `--method auto|walker|mft`, 15 hand-built-record
+   tests, `cargo xtask fixtures` (elevated; builds a VHDX and compares with the walker) and `lw-scan/tests/mft_real.rs`.
+   **Not yet run on a real NTFS volume** (needs an elevated terminal; I am not elevated). The first run may expose bugs.
+
+Next: (a) the owner runs `cargo xtask fixtures` in an elevated terminal and I fix what it shows; (b) the owner runs the
+elevated C: scan for the done-when numbers (time, within 1% of used space, WinSxS explanation); (c) measure memory;
+(d) write `docs/reports/M4.md`. Old plan text follows. (7) MFT reader (own parser vs `ntfs` crate: decide and record as a T row), VHDX fixtures via `cargo xtask fixtures`;
+(8) measure time + memory, write `docs/reports/M4.md`. Not done: partial results browsable while scanning
+(only progress + Esc-to-stop-and-show), memory measurement, SSD/HDD thread choice, "Why is this here?" link to Clean.
+
+**Needs the owner (admin, I am not elevated):** (a) run `cargo xtask fixtures` once it exists (VHDX test volumes);
+(b) later, an elevated MFT scan of C: for the done-when numbers; (c) save the output of
+`DISM /Online /Cleanup-Image /AnalyzeComponentStore` to `tests/fixtures/tools/raw/` (WinSxS ground truth).
+
+## Previous milestone
 **M3: ACCEPTED and merged into `main`** (owner used it, gave feedback that led to per-item freeing and
 start-up clean-up of expired undo items, then said to merge). Branch `m3-tui` is merged; CI green on its last commit. `cargo xtask check` green (502 tests), sandbox PASSED 68/68.
 M2 is accepted and merged.

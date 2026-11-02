@@ -8,10 +8,12 @@ use std::fmt;
 
 use lw_catalog::Problem;
 
+pub mod analyze;
 pub mod clean;
 pub mod doctor;
 pub mod env;
 pub mod found;
+pub mod review;
 pub mod scan;
 pub mod settings;
 pub mod undo;
@@ -21,6 +23,9 @@ mod run_tests;
 #[cfg(test)]
 mod test_support;
 
+pub use analyze::{
+    Analysis, Entry, Group, Method, Summary, Totals, VolumeUse, analyze, analyze_with, summarize,
+};
 pub use clean::{
     CleanRequestError, ExitCode, LeftOut, Plan, PlanEntry, PlannedRule, Progress, Removal,
     RuleResult, RunReport, Runtime, Selection, build_plan, build_plan_with, plan_this_pc, run,
@@ -36,6 +41,16 @@ pub use lw_catalog::embedded as embedded_catalog;
 pub use lw_catalog::{Catalog, Tokens};
 pub use lw_config::{ChangeError, Settings, allowed_modes};
 pub use lw_features::now_filetime;
+pub use lw_scan::treemap::{Cells, layout as treemap_layout};
+pub use lw_scan::views::{
+    Category, TypeRow, biggest_children, by_category, category_of, extension_of, largest_files,
+};
+pub use lw_scan::{Control, Options, ScanError};
+pub use lw_scan::{Index, Info, NodeId};
+pub use review::{
+    DeleteError, DeletePlan, plan_delete, protection_of, protection_of_text, protection_words,
+    run_delete,
+};
 pub use scan::{
     RuleReport, ScanReport, ScanRequest, ScanRequestError, SkipReport, Status, scan_catalog,
     scan_this_pc,

@@ -6,11 +6,13 @@
 //! Built up piece by piece during milestone M1.
 
 pub mod drives;
+pub mod enumerate;
 pub mod error;
 pub mod fs;
 pub mod known;
 pub mod mutate;
 pub mod process;
+pub mod rawvol;
 pub mod text;
 
 pub use error::WinError;

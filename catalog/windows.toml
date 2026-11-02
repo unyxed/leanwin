@@ -10,9 +10,8 @@
 #                             at that tier (S6), and it must first check that no restart is
 #                             pending and Windows Update is idle (S7, never stop services). Needs
 #                             a decision on its tier and a precondition check. Reported only.
-#   windows.wer (shared part) The protected list ties the ProgramData error-report carve-out to
-#                             the rule id windows.wer, which is the per-user rule. Splitting it
-#                             needs a protected-list change. 4 MB on the owner's PC.
+#   windows.wer (shared part)  Shipped below as windows.wer-machine (D23): the protected list names that id
+#                             for the three ProgramData error-report folders, and no other rule.
 #   windows.delivery-optimization  Needs a PowerShell runner (S6); not built in M5 (D22).
 
 [[rule]]
@@ -125,3 +124,50 @@ note = "Shipped disabled: no such file on the owner's PC, and a file root needs 
 what = "A snapshot of the PC's memory that Windows saved when it crashed."
 effect = "You can no longer send that crash to someone for analysis. Nothing else changes."
 returns = "A new dump is saved only if Windows crashes again."
+
+[[rule]]
+id = "windows.wer-machine"
+name = "Windows error reports (all accounts)"
+group = "Temporary files"
+tier = "safe"
+default_mode = "ask"
+max_mode = "ask"
+admin = true
+kind = "paths"
+roots = [
+  '%PROGRAMDATA%\Microsoft\Windows\WER\ReportArchive',
+  '%PROGRAMDATA%\Microsoft\Windows\WER\ReportQueue',
+  '%PROGRAMDATA%\Microsoft\Windows\WER\Temp',
+]
+include = ["**/*"]
+enabled = false
+verified = false
+evidence = "Observed read-only on Windows 11 25H2: C:\\ProgramData\\Microsoft\\Windows\\WER has exactly ReportArchive, ReportQueue and Temp; ReportArchive holds many AppCrash_* report folders whose contents only administrators can read, so no removal could be observed. These are the machine-wide counterpart of the per-user rule windows.wer."
+note = "Shipped disabled: the report contents need administrator rights to look at, so nothing in them was observed."
+[rule.explain]
+what = "Crash reports that Windows saved for every account on this PC, waiting to be sent to Microsoft."
+effect = "Old crash reports disappear. Nothing else changes."
+returns = "Windows writes a new report only if something crashes again."
+
+[[rule]]
+id = "windows.update-download"
+name = "Downloaded Windows update files"
+group = "Temporary files"
+tier = "moderate"
+default_mode = "ask"
+max_mode = "ask"
+admin = true
+kind = "paths"
+roots = ['%SYSTEMROOT%\SoftwareDistribution\Download']
+include = ["**/*"]
+min_age_hours = 24
+quarantine = false
+quarantine_optout_reason = "Windows downloads these files again if it still needs them, and a copy kept by LeanWin could be read by any user of this PC."
+enabled = false
+verified = false
+evidence = "Observed read-only on Windows 11 25H2: C:\\Windows\\SoftwareDistribution\\Download exists with 81 entries (309 MB), the update download cache. Runs only when no restart is pending (the RebootPending, RebootRequired and PendingFileRenameOperations markers are all absent) and no Windows installer worker (TiWorker.exe, TrustedInstaller.exe) is running; if Windows will not say, it is left alone. There is no documented signal for 'Windows Update is installing right now', so the installer workers stand in for it. Never stops a service."
+note = "Shipped disabled: not yet removed on a real PC, and the 'Windows Update is busy' check is a conservative stand-in."
+[rule.explain]
+what = "Update files Windows downloaded and has already installed or no longer needs."
+effect = "The files are deleted. If Windows still needs one, it downloads it again."
+returns = "Windows fetches update files again whenever it needs them."

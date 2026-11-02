@@ -130,7 +130,7 @@ Protected subtrees, with explicit carve-outs:
 - `%ProgramFiles%`, `%ProgramFiles(x86)%`, `%ProgramW6432%`. Only the leftovers feature can
   propose a direct child folder, and only when no installed program references it (§5.1). Nothing
   deeper.
-- `%ProgramData%` subtree, except rule-claimed carve-outs (WER, NVIDIA/AMD downloader caches,
+- `%ProgramData%` subtree, except rule-claimed carve-outs (WER machine-wide folders, rule `windows.wer-machine`; NVIDIA/AMD downloader caches,
   `Package Cache` is **report-only**), and direct children proposed by leftovers.
 - `%ProgramData%\Microsoft` (whole subtree, except WER report folders).
 - `C:\System Volume Information`, `C:\$Recycle.Bin` (the bin is emptied only via

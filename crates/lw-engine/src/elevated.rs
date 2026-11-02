@@ -28,7 +28,9 @@ use lw_exec::{RestorePointMaker, Spawner, read_file_in_profile};
 use lw_safety::{Confinement, GuardContext, Limits, RuleMeta, ToolOp, canonicalize};
 use lw_win::WinError;
 
-use crate::clean::{Plan, Removal, Selection, build_admin_plan, build_confinement};
+use std::sync::Arc;
+
+use crate::clean::{LeftOut, Plan, Removal, Selection, build_admin_plan, build_confinement};
 use crate::env::Environment;
 use crate::handoff::{HandoffError, TargetUser, Verified, parse_and_verify};
 use crate::machine::Machine;
@@ -37,6 +39,7 @@ use crate::system::{RestoreSummary, Section, StoreReport, restore_section, store
 use crate::system_run::{
     ElevatedSession, ExecutorDoer, RunReport, Step, drive, order_steps_with_rules, system_rule_meta,
 };
+use crate::system_state::{SystemState, precondition};
 
 /// The most a settings file may hold; a real one is a few hundred bytes.
 const MAX_CONFIG_BYTES: u64 = 256 * 1024;
@@ -137,6 +140,7 @@ pub struct Prepared {
     catalog: Catalog,
     steps: Vec<Step>,
     plan: Plan,
+    state: Arc<dyn SystemState>,
 }
 
 /// Opens the hand-off file at `path` on this PC: real clock, real profile list, real
@@ -221,7 +225,7 @@ fn prepare(
     // file carried rule ids only.
     let env = Environment::for_target(&verified.target, machine, settings.clone())
         .map_err(|e| ElevatedError::Setup(e.to_string()))?;
-    let plan = if verified.rules.is_empty() {
+    let mut plan = if verified.rules.is_empty() {
         Plan::default()
     } else {
         let selection = Selection {
@@ -236,6 +240,21 @@ fn prepare(
     if let Some(bad) = plan.rules.iter().find(|r| r.removal == Removal::Quarantine) {
         return Err(ElevatedError::RuleNotAllowed(bad.name.clone()));
     }
+
+    // A rule that may only run while Windows is quiet (no restart pending, nothing installing) is
+    // left out, with the reason, when it is not; it is asked again right before it runs.
+    let mut kept = Vec::new();
+    for planned in std::mem::take(&mut plan.rules) {
+        match precondition(&planned.id, machine.state.as_ref()) {
+            Ok(()) => kept.push(planned),
+            Err(reason) => plan.left_out.push(LeftOut {
+                id: planned.id.clone(),
+                name: planned.name.clone(),
+                reason,
+            }),
+        }
+    }
+    plan.rules = kept;
 
     let ctx = guard_context(
         &verified.target,
@@ -254,6 +273,7 @@ fn prepare(
         settings,
         catalog,
         plan,
+        state: Arc::clone(&machine.state),
     })
 }
 
@@ -442,8 +462,11 @@ impl Prepared {
         let rules = |op: &ToolOp| self.rule_for(op);
         let journal = executor.journal_path().to_path_buf();
         let mut report = {
-            let mut doer =
-                ExecutorDoer::new(&mut executor, &rules, spawner, maker).with_plan(&self.plan);
+            let state = self.state.as_ref();
+            let gate = |id: &str| precondition(id, state);
+            let mut doer = ExecutorDoer::new(&mut executor, &rules, spawner, maker)
+                .with_plan(&self.plan)
+                .with_gate(&gate);
             drive(&self.steps, &mut doer)?
         };
         report.journal = Some(journal);

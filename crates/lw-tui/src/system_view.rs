@@ -298,6 +298,12 @@ pub fn build_view(
                 rule.min_age_hours
             ));
         }
+        if lw_engine::system_state::has_precondition(rule.id.as_str()) {
+            lines.push(
+                "It only runs while Windows is not waiting for a restart and is not installing updates; if Windows will not say, it is left alone."
+                    .to_string(),
+            );
+        }
         lines.push(
             "These files are deleted for good. LeanWin keeps no undo copy of them.".to_string(),
         );
@@ -505,6 +511,19 @@ mod tests {
             "{detail}"
         );
         assert!(row.summary.contains("administrator window"));
+        let update = view
+            .rows
+            .iter()
+            .find(|r| r.title == "Downloaded Windows update files")
+            .expect("the update download rule has a row");
+        assert!(
+            update
+                .lines
+                .iter()
+                .any(|l| l.contains("waiting for a restart")),
+            "{:?}",
+            update.lines
+        );
         let ask = crate::strings::opt_in_body("Windows temp folder", true).join(" ");
         assert!(
             ask.contains("for good") && ask.contains("no undo copy"),

@@ -361,10 +361,12 @@ impl Fixture {
     /// A machine whose Windows folder is `Windows` inside the test root.
     fn machine(&self) -> Machine {
         let windows = self.root.mkdir("Windows").unwrap();
+        let files = self.root.mkdir("Program Files").unwrap();
         let data = self.root.mkdir("ProgramData").unwrap();
         let users = self.root.mkdir("Users").unwrap();
         Machine::from_folders(
             windows.to_str().unwrap(),
+            files.to_str().unwrap(),
             data.to_str().unwrap(),
             users.to_str().unwrap(),
         )
@@ -519,4 +521,186 @@ fn a_file_rule_with_a_protected_or_missing_folder_plans_nothing() {
         panic!("{:?}", report.results[0]);
     };
     assert_eq!(result.deleted, 0);
+}
+
+#[test]
+fn the_machine_wide_error_report_folders_are_cleaned_and_nothing_else_in_programdata() {
+    let f = fixture();
+    f.opt_in(&["windows.wer-machine"]);
+    f.root
+        .write(
+            "ProgramData/Microsoft/Windows/WER/ReportArchive/AppCrash_x/Report.wer",
+            b"r",
+        )
+        .unwrap();
+    f.root
+        .write("ProgramData/Microsoft/Windows/WER/Temp/t.tmp", b"r")
+        .unwrap();
+    f.root
+        .write("ProgramData/Microsoft/Windows/WER/Other/keep.txt", b"r")
+        .unwrap();
+    f.root
+        .write("ProgramData/Microsoft/Windows/Start Menu/keep.lnk", b"r")
+        .unwrap();
+    let file = f.handoff_with_rules(&[], &["windows.wer-machine"]);
+    let prepared = f.open_files(&file).unwrap();
+    let report = prepared.run(&NoTools, &NoTools).unwrap();
+    let StepResult::Files(result) = &report.results[0].1 else {
+        panic!("{:?}", report.results[0]);
+    };
+    assert!(result.deleted >= 2, "{result:?}");
+    assert!(result.refused.is_empty(), "{result:?}");
+    let root = f.root.path();
+    assert!(
+        !root
+            .join("ProgramData/Microsoft/Windows/WER/ReportArchive/AppCrash_x/Report.wer")
+            .exists()
+    );
+    assert!(
+        !root
+            .join("ProgramData/Microsoft/Windows/WER/Temp/t.tmp")
+            .exists()
+    );
+    assert!(
+        root.join("ProgramData/Microsoft/Windows/WER/Other/keep.txt")
+            .exists()
+    );
+    assert!(
+        root.join("ProgramData/Microsoft/Windows/Start Menu/keep.lnk")
+            .exists()
+    );
+}
+
+// ---- downloaded update files: only while Windows is quiet (D23) ----
+
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use crate::system_state::SystemState;
+
+/// A PC whose answers the test can change at any moment.
+#[derive(Debug, Default)]
+struct Switch {
+    restart: AtomicBool,
+    busy: AtomicBool,
+    unreadable: AtomicBool,
+}
+
+impl SystemState for Switch {
+    fn restart_pending(&self) -> Result<bool, String> {
+        if self.unreadable.load(Ordering::SeqCst) {
+            return Err("access denied".to_string());
+        }
+        Ok(self.restart.load(Ordering::SeqCst))
+    }
+    fn updates_busy(&self) -> Result<bool, String> {
+        Ok(self.busy.load(Ordering::SeqCst))
+    }
+}
+
+impl Fixture {
+    fn update_files(&self) {
+        self.root
+            .write(
+                "Windows/SoftwareDistribution/Download/abc/update.cab",
+                b"cab",
+            )
+            .unwrap();
+        self.root
+            .write("Windows/SoftwareDistribution/DataStore/keep.edb", b"db")
+            .unwrap();
+    }
+
+    fn open_with_state(&self, state: &Arc<Switch>) -> Result<Prepared, ElevatedError> {
+        let file = self.handoff_with_rules(&[], &["windows.update-download"]);
+        let machine = self.machine().with_state(state.clone());
+        open_with_machine(
+            &file,
+            NOW,
+            &self.lookup(),
+            true,
+            &self.confinement,
+            &machine,
+        )
+    }
+}
+
+#[test]
+fn downloaded_update_files_go_when_windows_is_quiet_and_nothing_else_in_softwaredistribution() {
+    let f = fixture();
+    f.opt_in(&["windows.update-download"]);
+    f.update_files();
+    let state = Arc::new(Switch::default());
+    let prepared = f.open_with_state(&state).unwrap();
+    let report = prepared.run(&NoTools, &NoTools).unwrap();
+    let StepResult::Files(result) = &report.results[0].1 else {
+        panic!("{:?}", report.results[0]);
+    };
+    assert!(result.deleted >= 1, "{result:?}");
+    let root = f.root.path();
+    assert!(
+        !root
+            .join("Windows/SoftwareDistribution/Download/abc/update.cab")
+            .exists()
+    );
+    assert!(
+        root.join("Windows/SoftwareDistribution/DataStore/keep.edb")
+            .exists()
+    );
+}
+
+#[test]
+fn with_a_restart_pending_or_updates_installing_or_an_unreadable_answer_nothing_is_planned() {
+    for which in ["restart", "busy", "unreadable"] {
+        let f = fixture();
+        f.opt_in(&["windows.update-download"]);
+        f.update_files();
+        let state = Arc::new(Switch::default());
+        match which {
+            "restart" => state.restart.store(true, Ordering::SeqCst),
+            "busy" => state.busy.store(true, Ordering::SeqCst),
+            _ => state.unreadable.store(true, Ordering::SeqCst),
+        }
+        let prepared = f.open_with_state(&state).unwrap();
+        let line = &prepared.describe()[0];
+        let found = line.found.as_ref().unwrap();
+        assert_eq!((found.files, found.folders), (0, 0), "{which}");
+        assert!(found.left_out.is_some(), "{which}: the reason is shown");
+        let report = prepared.run(&NoTools, &NoTools).unwrap();
+        let StepResult::Files(result) = &report.results[0].1 else {
+            panic!("{which}");
+        };
+        assert_eq!(result.deleted, 0, "{which}");
+        assert!(
+            f.root
+                .path()
+                .join("Windows/SoftwareDistribution/Download/abc/update.cab")
+                .exists(),
+            "{which}"
+        );
+    }
+}
+
+#[test]
+fn a_restart_that_becomes_pending_while_the_user_reads_the_plan_stops_the_rule() {
+    let f = fixture();
+    f.opt_in(&["windows.update-download"]);
+    f.update_files();
+    let state = Arc::new(Switch::default());
+    let prepared = f.open_with_state(&state).unwrap();
+    assert_eq!(prepared.describe()[0].found.as_ref().unwrap().files, 1);
+    // Windows starts waiting for a restart after the plan was shown and before it runs.
+    state.restart.store(true, Ordering::SeqCst);
+    let report = prepared.run(&NoTools, &NoTools).unwrap();
+    let StepResult::Files(result) = &report.results[0].1 else {
+        panic!("{:?}", report.results[0]);
+    };
+    assert_eq!(result.deleted, 0);
+    assert!(result.skipped.contains_key("not_now"), "{result:?}");
+    assert!(
+        f.root
+            .path()
+            .join("Windows/SoftwareDistribution/Download/abc/update.cab")
+            .exists()
+    );
 }

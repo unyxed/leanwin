@@ -22,6 +22,7 @@ pub mod settings;
 pub mod system;
 pub mod system_launch;
 pub mod system_run;
+pub mod system_state;
 pub mod undo;
 
 #[cfg(test)]

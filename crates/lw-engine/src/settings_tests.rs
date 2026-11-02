@@ -229,8 +229,8 @@ fn the_engine_opts_in_only_to_cleanups_that_may_act() {
         }
     }
     assert_eq!(
-        opted, 10,
-        "the five Windows storage cleanups and the five administrator file rules"
+        opted, 12,
+        "the five Windows storage cleanups and the seven administrator file rules"
     );
     assert!(matches!(
         set_unverified_optin(&catalog, &env, "no.such.rule", true),

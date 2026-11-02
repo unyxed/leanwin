@@ -459,6 +459,9 @@ pub fn drive(steps: &[Step], doer: &mut dyn Doer) -> io::Result<RunReport> {
     })
 }
 
+/// The "not now?" question asked before each file rule: `Err` carries the reason.
+pub type Gate<'g> = dyn Fn(&str) -> Result<(), String> + 'g;
+
 /// Performs steps through the Executor, which asks the Guard before each one.
 pub struct ExecutorDoer<'e, 'a> {
     executor: &'e mut Executor<'a>,
@@ -466,6 +469,7 @@ pub struct ExecutorDoer<'e, 'a> {
     spawner: &'e dyn Spawner,
     maker: &'e dyn RestorePointMaker,
     plan: Option<&'e Plan>,
+    gate: Option<&'e Gate<'e>>,
 }
 
 impl<'e, 'a> ExecutorDoer<'e, 'a> {
@@ -483,7 +487,20 @@ impl<'e, 'a> ExecutorDoer<'e, 'a> {
             spawner,
             maker,
             plan: None,
+            gate: None,
         }
+    }
+
+    /// A last question asked right before each file rule runs: `Err` means "not now" and the
+    /// rule is left alone. It is asked again here, not only when the plan was made, because the
+    /// user may take minutes to answer.
+    #[must_use]
+    pub fn with_gate(
+        mut self,
+        gate: &'e dyn Fn(&str) -> Result<(), String>,
+    ) -> ExecutorDoer<'e, 'a> {
+        self.gate = Some(gate);
+        self
     }
 
     /// The file rules this run may carry out, already scanned by the administrator copy. A file
@@ -515,6 +532,17 @@ impl Doer for ExecutorDoer<'_, '_> {
             .plan
             .and_then(|plan| plan.rules.iter().find(|r| r.id == rule));
         match planned {
+            Some(planned) if self.gate.is_some_and(|gate| gate(rule).is_err()) => {
+                let mut result = RuleResult {
+                    id: rule.to_string(),
+                    name: planned.name.clone(),
+                    ..RuleResult::default()
+                };
+                result
+                    .skipped
+                    .insert("not_now".to_string(), planned.files + planned.folders);
+                Ok(result)
+            }
             Some(planned) => run_planned_rule(self.executor, planned),
             None => Ok(RuleResult {
                 id: rule.to_string(),

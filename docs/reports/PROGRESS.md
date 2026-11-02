@@ -2,6 +2,12 @@
 
 Read this first at the start of every session. Update it at the end.
 
+## STATUS: M5 READY FOR OWNER ACCEPTANCE (branch `m5-system`, not pushed, not merged)
+
+Steps 1-7 done. Full sandbox run PASSED 2026-11-02. Report: docs/reports/M5.md (acceptance checklist inside). Do NOT merge or
+push until the owner accepts. Open: owner decisions on the two unbuilt rules (update-download, delivery-optimization);
+elevated window has no progress display.
+
 ## STATUS: M4 (Analyzer) ACCEPTED and merged into `main`; next is M5 (Windows system, admin, elevation handoff)
 
 Owner accepted M4 on 2026-11-02 (used the screen, delete + undo of a throw-away file worked). D20: the 1% target means

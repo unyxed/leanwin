@@ -19,7 +19,7 @@ kind = "system"
 system = "system.component-store"
 enabled = false
 verified = false
-evidence = "Microsoft Learn, 'Clean Up the WinSxS Folder': DISM /Online /Cleanup-Image /StartComponentCleanup removes superseded components immediately; /AnalyzeComponentStore reports the real size. Report parsed from the owner's PC on 2026-11-02."
+evidence = "Microsoft Learn, 'Clean Up the WinSxS Folder': DISM /Online /Cleanup-Image /StartComponentCleanup removes superseded components immediately; /AnalyzeComponentStore reports the real size. Report parsed from the owner's PC on 2026-11-02. Windows Sandbox run 2026-11-02: ran through the real administrator copy with a restore point first (docs/reports/M5.md); still not run on a real PC."
 note = "Shipped off: the cleanup command is documented but has not been run on a real PC yet."
 [rule.explain]
 what = "Old versions of Windows components that Windows keeps so updates can be rolled back."
@@ -38,7 +38,7 @@ kind = "system"
 system = "system.component-store-resetbase"
 enabled = false
 verified = false
-evidence = "Microsoft Learn, 'Clean Up the WinSxS Folder': /ResetBase removes all superseded versions; all existing update packages can no longer be uninstalled afterwards."
+evidence = "Microsoft Learn, 'Clean Up the WinSxS Folder': /ResetBase removes all superseded versions; all existing update packages can no longer be uninstalled afterwards. Windows Sandbox run 2026-11-02: ran through the real administrator copy with a restore point first (docs/reports/M5.md); still not run on a real PC."
 note = "Shipped off: stronger than the normal cleanup and not yet run on a real PC."
 [rule.explain]
 what = "The same cleanup, plus Windows forgets how to undo the updates that are installed now."
@@ -76,7 +76,7 @@ kind = "system"
 system = "system.restore-points"
 enabled = false
 verified = false
-evidence = "Microsoft Learn, 'vssadmin delete shadows': /for=<volume> /oldest deletes only the oldest copy, and only client-accessible copies. Listing and storage use parsed from the owner's PC on 2026-11-02."
+evidence = "Microsoft Learn, 'vssadmin delete shadows': /for=<volume> /oldest deletes only the oldest copy, and only client-accessible copies. Listing and storage use parsed from the owner's PC on 2026-11-02. Windows Sandbox run 2026-11-02: ran through the real administrator copy with a restore point first (docs/reports/M5.md); still not run on a real PC."
 note = "Shipped off: whether /oldest considers other kinds of copies is not documented, so LeanWin refuses a drive that has any copy it cannot recognise."
 [rule.explain]
 what = "Older System Restore points, which let you return Windows to an earlier state."

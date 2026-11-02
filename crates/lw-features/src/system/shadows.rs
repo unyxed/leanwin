@@ -65,6 +65,12 @@ impl CopyCounts {
             .unwrap_or(0)
     }
 
+    /// Copies of any kind on every drive together.
+    #[must_use]
+    pub fn total(&self) -> usize {
+        self.all.values().sum()
+    }
+
     /// Copies on `drive` that are positively recognised as ordinary restore points: made by
     /// Windows' own software provider and of the client-accessible type.
     #[must_use]

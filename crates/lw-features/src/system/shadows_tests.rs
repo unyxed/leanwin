@@ -42,6 +42,18 @@ fn entry(drive: char, n: u32, provider: &str, ty: &str) -> String {
 }
 
 #[test]
+fn the_total_counts_every_drive() {
+    let text = with_header(&format!(
+        "{}{}{}",
+        copy_entry_on('C', 1),
+        copy_entry_on('C', 2),
+        copy_entry_on('D', 3)
+    ));
+    assert_eq!(count_shadow_copies(&text).unwrap().total(), 3);
+    assert_eq!(count_shadow_copies(&with_header("")).unwrap().total(), 0);
+}
+
+#[test]
 fn only_ordinary_restore_points_count_toward_deleting_the_oldest() {
     let text = with_header(&format!(
         "{}{}{}",

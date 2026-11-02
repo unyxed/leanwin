@@ -12,6 +12,7 @@ pub mod guard;
 pub mod layout;
 pub mod path;
 pub mod protected;
+pub mod tool;
 
 #[cfg(test)]
 mod guard_tests;
@@ -28,3 +29,7 @@ pub use guard::{
 };
 pub use layout::detect_user_data_folders;
 pub use protected::{ExtraProtected, Origin, ProtectedHit, ProtectedList, SystemLayout};
+pub use tool::{
+    AuthorizedTool, DriveLetter, DriverName, RestorePointStatus, SystemTool, ToolCommand, ToolOp,
+    authorize_tool,
+};

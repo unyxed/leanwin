@@ -235,6 +235,12 @@ pub enum Refusal {
     QuotaItems,
     /// The rule would remove more data than one session may remove without confirmation.
     QuotaBytes,
+    /// Development builds never start Windows tools; only a release build or the sandbox does (S16).
+    ToolsConfined,
+    /// The rule is not a system rule, or does not own this operation (S6).
+    ToolNotForThisRule,
+    /// A restore point is required first, or the user must choose to go without one (S12).
+    NoRestorePoint,
 }
 
 impl Refusal {
@@ -262,6 +268,9 @@ impl Refusal {
         "too_new",
         "quota_items",
         "quota_bytes",
+        "tools_confined",
+        "tool_not_for_this_rule",
+        "no_restore_point",
     ];
 
     /// A stable machine-readable code, written to the journal.
@@ -290,6 +299,9 @@ impl Refusal {
             Refusal::TooNew => "too_new",
             Refusal::QuotaItems => "quota_items",
             Refusal::QuotaBytes => "quota_bytes",
+            Refusal::ToolsConfined => "tools_confined",
+            Refusal::ToolNotForThisRule => "tool_not_for_this_rule",
+            Refusal::NoRestorePoint => "no_restore_point",
         }
     }
 }
@@ -325,6 +337,15 @@ impl fmt::Display for Refusal {
             Refusal::TooNew => "This item was changed too recently.",
             Refusal::QuotaItems => "This would remove an unusually large number of items without confirmation.",
             Refusal::QuotaBytes => "This would remove an unusually large amount of data without confirmation.",
+            Refusal::ToolsConfined => {
+                "This is a development build, which never runs Windows' own cleanup tools."
+            }
+            Refusal::ToolNotForThisRule => {
+                "This cleanup is not allowed to run that Windows tool."
+            }
+            Refusal::NoRestorePoint => {
+                "A restore point is needed first, or you must choose to go on without one."
+            }
         })
     }
 }

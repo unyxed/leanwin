@@ -120,6 +120,14 @@ impl Confinement {
         })
     }
 
+    /// True when official Windows tools may be started: only in a release build on a real
+    /// machine, or inside Windows Sandbox. A development build never runs them, because a
+    /// test-root folder says nothing about what a system tool would change (S16).
+    #[must_use]
+    pub fn permits_system_tools(&self) -> bool {
+        matches!(self.mode, Mode::Off | Mode::Sandbox)
+    }
+
     /// True when an action on `target` is allowed to happen.
     #[must_use]
     pub fn permits(&self, target: &CanonicalPath) -> bool {

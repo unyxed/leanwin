@@ -370,6 +370,8 @@ fn every_refusal_reason_is_provoked_by_some_scenario() {
     ));
     // `not_in_quarantine` can only come from the restore and purge checks, tested below.
     provoked.insert(purge_code("D:\\leanwin-it-1\\cache\\a.tmp"));
+    // The tool door has its own scenarios, in `tool_tests`.
+    provoked.extend(crate::tool::tests::provoked_codes());
     let all: BTreeSet<&str> = Refusal::ALL_CODES.iter().copied().collect();
     assert_eq!(provoked, all);
     assert_eq!(
@@ -383,6 +385,9 @@ fn every_refusal_reason_is_provoked_by_some_scenario() {
 fn every_refusal_has_a_plain_message_and_a_listed_code() {
     let samples = [
         Refusal::NotInThisBuild(crate::action::ActionKind::RunTool),
+        Refusal::ToolsConfined,
+        Refusal::ToolNotForThisRule,
+        Refusal::NoRestorePoint,
         Refusal::OutsideConfinement,
         Refusal::CrossVolume,
         Refusal::NotInQuarantine,

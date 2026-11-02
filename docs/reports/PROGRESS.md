@@ -2,20 +2,19 @@
 
 Read this first at the start of every session. Update it at the end.
 
-## STATUS: M4 (Analyzer) is BUILT and waits for the owner's acceptance
+## STATUS: M4 (Analyzer) ACCEPTED and merged into `main`; next is M5 (Windows system, admin, elevation handoff)
 
-Branch `m4-analyzer` is pushed, not merged. `cargo xtask check` is green (601 tests), the sandbox PASSED, the fixtures run
-PASSED, and `docs/reports/M4.md` has the report and the owner acceptance checklist. Measured on the owner's C:: file table
-3.5-4.3 s, counted 149.2 GiB + 5.6 GiB reserved = 154.8 GiB in use (12 KiB left); walker 2.8-6.5 s, 143.6 MiB peak for
-1.07M entries.
+Owner accepted M4 on 2026-11-02 (used the screen, delete + undo of a throw-away file worked). D20: the 1% target means
+Counted + Reserved vs Windows in use. CI was green on the last commit of `m4-analyzer`.
 
-**Open for the owner:** (1) does the 1% apply to Counted + Reserved (my reading) or Counted alone (3.6% short; no file
-scanner can meet that)? (2) the acceptance checklist in M4.md. (3) the memory figure of the file-table run (printed as
-`Memory used`). (4) The Recycle Bin for analyzer delete comes later (T16); the undo store only for now. (5) The earlier
-D19/S9 question and M2.md steps 4-6.
+**Still unmeasured:** memory of the file-table (admin) run. The owner's output did not include the line and the window
+is closed; I am not elevated. Ask the owner to run `.	argetelease\leanwin.exe analyze C:` in an admin terminal once
+and paste the `Memory used` line (low priority, target 300 MB at 2M entries; walker measured 143.6 MiB at 1.07M).
 
-**Next after acceptance:** check CI on the branch, merge `m4-analyzer` into `main`, then M5 (Windows system, admin,
-elevation handoff).
+**Open for the owner:** the Recycle Bin for analyzer delete comes later (T16); D19/S9 question (decide with M6);
+M2.md steps 4-6 were never run on the real PC.
+
+**Next:** M5. Re-read ROADMAP M5, make a task list, write safety tests first.
 
 Quirks: Windows Sandbox's C: is a layered image (file IDs and allocation differ; the file table holds only physical
 files), so walker-vs-file-table comparison runs on `cargo xtask fixtures`, and two tests skip loudly in the sandbox.

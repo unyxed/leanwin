@@ -97,7 +97,14 @@ Since the state below: `lw-engine::system` (read-only `SystemReport`, injected `
   day-first PC two packages could be mis-ordered. A driver copy is now offered only if it is older under BOTH readings
   (`Date::read_day_first`, tests in drivers_tests). `compile_error!` for `test-support` in release builds (lw-safety lib.rs);
   `cargo build --release -p lw-cli` still fine. These samples are SYNTHETIC (D22 decision 3); say so in M5.md.
-- NEXT: step 6 sandbox e2e. WARN the owner before `cargo xtask sandbox` (a window opens for several minutes).
+- Step 6 IN PROGRESS: `tools/sandbox/m5.ps1` written + hooked into e2e.ps1 (`LEANWIN_SANDBOX_M5_ONLY=1 cargo xtask sandbox` for quick runs).
+  Run 1 (M5-only): Windows CAN make restore points in the sandbox; refusal scenarios, typed no, stale, outside-profile all ok;
+  every run that needed `yes` failed because the piped yes was not accepted (plan shown, "Nothing was changed"). Fixed in commit
+  after 4af98a0 (BOM/UTF-16 tolerant, shows what was read) but NOT yet re-verified: runs 2 and 3 did not start because a
+  WindowsSandboxRemoteSession.exe process was still alive (owner must close/end the leftover Sandbox window; I never kill it).
+  Then: rerun M5-only, fix, one FULL run for evidence, save a real multi-copy shadow listing from `target/sandbox-results/m5/`
+  as a fixture, update rule evidence, then step 7.
+- (old) NEXT: step 6 sandbox e2e. WARN the owner before `cargo xtask sandbox` (a window opens for several minutes).
 - (plan, kept for reference) Step 4 PART 2: (a) `RuleInfo.can_opt_in/opted_in`, `SettingsChange::OptIn{rule,on}`, Settings `m` on such a
   rule asks y/n "not yet verified on a real PC" (turning off asks nothing); (b) `Backend::system()` -> `SystemView` (model.rs,
   made-up values in tests) and `Backend::start_system_cleanup(action)` (real: keep last `SystemReport` in a Mutex, `plan_system`

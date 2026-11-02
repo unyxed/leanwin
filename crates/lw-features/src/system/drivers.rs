@@ -264,12 +264,21 @@ fn parse_block(lines: &[&str]) -> Option<DriverPackage> {
     {
         return None;
     }
-    let mut tokens = values[5].split_whitespace();
-    let date_text = tokens.next()?;
-    let version = tokens.next()?;
-    if tokens.next().is_some() {
-        return None;
-    }
+    // Some packages carry extra lines between the class and the driver version: an extension id
+    // (a GUID) or a class version (a bare version number). Anything else there is not understood
+    // and rejects the entry. The driver version line is found by its shape: "date version".
+    let mut at = 5;
+    let (date_text, version) = loop {
+        let value = *values.get(at)?;
+        if let Some(pair) = date_and_version(value) {
+            break pair;
+        }
+        let harmless_extra = is_guid(value) || parse_version(value).is_some();
+        if !harmless_extra || at >= 7 {
+            return None;
+        }
+        at += 1;
+    };
     let version_parts = parse_version(version)?;
     let date = match parse_date(date_text)? {
         ParsedDate::Known(d) => Some(d),
@@ -285,6 +294,16 @@ fn parse_block(lines: &[&str]) -> Option<DriverPackage> {
         version: version.to_string(),
         version_parts,
     })
+}
+
+/// A value like `06/28/2024 1.0.0.1`: a date-shaped word, then a version number, and nothing else.
+fn date_and_version(value: &str) -> Option<(&str, &str)> {
+    let mut tokens = value.split_whitespace();
+    let (date, version) = (tokens.next()?, tokens.next()?);
+    if tokens.next().is_some() || parse_date(date).is_none() || parse_version(version).is_none() {
+        return None;
+    }
+    Some((date, version))
 }
 
 fn parse_version(text: &str) -> Option<Vec<u32>> {

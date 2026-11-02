@@ -6,6 +6,7 @@ mod discover_cmd;
 mod doctor_cmd;
 mod scan_cmd;
 mod strings;
+mod system_cmd;
 mod undo_cmd;
 
 use std::process::ExitCode;
@@ -40,6 +41,8 @@ enum Command {
     Quarantine(QuarantineCommand),
     #[command(about = strings::DOCTOR_ABOUT)]
     Doctor(JsonArgs),
+    #[command(about = strings::SYSTEM_ABOUT)]
+    System(JsonArgs),
 }
 
 #[derive(Subcommand)]
@@ -235,5 +238,6 @@ fn main() -> ExitCode {
             }))
         }
         Some(Command::Doctor(args)) => finish(doctor_cmd::run_command(args.json)),
+        Some(Command::System(args)) => finish(system_cmd::run_command(args.json)),
     }
 }

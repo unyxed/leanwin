@@ -112,3 +112,25 @@ Signer Name:        Microsoft Windows Hardware Compatibility Publisher
 Attributes:         Universal
                     Attested
 WHCP Version:       Unknown
+
+Published Name:     oem30.inf
+Original Name:      hdx_asusext_rtk.inf
+Provider Name:      Realtek Semiconductor Corp.
+Class Name:         Extension
+Class GUID:         {e2f84ce7-8efa-411c-aa69-97454ca4cb57}
+Extension ID:       {c3a63edd-2d27-4b66-b155-5e94b43d926a}
+Driver Version:     06/25/2024 6.0.9700.1
+Signer Name:        Microsoft Windows Hardware Compatibility Publisher
+Attributes:         Legacy
+WHCP Version:       Unknown
+
+Published Name:     oem19.inf
+Original Name:      anydeskprintdriver.inf
+Provider Name:      AnyDesk
+Class Name:         Printer
+Class GUID:         {4d36e979-e325-11ce-bfc1-08002be10318}
+Class Version:      4.0
+Driver Version:     06/28/2024 1.0.0.1
+Signer Name:        Example Signer
+Attributes:         Legacy
+WHCP Version:       Unknown

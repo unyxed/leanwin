@@ -321,3 +321,80 @@ fn a_store_with_no_third_party_drivers_reads_as_nothing_to_offer() {
     let text = include_str!("../../../../tests/fixtures/tools/pnp-empty-drivers.en.txt");
     assert_eq!(parse_driver_list(text), Err(DriverListError::NoDrivers));
 }
+
+// ---- optional lines found in the owner's real driver list ----
+
+#[test]
+fn an_extension_id_line_before_the_driver_version_is_fine() {
+    let with_extension = block("oem30.inf", "ext.inf", "06/25/2024 6.0.9700.1").replace(
+        "Class GUID:         {4d36e97d-e325-11ce-bfc1-08002be10318}
+",
+        "Class GUID:         {e2f84ce7-8efa-411c-aa69-97454ca4cb57}
+Extension ID:       {c3a63edd-2d27-4b66-b155-5e94b43d926a}
+",
+    );
+    let drivers = parse_driver_list(&listing(&[with_extension])).unwrap();
+    assert_eq!(drivers[0].version, "6.0.9700.1");
+    assert_eq!(
+        drivers[0].class_guid,
+        "{e2f84ce7-8efa-411c-aa69-97454ca4cb57}"
+    );
+}
+
+#[test]
+fn a_class_version_line_before_the_driver_version_is_fine() {
+    let with_class_version = block("oem19.inf", "print.inf", "06/28/2024 1.0.0.1").replace(
+        "Driver Version:",
+        "Class Version:      4.0
+Driver Version:",
+    );
+    let drivers = parse_driver_list(&listing(&[with_class_version])).unwrap();
+    assert_eq!(drivers[0].version, "1.0.0.1");
+    assert_eq!(
+        drivers[0].date,
+        Some(Date {
+            year: 2024,
+            month: 6,
+            day: 28
+        })
+    );
+}
+
+#[test]
+fn any_other_extra_line_before_the_driver_version_rejects_the_entry() {
+    for extra in [
+        "Something:        hello world",
+        "Number:           12 13 14",
+        "Words:            not a version",
+    ] {
+        let odd = block("oem1.inf", "a.inf", "01/02/2020 1.0.0.0").replace(
+            "Driver Version:",
+            &format!(
+                "{extra}
+Driver Version:"
+            ),
+        );
+        assert!(parse_driver_list(&listing(&[odd])).is_err(), "{extra}");
+    }
+    // And no more than a few extras are tolerated.
+    let many = block("oem1.inf", "a.inf", "01/02/2020 1.0.0.0").replace(
+        "Driver Version:",
+        "Class Version:      4.0
+Class Version:      4.0
+Class Version:      4.0
+Class Version:      4.0
+Driver Version:",
+    );
+    assert!(parse_driver_list(&listing(&[many])).is_err());
+}
+
+#[test]
+fn the_recorded_extension_and_class_version_entries_are_in_the_fixture_and_parse() {
+    let drivers = parse_driver_list(FIXTURE).unwrap();
+    assert!(drivers.iter().any(|d| d.original == "hdx_asusext_rtk.inf"));
+    assert!(
+        drivers
+            .iter()
+            .any(|d| d.original == "anydeskprintdriver.inf")
+    );
+}

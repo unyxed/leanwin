@@ -10,14 +10,18 @@
 //! questions and the file sizes are injected (`Spawner`, `FsProbe`), so every case is tested with
 //! fakes and the real captured outputs.
 
-use lw_exec::{Spawner, run_query};
-use lw_features::system::drivers::{DriverPackage, older_versions, parse_driver_list};
+use lw_exec::{Spawner, SystemSpawner, run_query};
+pub use lw_features::system::drivers::DriverPackage;
+use lw_features::system::drivers::{older_versions, parse_driver_list};
 use lw_features::system::shadows::{
     CopyCounts, ShadowStorage, count_shadow_copies, parse_shadow_storage,
 };
-use lw_features::system::store::{StoreReport, parse_store_report};
+pub use lw_features::system::store::StoreReport;
+use lw_features::system::store::parse_store_report;
 use lw_safety::QueryOp;
 use lw_win::enumerate::read_dir;
+use lw_win::known::{KnownFolder, known_folder};
+use lw_win::process::is_elevated;
 
 /// One part of the report.
 #[derive(Debug, Clone, PartialEq)]
@@ -92,6 +96,30 @@ pub struct SystemPaths {
 pub trait FsProbe {
     /// Disk space used by the file, or by everything inside the folder, without following links.
     fn size_of(&self, path: &str) -> Result<Option<u64>, String>;
+}
+
+/// The report for this PC, using Windows' real tools (read-only questions only).
+pub fn report_this_pc() -> Result<SystemReport, String> {
+    let spawner = SystemSpawner::new().map_err(|e| e.to_string())?;
+    let windows = known_folder(KnownFolder::Windows).map_err(|e| e.to_string())?;
+    let program_data = known_folder(KnownFolder::ProgramData).map_err(|e| e.to_string())?;
+    let system_drive = windows
+        .chars()
+        .next()
+        .filter(char::is_ascii_alphabetic)
+        .map(|c| c.to_ascii_uppercase())
+        .ok_or_else(|| "Windows did not say which drive it is on.".to_string())?;
+    // If we cannot tell, assume not elevated: the safe answer is "needs administrator rights".
+    let elevated = is_elevated().unwrap_or(false);
+    Ok(gather(
+        &spawner,
+        &RealFs,
+        &SystemPaths {
+            system_drive,
+            program_data,
+        },
+        elevated,
+    ))
 }
 
 /// Gathers the report. `elevated` says whether LeanWin has administrator rights.

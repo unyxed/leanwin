@@ -57,7 +57,7 @@ kind = "system"
 system = "system.driver-store"
 enabled = false
 verified = false
-evidence = "Microsoft Learn, 'PnPUtil Command Syntax': /delete-driver <oem#.inf> deletes a driver package; without /force it is not removed while devices use it. Listing parsed from the owner's PC on 2026-11-02 (90 packages, 36 are older copies)."
+evidence = "Microsoft Learn, 'PnPUtil Command Syntax': /delete-driver <oem#.inf> deletes a driver package; without /force it is not removed while devices use it. Listing parsed from the owner's PC on 2026-11-02 (90 packages, 20 of them older copies of a newer driver)."
 note = "Shipped off: refusal of an in-use driver is implied by the docs but not yet observed."
 [rule.explain]
 what = "Older copies of drivers that Windows keeps after a newer version of the same driver was installed."

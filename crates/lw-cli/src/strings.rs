@@ -156,3 +156,39 @@ pub const ANALYZE_FOLDERS: &str = "Biggest folders and files here";
 pub const ANALYZE_FILES: &str = "Biggest single files";
 /// Heading of the type list.
 pub const ANALYZE_TYPES: &str = "By kind of file";
+
+/// Help for `leanwin system`.
+pub const SYSTEM_ABOUT: &str = "Show what Windows itself is using space for (component store, drivers, restore points...). Changes nothing.";
+/// First line of the system report.
+pub const SYSTEM_HEADER: &str =
+    "Windows system storage. This was a look only. Nothing on your PC was changed.";
+/// Shown for a section that needs administrator rights.
+pub const SYSTEM_NEEDS_ADMIN: &str =
+    "Needs administrator rights to look. Run LeanWin as administrator to see this.";
+/// Start of the reason a section could not be read.
+pub const SYSTEM_UNREADABLE: &str = "Could not be read, so nothing is offered here.";
+/// Section headings.
+pub const SYSTEM_STORE: &str = "Windows component store (WinSxS)";
+/// Section heading.
+pub const SYSTEM_DRIVERS: &str = "Driver packages";
+/// Section heading.
+pub const SYSTEM_RESTORE: &str = "Restore points";
+/// Shown when no restore points exist.
+pub const SYSTEM_NO_RESTORE: &str = "No restore points were found.";
+/// Section heading.
+pub const SYSTEM_HIBERNATION: &str = "Hibernation file";
+/// Shown when there is no hibernation file.
+pub const SYSTEM_NO_HIBERNATION: &str = "There is no hibernation file.";
+/// Section heading.
+pub const SYSTEM_PAGEFILE: &str = "Paging files (extra memory on disk)";
+/// Section heading.
+pub const SYSTEM_UPGRADE: &str = "Leftovers of a previous Windows version";
+/// Shown when there are none.
+pub const SYSTEM_NO_UPGRADE: &str = "None found.";
+/// Explains what removing the leftovers would cost.
+pub const SYSTEM_UPGRADE_NOTE: &str = "Removing these would end your ability to go back to the previous Windows. LeanWin only shows them.";
+/// Section heading.
+pub const SYSTEM_PACKAGE_CACHE: &str = "Installer package cache";
+/// Explains why it is never changed.
+pub const SYSTEM_PACKAGE_NOTE: &str =
+    "Programs use it to repair or uninstall themselves, so LeanWin only shows it.";

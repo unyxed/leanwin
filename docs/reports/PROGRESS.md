@@ -2,11 +2,31 @@
 
 Read this first at the start of every session. Update it at the end.
 
-## STATUS: M5 READY FOR OWNER ACCEPTANCE (branch `m5-system`, not pushed, not merged)
+## STATUS: M5 COMPLETION IN PROGRESS (branch `m5-system`, not pushed, not merged)
 
-Steps 1-7 done. Full sandbox run PASSED 2026-11-02. Report: docs/reports/M5.md (acceptance checklist inside). Do NOT merge or
-push until the owner accepts. Open: owner decisions on the two unbuilt rules (update-download, delivery-optimization);
-elevated window has no progress display.
+Steps 1-7 of the first M5 pass are done and the full sandbox run passed (docs/reports/M5.md). The owner then asked to
+finish M5 completely before moving on (and wants ALL features, M6-M9, afterwards). Decisions: see D23. Do NOT merge or
+push until the owner accepts. "This stage" = M5 only; do not start M6 early.
+
+Owner already ran step 1 of the acceptance checklist: `leanwin system` matches DISM exactly (22.69/21.32/8.78/12.54 GB,
+3 reclaimable) and the hand count of older driver copies is 20, same as LeanWin.
+
+### Task list to finish M5 (each: tests first, `cargo xtask check`, commit, update this list)
+1. [ ] Elevated path-rule execution: hand-off carries rule ids only; the elevated copy scans the roots itself with the
+   verified target user's environment, plans through the Guard, deletes through the Executor, journals to the target
+   user's folder. Extend the unverified opt-in to the admin path rules (today it covers kind=system only). No undo copy (D23).
+2. [ ] `windows.wer-machine`: protected-list change first (lw-safety tests; keep 100% Guard coverage), then the rule.
+3. [ ] `windows.update-download`: tier moderate, quarantine opted out, read-only restart-pending check (documented
+   registry keys), fail closed + recorded reason when uncertain; no verified "Windows Update busy" signal exists, so say so.
+4. [ ] `windows.delivery-optimization`: new ToolOp, absolute System32 powershell path, fixed arguments; write code with
+   Write/Edit (hook blocks the cmdlet name in shell text); probe read-only in the sandbox first.
+5. [ ] powercfg `/a` parser from a REAL fixture (sandbox or owner saves it to tests/fixtures/tools/raw/). Do not redo the
+   synthetic non-English samples (owner's choice).
+6. [ ] Elapsed-time ticker in the elevated window (no DISM output parsing).
+7. [ ] Different-admin-account case tested INSIDE THE SANDBOX ONLY (create a local user there, target its profile, run the
+   elevated copy as the sandbox admin, check the user can read the journal and History shows it). Never create users on the host.
+8. [ ] Full sandbox run (warn the owner first), rewrite M5.md, tick ROADMAP honestly, report "ready for acceptance", stop.
+M5's done-when still needs the owner to run component store + driver cleanup for real (checklist in M5.md).
 
 ## STATUS: M4 (Analyzer) ACCEPTED and merged into `main`; next is M5 (Windows system, admin, elevation handoff)
 

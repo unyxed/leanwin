@@ -10,6 +10,7 @@
 //! volume line looks like `(C:)\\?\Volume{...}\`, a copy is an ID line followed by such a volume
 //! line, sizes look like `2.03 GB (0%)`. Anything else rejects the listing (SAFETY S7).
 
+use std::collections::BTreeMap;
 use std::fmt;
 
 use crate::system::store::parse_size;
@@ -47,10 +48,26 @@ impl fmt::Display for ShadowError {
 
 impl std::error::Error for ShadowError {}
 
-/// Whether deleting the oldest copy is allowed: only when another copy would remain.
-#[must_use]
-pub fn may_delete_oldest(copies: usize) -> bool {
-    copies >= 2
+/// How many shadow copies exist on each drive.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CopyCounts(BTreeMap<char, usize>);
+
+impl CopyCounts {
+    /// Copies on `drive` (0 when none were listed).
+    #[must_use]
+    pub fn get(&self, drive: char) -> usize {
+        self.0
+            .get(&drive.to_ascii_uppercase())
+            .copied()
+            .unwrap_or(0)
+    }
+
+    /// Whether the oldest copy on `drive` may be deleted: only when another copy on the *same*
+    /// drive would remain, so the newest is always kept.
+    #[must_use]
+    pub fn may_delete_oldest(&self, drive: char) -> bool {
+        self.get(drive) >= 2
+    }
 }
 
 /// Parse the storage listing. At least one volume must be present.
@@ -59,13 +76,16 @@ pub fn parse_shadow_storage(text: &str) -> Result<Vec<ShadowStorage>, ShadowErro
     let mut found = Vec::new();
     let mut i = 0;
     while i < lines.len() {
-        let (Some(first), Some(second)) = (volume_letter(lines[i]), lines.get(i + 1)) else {
+        let Some(first) = volume_letter(lines[i]) else {
             i += 1;
             continue;
         };
-        if volume_letter(second) != Some(first) || i + 4 >= lines.len() {
-            i += 1;
-            continue;
+        // An entry whose storage is on another volume, or that is cut short, is partial data:
+        // reject the whole listing rather than skip it.
+        let complete =
+            lines.get(i + 1).and_then(|l| volume_letter(l)) == Some(first) && i + 4 < lines.len();
+        if !complete {
+            return Err(ShadowError::NotRecognised);
         }
         let used = size_of(lines[i + 2])?;
         let allocated = size_of(lines[i + 3])?;
@@ -84,13 +104,16 @@ pub fn parse_shadow_storage(text: &str) -> Result<Vec<ShadowStorage>, ShadowErro
     Ok(found)
 }
 
-/// Count the shadow copies in the copy listing. An empty answer counts zero.
-pub fn count_shadow_copies(text: &str) -> Result<usize, ShadowError> {
+/// Count the shadow copies per drive in the copy listing. An empty answer counts zero.
+pub fn count_shadow_copies(text: &str) -> Result<CopyCounts, ShadowError> {
     let lines = checked_lines(text)?;
-    Ok(lines
-        .windows(2)
-        .filter(|pair| is_guid(value_of(pair[0])) && volume_letter(pair[1]).is_some())
-        .count())
+    let mut counts = BTreeMap::new();
+    for pair in lines.windows(2) {
+        if let (true, Some(drive)) = (is_guid(value_of(pair[0])), volume_letter(pair[1])) {
+            *counts.entry(drive).or_insert(0) += 1;
+        }
+    }
+    Ok(CopyCounts(counts))
 }
 
 /// The non-empty lines, after checking the tool's banner is the first line.

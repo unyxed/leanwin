@@ -24,8 +24,12 @@ fn with_header(body: &str) -> String {
 }
 
 fn copy_entry(n: u32) -> String {
+    copy_entry_on('C', n)
+}
+
+fn copy_entry_on(drive: char, n: u32) -> String {
     format!(
-        "      Shadow Copy ID: {{00000{n:03}-0000-0000-0000-000000000000}}\n         Original Volume: (C:)\\\\?\\Volume{{00000001-0000-0000-0000-000000000000}}\\\n         Shadow Copy Volume: \\\\?\\GLOBALROOT\\Device\\HarddiskVolumeShadowCopy{n}\n         Provider: 'Microsoft Software Shadow Copy provider 1.0'\n"
+        "      Shadow Copy ID: {{00000{n:03}-0000-0000-0000-000000000000}}\n         Original Volume: ({drive}:)\\\\?\\Volume{{00000001-0000-0000-0000-000000000000}}\\\n         Shadow Copy Volume: \\\\?\\GLOBALROOT\\Device\\HarddiskVolumeShadowCopy{n}\n         Provider: 'Microsoft Software Shadow Copy provider 1.0'\n"
     )
 }
 
@@ -85,7 +89,7 @@ fn storage_without_a_drive_letter_is_rejected() {
 
 #[test]
 fn recorded_shadow_list_counts_one() {
-    assert_eq!(count_shadow_copies(SHADOWS).unwrap(), 1);
+    assert_eq!(count_shadow_copies(SHADOWS).unwrap().get('C'), 1);
 }
 
 #[test]
@@ -96,7 +100,7 @@ fn copies_are_counted_across_sets() {
         copy_entry(2),
         copy_entry(3)
     ));
-    assert_eq!(count_shadow_copies(&text).unwrap(), 3);
+    assert_eq!(count_shadow_copies(&text).unwrap().get('C'), 3);
 }
 
 #[test]
@@ -104,13 +108,13 @@ fn a_set_id_alone_is_not_a_copy() {
     let text = with_header(
         "Contents of shadow copy set ID: {00000900-0000-0000-0000-000000000000}\n   Contained 0 shadow copies at creation time: 1/1/2026\n",
     );
-    assert_eq!(count_shadow_copies(&text).unwrap(), 0);
+    assert_eq!(count_shadow_copies(&text).unwrap().get('C'), 0);
 }
 
 #[test]
 fn the_empty_answer_counts_zero() {
     let text = with_header("No items found that satisfy the query.\n");
-    assert_eq!(count_shadow_copies(&text).unwrap(), 0);
+    assert_eq!(count_shadow_copies(&text).unwrap().get('C'), 0);
 }
 
 #[test]
@@ -123,16 +127,50 @@ fn shadow_list_without_the_tool_header_is_rejected() {
 #[test]
 fn windows_line_endings_are_fine() {
     assert_eq!(
-        count_shadow_copies(&SHADOWS.replace('\n', "\r\n")).unwrap(),
+        count_shadow_copies(&SHADOWS.replace('\n', "\r\n"))
+            .unwrap()
+            .get('C'),
         1
     );
     assert!(parse_shadow_storage(&STORAGE.replace('\n', "\r\n")).is_ok());
 }
 
 #[test]
-fn deleting_the_oldest_needs_at_least_two_copies() {
-    assert!(!may_delete_oldest(0));
-    assert!(!may_delete_oldest(1));
-    assert!(may_delete_oldest(2));
-    assert!(may_delete_oldest(10));
+fn copies_are_counted_per_drive_and_one_drive_never_counts_for_another() {
+    let text = with_header(&format!(
+        "{}{}",
+        copy_entry_on('C', 1),
+        copy_entry_on('D', 2)
+    ));
+    let counts = count_shadow_copies(&text).unwrap();
+    assert_eq!(counts.get('C'), 1);
+    assert_eq!(counts.get('D'), 1);
+    assert_eq!(counts.get('E'), 0);
+    assert!(!counts.may_delete_oldest('C'));
+    assert!(!counts.may_delete_oldest('D'));
+}
+
+#[test]
+fn deleting_the_oldest_needs_at_least_two_copies_on_that_drive() {
+    let text = with_header(&format!(
+        "{}{}{}",
+        copy_entry_on('C', 1),
+        copy_entry_on('C', 2),
+        copy_entry_on('D', 3)
+    ));
+    let counts = count_shadow_copies(&text).unwrap();
+    assert!(counts.may_delete_oldest('C'));
+    assert!(counts.may_delete_oldest('c'));
+    assert!(!counts.may_delete_oldest('D'));
+    assert!(!counts.may_delete_oldest('E'));
+}
+
+#[test]
+fn a_storage_entry_whose_storage_is_on_another_volume_rejects_the_listing() {
+    let text = with_header(&storage_block("C", "1 GB", "2 GB", "3 GB").replacen(
+        "Shadow Copy Storage volume: (C:)",
+        "Shadow Copy Storage volume: (D:)",
+        1,
+    ));
+    assert!(parse_shadow_storage(&text).is_err());
 }

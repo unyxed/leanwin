@@ -59,8 +59,10 @@ Open for the owner later: clarify "report only for now" vs the real actions for 
 `lw-exec::tools` (Spawner trait, SystemSpawner, Query, `Executor::run_tool`), `lw-win` (System32 folder, console
 decoding), Guard `test-support` feature + xtask rule. `cargo xtask check` green.
 
-**M5 REMAINING WORK (as of commit 2a08bd4; `cargo xtask check` green):** (a) elevation handoff, SAFETY section 6 incl.
-the different-admin account case (write tests first); (b) the `system.*` rules in `catalog/` (all `enabled=false`, evidence =
+**M5 REMAINING WORK (as of commit 2c27aa3; `cargo xtask check` green):** (a) DONE: elevation hand-off (T28):
+`lw-engine::handoff` (validation), `lw-exec::handoff_store` (write once / read once), `lw-exec::elevate` (runas, never in
+a dev build), `lw-win::profile` (SID + ProfileList). STILL TO DO for it: the CLI subcommand `elevated <file>` in lw-cli
+that consumes the file, verifies it, re-shows the plan, asks for confirmation, then runs; hook rules for it. (b) the `system.*` rules in `catalog/` (all `enabled=false`, evidence =
 T27 + sandbox-pending; hibernation default off; second group report-only per D21); (c) engine glue: scan reports for the
 System screen from the parsers (component store, driver list/older copies, shadow storage/copies, hiberfil.sys size,
 pagefile, Windows.old sizes), and the plan/run path that calls `ensure_restore_point` then `run_tool` with

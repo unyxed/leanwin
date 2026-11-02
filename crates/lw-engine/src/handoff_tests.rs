@@ -53,6 +53,7 @@ fn every_op() -> Vec<ToolOp> {
         ToolOp::HibernateOn,
         ToolOp::DisableReservedStorage,
         ToolOp::EnableReservedStorage,
+        ToolOp::ClearDeliveryOptimizationCache,
     ]
 }
 

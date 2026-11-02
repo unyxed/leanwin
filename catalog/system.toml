@@ -196,3 +196,22 @@ note = "Report only, always."
 what = "The file Windows uses as extra memory when the real memory is full."
 effect = "Only shown. Nothing is changed."
 returns = "Not applicable."
+
+[[rule]]
+id = "windows.delivery-optimization"
+name = "Delivery Optimization cache"
+group = "Windows system storage"
+tier = "system"
+default_mode = "off"
+max_mode = "ask"
+admin = true
+kind = "system"
+system = "windows.delivery-optimization"
+enabled = false
+verified = false
+evidence = "Windows ships the DeliveryOptimization PowerShell module; observed read-only on Windows 11 25H2 (module version 1.0.3.0): the Delete-DeliveryOptimizationCache command exists with the parameters FileId, Force and IncludePinnedFiles. LeanWin runs it with -Force only (skips the command's own question) and never with -IncludePinnedFiles. The cache folder needs administrator rights to look at, so its size was not observed. Approved by the owner as the one PowerShell command LeanWin may run (D23)."
+note = "Shipped off: not yet run on a real PC, and its effect has not been observed in the sandbox yet."
+[rule.explain]
+what = "Pieces of Windows updates and apps that Windows keeps so it can share them with other PCs and download faster."
+effect = "The cached pieces are deleted. Pinned files are kept."
+returns = "Windows downloads what it needs again, and the cache fills up slowly over time."

@@ -47,6 +47,7 @@ fn all_ops() -> Vec<ToolOp> {
         ToolOp::HibernateOn,
         ToolOp::DisableReservedStorage,
         ToolOp::EnableReservedStorage,
+        ToolOp::ClearDeliveryOptimizationCache,
     ]
 }
 
@@ -246,7 +247,14 @@ fn no_command_line_ever_forces_removes_everything_or_uninstalls() {
     for op in all_ops() {
         for arg in args(&op) {
             let lower = arg.to_ascii_lowercase();
-            assert!(!lower.contains("force"), "{op:?}: {arg}");
+            // The one documented exception: the cache cleanup's `-Force` only skips the cmdlet's
+            // own confirmation question. It is pinned exactly in
+            // `the_delivery_optimization_command_is_exactly_this_and_never_touches_pinned_files`.
+            let is_cmdlet_switch = op == ToolOp::ClearDeliveryOptimizationCache && arg == "-Force";
+            assert!(
+                is_cmdlet_switch || !lower.contains("force"),
+                "{op:?}: {arg}"
+            );
             assert!(!lower.contains("uninstall"), "{op:?}: {arg}");
             assert_ne!(lower, "/all", "{op:?}");
             assert_ne!(lower, "/oldest-not", "{op:?}");
@@ -669,5 +677,46 @@ fn every_area_that_acts_has_a_tool_operation() {
         if !area.report_only() {
             assert!(areas.contains(&area), "{area:?} has no operation");
         }
+    }
+}
+
+#[test]
+fn the_delivery_optimization_command_is_exactly_this_and_never_touches_pinned_files() {
+    let op = ToolOp::ClearDeliveryOptimizationCache;
+    assert_eq!(op.rule_id(), "windows.delivery-optimization");
+    let command = op.command();
+    assert_eq!(command.tool(), SystemTool::PowerShell);
+    assert_eq!(
+        command.args(),
+        [
+            "-NoProfile",
+            "-NonInteractive",
+            "-NoLogo",
+            "-Command",
+            "Delete-DeliveryOptimizationCache",
+            "-Force",
+        ]
+    );
+    for arg in command.args() {
+        assert!(!arg.to_ascii_lowercase().contains("pinned"), "{arg}");
+    }
+    assert!(op.needs_restore_point(), "S12 is not relaxed for it");
+    assert!(op.is_available());
+}
+
+#[test]
+fn powershell_is_started_from_its_fixed_place_under_the_system_folder() {
+    assert_eq!(SystemTool::PowerShell.exe_name(), "powershell.exe");
+    assert_eq!(
+        SystemTool::PowerShell.relative_path(),
+        r"WindowsPowerShell\v1.0\powershell.exe"
+    );
+    for tool in [
+        SystemTool::Dism,
+        SystemTool::Pnputil,
+        SystemTool::Vssadmin,
+        SystemTool::Powercfg,
+    ] {
+        assert_eq!(tool.relative_path(), tool.exe_name());
     }
 }

@@ -104,7 +104,7 @@ pub trait Spawner {
 /// The full path of a tool inside the system folder.
 #[must_use]
 pub fn program_path_in(system_dir: &Path, tool: SystemTool) -> PathBuf {
-    system_dir.join(tool.exe_name())
+    system_dir.join(tool.relative_path())
 }
 
 /// The real launcher. Starts tools by absolute path from the Windows system folder.

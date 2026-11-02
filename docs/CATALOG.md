@@ -79,7 +79,7 @@ That's why shader caches default to **Ask** even though they're allowed to be Au
 | `windows.thumbcache` | Thumbnail & icon cache | `%LOCALAPPDATA%\Microsoft\Windows\Explorer\thumbcache_*.db`, `iconcache_*.db` | safe | ask | auto | no | Explorer locks the live DBs, so they're skipped. Fine |
 | `windows.wer` | Error report archives | `%LOCALAPPDATA%\Microsoft\Windows\WER\{ReportArchive,ReportQueue,Temp}`, `%ProgramData%\Microsoft\Windows\WER\{ReportArchive,ReportQueue,Temp}` | safe | auto | auto | partly | ProgramData part needs admin |
 | `windows.wer-machine` | Error report archives, all accounts | `%ProgramData%\Microsoft\Windows\WER\{ReportArchive,ReportQueue,Temp}` (three roots) | safe | ask | ask | yes | Split from `windows.wer` (D23): the protected list names this id for those three folders only. Runs only in the administrator window, deletes directly, no undo copy |
-| `windows.delivery-optimization` | Delivery Optimization cache | tool: `Delete-DeliveryOptimizationCache -Force` (PowerShell, `-NoProfile -NonInteractive`) | safe | ask | auto | yes | Size from `Get-DeliveryOptimizationStatus`/cache folder size, read-only |
+| `windows.delivery-optimization` | Delivery Optimization cache | tool: one fixed PowerShell command (see SAFETY S6, D23), never with the pinned-files switch | system (was `safe`, D23: tools only run for system-tier rules, so the restore point rule S12 applies too) | off | ask | yes | Size is not shown by the normal copy (the cache folder needs administrator rights). Runs only in the administrator window |
 | `windows.recycle-bin` | Recycle Bin | `SHQueryRecycleBinW` / `SHEmptyRecycleBinW`, per drive | moderate | ask | ask | no | Things in the bin were deleted on purpose but are still "undo-able". The user decides |
 | `windows.update-download` | Downloaded update files | `%SystemRoot%\SoftwareDistribution\Download` | moderate (was `system`, D23; the Guard refuses file actions at `system`) | ask | ask | yes | Only if no reboot is pending (check `RebootPending`/`RebootRequired` keys and `PendingFileRenameOperations`) **and** Windows Update isn't currently installing (`wuauserv` not in an active install). If anything is uncertain, skip (S7). Never stop services |
 | `windows.cbs-old-logs` | Old servicing log archives | `%SystemRoot%\Logs\CBS\CbsPersist_*.{cab,log}` older than 30 days | moderate | ask | ask | yes | `quarantine = false`, reason: "logs are only for troubleshooting past updates" |
@@ -90,8 +90,7 @@ That's why shader caches default to **Ask** even though they're allowed to be Au
 > `system`, S6). It runs only while no restart is pending and no Windows installer worker is running, asked when the
 > plan is made and again right before it runs; anything Windows will not say means "not now". There is no documented
 > "Windows Update is installing" signal, so the installer workers (TiWorker, TrustedInstaller) stand in for it. The ProgramData part of `windows.wer` is
-> now the separate rule `windows.wer-machine` (D23); the protected list names that id for the three folders. `windows.delivery-optimization` needs a PowerShell runner and ships
-> disabled / report-only. All of them are unverified on a real PC and say so in their `note`.
+> now the separate rule `windows.wer-machine` (D23); the protected list names that id for the three folders. `windows.delivery-optimization` ships as a `system` rule that runs the one approved PowerShell command (D23). All of them are unverified on a real PC and say so in their `note`.
 
 ### 2.2 Crash dumps
 

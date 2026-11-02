@@ -75,6 +75,9 @@ pub struct Selection {
     pub old_restore_points: bool,
     /// The hibernation file.
     pub hibernation: HibernationChoice,
+    /// The Delivery Optimization cache. Planned blind, like the component store: its command is
+    /// fixed and the administrator window runs it after the restore point.
+    pub delivery_optimization: bool,
     /// Administrator file rules (Windows temp, crash dumps, ...), by catalog id. They are planned
     /// blind: a normal copy cannot read those folders, so the administrator window scans them and
     /// shows what it found before it asks.
@@ -164,6 +167,10 @@ pub fn plan_system(report: &SystemReport, selection: &Selection) -> SystemPlan {
                 leave_out(&mut left_out, "The component store", why_not_ready(other));
             }
         },
+    }
+
+    if selection.delivery_optimization {
+        ops.push(ToolOp::ClearDeliveryOptimizationCache);
     }
 
     if selection.older_drivers {
@@ -346,9 +353,9 @@ pub fn command_line(op: &ToolOp) -> String {
         Some(dir) => format!(
             "{}\\{}",
             dir.trim_end_matches('\\'),
-            command.tool().exe_name()
+            command.tool().relative_path()
         ),
-        None => command.tool().exe_name().to_string(),
+        None => command.tool().relative_path().to_string(),
     };
     std::iter::once(program)
         .chain(command.args().iter().cloned())
@@ -377,6 +384,12 @@ pub fn driver_command_line(package: &DriverPackage) -> Option<String> {
 #[must_use]
 pub fn restore_point_command_line(drive: char) -> Option<String> {
     DriveLetter::parse(drive).map(|d| command_line(&ToolOp::DeleteOldestRestorePoint(d)))
+}
+
+/// The command line for emptying the Delivery Optimization cache, for showing.
+#[must_use]
+pub fn delivery_optimization_command_line() -> String {
+    command_line(&ToolOp::ClearDeliveryOptimizationCache)
 }
 
 /// The command line for the hibernation file (`off`, or make it smaller), for showing.

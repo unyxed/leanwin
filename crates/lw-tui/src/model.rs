@@ -83,6 +83,8 @@ pub enum SystemAction {
     HibernationReduced,
     /// Switch hibernation off.
     HibernationOff,
+    /// Empty the Delivery Optimization cache.
+    DeliveryOptimization,
     /// An administrator file rule (Windows temp, crash dumps, ...), by catalog id. The
     /// administrator window scans its folders and deletes what it finds, for good.
     AdminFiles(String),

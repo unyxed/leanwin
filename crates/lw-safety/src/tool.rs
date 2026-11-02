@@ -32,6 +32,8 @@ pub enum SystemTool {
     Vssadmin,
     /// Power configuration tool (hibernation).
     Powercfg,
+    /// Windows PowerShell, only for the one fixed Delivery Optimization command (decision D23).
+    PowerShell,
 }
 
 impl SystemTool {
@@ -43,6 +45,17 @@ impl SystemTool {
             SystemTool::Pnputil => "pnputil.exe",
             SystemTool::Vssadmin => "vssadmin.exe",
             SystemTool::Powercfg => "powercfg.exe",
+            SystemTool::PowerShell => "powershell.exe",
+        }
+    }
+
+    /// Where the tool is, relative to the Windows system folder. Fixed here; the Executor joins
+    /// it to the system folder Windows reports and never searches the path.
+    #[must_use]
+    pub fn relative_path(self) -> &'static str {
+        match self {
+            SystemTool::PowerShell => r"WindowsPowerShell\v1.0\powershell.exe",
+            other => other.exe_name(),
         }
     }
 }
@@ -275,6 +288,8 @@ pub enum ToolOp {
     DisableReservedStorage,
     /// Let Windows reserve space for updates again.
     EnableReservedStorage,
+    /// Empty the Delivery Optimization cache (never the pinned files).
+    ClearDeliveryOptimizationCache,
 }
 
 impl ToolOp {
@@ -292,6 +307,7 @@ impl ToolOp {
             ToolOp::DisableReservedStorage | ToolOp::EnableReservedStorage => {
                 "system.reserved-storage"
             }
+            ToolOp::ClearDeliveryOptimizationCache => "windows.delivery-optimization",
         }
     }
 
@@ -372,6 +388,21 @@ impl ToolOp {
                     "/English",
                     "/Set-ReservedStorageState",
                     "/State:Enabled",
+                ],
+            ),
+            ToolOp::ClearDeliveryOptimizationCache => ToolCommand::new(
+                SystemTool::PowerShell,
+                &[
+                    "-NoProfile",
+                    "-NonInteractive",
+                    "-NoLogo",
+                    // Everything after `-Command` is the command itself, so no argument needs a
+                    // space or a shell character. `-Force` only skips the cmdlet's own
+                    // confirmation question; pinned files are only touched with
+                    // `-IncludePinnedFiles`, which is never used.
+                    "-Command",
+                    "Delete-DeliveryOptimizationCache",
+                    "-Force",
                 ],
             ),
         }

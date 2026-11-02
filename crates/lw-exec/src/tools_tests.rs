@@ -423,6 +423,10 @@ fn tools_are_started_by_full_path_from_the_system_folder_never_by_name() {
         (SystemTool::Pnputil, "pnputil.exe"),
         (SystemTool::Vssadmin, "vssadmin.exe"),
         (SystemTool::Powercfg, "powercfg.exe"),
+        (
+            SystemTool::PowerShell,
+            r"WindowsPowerShell\v1.0\powershell.exe",
+        ),
     ] {
         let path = program_path_in(dir, tool);
         assert!(path.is_absolute());
@@ -686,4 +690,34 @@ fn an_executor_for_another_users_profile_refuses_a_folder_outside_it() {
 fn tools_get_their_own_hidden_console_so_a_closed_window_does_not_cut_them_off() {
     // CREATE_NO_WINDOW is 0x08000000. Not DETACHED_PROCESS (0x8) and not a shared console.
     assert_eq!(tool_creation_flags(), 0x0800_0000);
+}
+
+#[test]
+fn the_cache_cleanup_is_one_fixed_powershell_launch_and_a_failure_is_reported_with_its_code() {
+    for (exit, ran) in [(0, true), (1, false)] {
+        let ctx = context();
+        let dir = tempfile::tempdir().unwrap();
+        let mut ex = executor(&ctx, &dir);
+        let op = ToolOp::ClearDeliveryOptimizationCache;
+        let fake = Fake::new(ex.journal_path().to_path_buf(), exit, b"");
+        let outcome = ex
+            .run_tool_with(&rule(&op), &op, &fake, &fine, allow)
+            .unwrap();
+        assert_eq!(matches!(outcome, Outcome::Done(Done::ToolRan { .. })), ran);
+        if !ran {
+            assert!(matches!(
+                outcome,
+                Outcome::ToolFailed {
+                    exit_code: Some(1),
+                    ..
+                }
+            ));
+        }
+        let calls = fake.calls.borrow();
+        assert_eq!(calls.len(), 1);
+        assert_eq!(calls[0].tool(), SystemTool::PowerShell);
+        assert_eq!(calls[0].args().len(), 6);
+        assert_eq!(calls[0].args()[3], "-Command");
+        assert!(!calls[0].args().iter().any(|a| a.contains("Pinned")));
+    }
 }

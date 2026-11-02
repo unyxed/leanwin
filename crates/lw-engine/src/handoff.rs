@@ -122,6 +122,8 @@ pub enum PlannedOp {
     DisableReservedStorage,
     /// See [`ToolOp::EnableReservedStorage`].
     EnableReservedStorage,
+    /// See [`ToolOp::ClearDeliveryOptimizationCache`].
+    ClearDeliveryOptimizationCache,
 }
 
 impl PlannedOp {
@@ -147,6 +149,7 @@ impl PlannedOp {
             ToolOp::HibernateOn => PlannedOp::HibernateOn,
             ToolOp::DisableReservedStorage => PlannedOp::DisableReservedStorage,
             ToolOp::EnableReservedStorage => PlannedOp::EnableReservedStorage,
+            ToolOp::ClearDeliveryOptimizationCache => PlannedOp::ClearDeliveryOptimizationCache,
         }
     }
 
@@ -178,6 +181,7 @@ impl PlannedOp {
             PlannedOp::HibernateOn => ToolOp::HibernateOn,
             PlannedOp::DisableReservedStorage => ToolOp::DisableReservedStorage,
             PlannedOp::EnableReservedStorage => ToolOp::EnableReservedStorage,
+            PlannedOp::ClearDeliveryOptimizationCache => ToolOp::ClearDeliveryOptimizationCache,
         })
     }
 }

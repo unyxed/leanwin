@@ -65,6 +65,7 @@ fn everything() -> Selection {
         old_restore_points: true,
         hibernation: HibernationChoice::Reduced,
         file_rules: Vec::new(),
+        delivery_optimization: false,
     }
 }
 

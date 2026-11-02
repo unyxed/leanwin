@@ -188,11 +188,13 @@ pub enum SystemArea {
     PackageCache,
     /// The paging file (report only, always).
     Pagefile,
+    /// The Delivery Optimization cache (files other PCs may fetch updates from).
+    DeliveryOptimization,
 }
 
 impl SystemArea {
     /// Every area, for exhaustive tests.
-    pub const ALL: [SystemArea; 10] = [
+    pub const ALL: [SystemArea; 11] = [
         SystemArea::ComponentStore,
         SystemArea::ComponentStoreResetBase,
         SystemArea::DriverStore,
@@ -203,6 +205,7 @@ impl SystemArea {
         SystemArea::WindowsOld,
         SystemArea::PackageCache,
         SystemArea::Pagefile,
+        SystemArea::DeliveryOptimization,
     ];
 
     /// The area's id as written in the catalog, which is also its rule id.
@@ -219,6 +222,7 @@ impl SystemArea {
             SystemArea::WindowsOld => "system.windows-old",
             SystemArea::PackageCache => "system.package-cache-report",
             SystemArea::Pagefile => "system.pagefile-report",
+            SystemArea::DeliveryOptimization => "windows.delivery-optimization",
         }
     }
 

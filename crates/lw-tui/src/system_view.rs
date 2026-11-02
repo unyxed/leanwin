@@ -9,7 +9,8 @@
 use lw_core::Mode;
 use lw_engine::system::{DriverSummary, RestoreSummary, Section, StoreReport, SystemReport};
 use lw_engine::system_run::{
-    driver_command_line, hibernation_command_line, restore_point_command_line, store_command_line,
+    delivery_optimization_command_line, driver_command_line, hibernation_command_line,
+    restore_point_command_line, store_command_line,
 };
 use lw_engine::{Catalog, Settings};
 
@@ -24,6 +25,7 @@ fn rule_id(action: &SystemAction) -> &str {
         SystemAction::OlderDrivers => "system.driver-store",
         SystemAction::OldRestorePoints => "system.restore-points",
         SystemAction::HibernationReduced | SystemAction::HibernationOff => "system.hibernation",
+        SystemAction::DeliveryOptimization => "windows.delivery-optimization",
         SystemAction::AdminFiles(id) => id,
     }
 }
@@ -272,6 +274,22 @@ pub fn build_view(
         });
     }
 
+    rows.push(SystemRow {
+        title: "Delivery Optimization cache".to_string(),
+        summary: "Measured by the administrator window".to_string(),
+        lines: vec![
+            "Windows keeps pieces of updates and apps here to share with other PCs and download faster.".to_string(),
+            "Only administrators can look inside it, so LeanWin cannot show its size here.".to_string(),
+            "Pinned files are kept.".to_string(),
+        ],
+        action: action_info(
+            SystemAction::DeliveryOptimization,
+            vec![delivery_optimization_command_line()],
+            catalog,
+            settings,
+        ),
+    });
+
     // The administrator file rules. A normal copy cannot read these folders, so the figures come
     // from the administrator window, which scans them and shows what it found before it asks.
     for rule in catalog.rules() {
@@ -420,9 +438,9 @@ mod tests {
             .filter(|r| matches!(r.kind, lw_engine::Kind::Paths) && r.admin)
             .count();
         assert!(file_rules >= 5, "the administrator file rules are shown");
-        assert_eq!(view.rows.len(), 9 + file_rules, "{titles:?}");
+        assert_eq!(view.rows.len(), 10 + file_rules, "{titles:?}");
         let with_action: Vec<bool> = view.rows.iter().map(|r| r.action.is_some()).collect();
-        let mut expected = vec![true; 6 + file_rules];
+        let mut expected = vec![true; 7 + file_rules];
         expected.extend([false, false, false]);
         assert_eq!(with_action, expected);
     }

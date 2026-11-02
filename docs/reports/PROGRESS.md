@@ -82,7 +82,19 @@ Since the state below: `lw-engine::system` (read-only `SystemReport`, injected `
   Hand-off now carries exactly Profile + LocalAppData + RoamingAppData. Tools get `CREATE_NO_WINDOW`; recovery never writes
   into a journal holding an unfinished tool/restore-point record (`tool_may_not_have_finished`). Hook rule `leanwin-elevated`
   + 13 self-test cases (90 total). NOT proven (needs the sandbox, step 6): the real COM order, the real restore point.
-- NEXT: step 4 (System screen). The advisor said: put the opt-in toggle on the SETTINGS screen (the System screen points
+- Step 4 PART 1 DONE (commit 245a808): planner works without admin (component store + system-drive restore point
+  deletion are planned blind; the elevated window shows the figures first via `Prepared::preview`); `lw-engine::system_launch`
+  (`launch(steps, env, catalog)`: rules on, exact hand-off text verified, written, `lw_exec::elevate::start_elevated_copy`,
+  unused file discarded); `system_context` shared.
+- Step 4 PART 2 (TO DO, TUI): (a) `RuleInfo.can_opt_in/opted_in`, `SettingsChange::OptIn{rule,on}`, Settings `m` on such a
+  rule asks y/n "not yet verified on a real PC" (turning off asks nothing); (b) `Backend::system()` -> `SystemView` (model.rs,
+  made-up values in tests) and `Backend::start_system_cleanup(action)` (real: keep last `SystemReport` in a Mutex, `plan_system`
+  with a `Selection`, then `system_launch::launch`); (c) Screen::System in the sidebar (key 6; all snapshots change by the
+  sidebar line only: re-approve), list of areas + detail overlay (report first, then action: what/effect/returns, exact command
+  line, state Off -> "switch it on in Settings"), `r` starts the administrator window, then "Follow the administrator
+  window; press r to refresh"; (d) History: `summarize` should count `tool_ran`/`restore_point_made` so a DISM session does not
+  look empty; (e) elevated window prints no progress for 10+ minutes: print elapsed time or list as a known limitation.
+- (old) NEXT: step 4 (System screen). The advisor said: put the opt-in toggle on the SETTINGS screen (the System screen points
   there) unless the owner agrees otherwise. The normal-copy side (write hand-off via `lw_exec::handoff_store::write_handoff`,
   then `relaunch_elevated`) must fill all three folder keys; if already elevated, still go through the same confirm flow.
 

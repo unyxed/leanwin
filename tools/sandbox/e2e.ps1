@@ -52,6 +52,34 @@ try {
     $isAdmin = $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
     Add-Check 'has administrator rights' $isAdmin ''
 
+    # --- M5: a read-only probe of what Windows Sandbox can do (changes nothing) -----------------
+    # Before any system cleanup rule leans on "the sandbox proves it", find out which questions the
+    # sandbox can answer at all. Raw answers go to the results folder (probe\*.txt) so they can be
+    # read and turned into fixtures. Each one only asks; none of them changes the sandbox.
+    $probe = "$results\probe"
+    New-Item -ItemType Directory -Force -Path $probe | Out-Null
+    function Save-Probe([string]$name, [scriptblock]$cmd) {
+        try {
+            $text = (& $cmd 2>&1 | Out-String)
+            [IO.File]::WriteAllText("$probe\$name.txt", "exit=$LASTEXITCODE`r`n$text")
+        } catch {
+            [IO.File]::WriteAllText("$probe\$name.txt", "ERROR: $($_.Exception.Message)")
+        }
+    }
+    Save-Probe 'dism-analyze-english-last' { dism /Online /Cleanup-Image /AnalyzeComponentStore /English }
+    Save-Probe 'dism-analyze-english-first' { dism /Online /English /Cleanup-Image /AnalyzeComponentStore }
+    Save-Probe 'dism-reserved-get' { dism /Online /Get-ReservedStorageState }
+    Save-Probe 'enum-drivers' { pnputil /enum-drivers }
+    Save-Probe 'vss-storage' { vssadmin list shadowstorage }
+    Save-Probe 'vss-shadows' { vssadmin list shadows }
+    Save-Probe 'powercfg-a' { powercfg /a }
+    Save-Probe 'restore-points' { Get-ComputerRestorePoint }
+    Save-Probe 'systemrestore-reg' { reg query 'HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\SystemRestore' }
+    Save-Probe 'hiberfil' { Get-Item 'C:\hiberfil.sys' -Force | Select-Object Name, Length }
+    $probed = (Get-ChildItem -LiteralPath $probe -File -ErrorAction SilentlyContinue).Count
+    Write-Log "probe wrote $probed files"
+    Add-Check 'system probe files were written' ($probed -ge 10) "$probed files"
+
     $out = (& 'C:\lw\dist\leanwin.exe' --version) -join ''
     Add-Check 'leanwin.exe --version works' (($LASTEXITCODE -eq 0) -and ($out -match '^leanwin \d+\.\d+\.\d+')) $out
 

@@ -5,7 +5,7 @@
 //! evidence requirement). Fields are public for reading; the only way to get a `Rule` is
 //! [`crate::Catalog::parse`].
 
-use lw_core::{Mode, RuleId, Tier, ToolId};
+use lw_core::{Mode, RuleId, SystemArea, Tier, ToolId};
 
 /// How a rule finds its candidates.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -15,6 +15,9 @@ pub enum Kind {
     /// A developer tool's own cleanup command, with `roots` as the fallback when the tool is
     /// not installed (T6).
     Tool(ToolId),
+    /// A Windows-managed storage area. The rule names the area only; its report and its action are
+    /// fixed in code and run through official Windows tools (S6).
+    System(SystemArea),
 }
 
 /// The three plain-language sentences shown for every rule.

@@ -313,3 +313,11 @@ fn a_date_in_an_unknown_layout_never_passes_the_check() {
     ]);
     assert!(recheck_driver(&after, &target).is_err());
 }
+
+#[test]
+fn a_store_with_no_third_party_drivers_reads_as_nothing_to_offer() {
+    // Real answer from Windows Sandbox. In another language the same sentence would be
+    // unrecognisable, so "none" and "cannot read" both end the same way: nothing is offered.
+    let text = include_str!("../../../../tests/fixtures/tools/pnp-empty-drivers.en.txt");
+    assert_eq!(parse_driver_list(text), Err(DriverListError::NoDrivers));
+}

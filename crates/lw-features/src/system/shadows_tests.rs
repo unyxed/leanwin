@@ -249,3 +249,23 @@ fn a_storage_entry_whose_storage_is_on_another_volume_rejects_the_listing() {
     ));
     assert!(parse_shadow_storage(&text).is_err());
 }
+
+// ---- real answers from a PC that has no restore points (Windows Sandbox) ----
+
+const EMPTY_SHADOWS: &str =
+    include_str!("../../../../tests/fixtures/tools/vss-empty-shadows.en.txt");
+const EMPTY_STORAGE: &str =
+    include_str!("../../../../tests/fixtures/tools/vss-empty-storage.en.txt");
+
+#[test]
+fn a_pc_with_no_restore_points_counts_zero_and_offers_nothing() {
+    let counts = count_shadow_copies(EMPTY_SHADOWS).unwrap();
+    assert_eq!(counts.get('C'), 0);
+    assert!(!counts.may_delete_oldest('C'));
+}
+
+#[test]
+fn no_storage_entry_is_not_mistaken_for_a_reading() {
+    // The tool also exits with 1 here, so the engine must judge by the text, not the exit code.
+    assert!(parse_shadow_storage(EMPTY_STORAGE).is_err());
+}

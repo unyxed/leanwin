@@ -9,12 +9,15 @@ use std::collections::HashSet;
 use std::fmt;
 
 use lw_core::RuleId;
-use lw_safety::{Origin, ProtectedList, canonicalize};
+use lw_safety::{CanonError, Origin, ProtectedList, canonicalize};
 
 use crate::check::check_rule;
 use crate::rule::Rule;
 use crate::schema::RawFile;
 use crate::tokens::Tokens;
+
+/// `ERROR_ACCESS_DENIED` as an `HRESULT`.
+const ACCESS_DENIED: i32 = 0x8007_0005_u32.cast_signed();
 
 /// One thing wrong with the catalog.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -112,21 +115,65 @@ impl Catalog {
                 };
                 let path = match canonicalize(&expanded) {
                     Ok(path) => path,
+                    // A folder that only administrators may look at cannot be resolved here
+                    // without administrator rights. The rule cannot act without them either, and
+                    // the Guard checks every single item, so this check is skipped, not failed.
+                    // Elevated, it runs in full.
+                    Err(CanonError::Os(e)) if rule.admin && e.hresult == ACCESS_DENIED => {
+                        continue;
+                    }
                     Err(e) => {
                         problems.push(fail(format!("root `{root}` cannot be resolved: {e}")));
                         continue;
                     }
                 };
                 if let Err(hit) = protected.check(&path, Origin::Rule(&rule.id)) {
-                    problems.push(fail(format!(
-                        "root `{root}` is inside the protected place `{}`",
-                        hit.id
-                    )));
+                    // The folder itself may be protected while the rule's carve-out covers only
+                    // particular files in it (old logs, dumps). Then every kind of file the rule
+                    // claims there must be allowed.
+                    if !claimed_children_allowed(&expanded, &rule.include, protected, &rule.id) {
+                        problems.push(fail(format!(
+                            "root `{root}` is inside the protected place `{}`",
+                            hit.id
+                        )));
+                    }
                 }
             }
         }
         problems
     }
+}
+
+/// A file name that a simple include pattern would match: `CbsPersist_*.cab` gives
+/// `CbsPersist_probe.cab`, and `**/*.dmp` gives `probe.dmp`. `None` for patterns with folders,
+/// braces or classes in them, which this check does not try to reason about.
+pub(crate) fn probe_name(pattern: &str) -> Option<String> {
+    let mut rest = pattern;
+    while let Some(tail) = rest.strip_prefix("**/") {
+        rest = tail;
+    }
+    if rest.is_empty() || rest.contains(['/', '\\', '{', '[', ',']) {
+        return None;
+    }
+    Some(rest.replace('*', "probe").replace('?', "x"))
+}
+
+/// True when the folder at `root` is protected but every simple file pattern the rule claims
+/// there is allowed for this rule. Any pattern we cannot turn into a file name fails the check.
+pub(crate) fn claimed_children_allowed(
+    root: &str,
+    include: &[String],
+    protected: &ProtectedList,
+    rule: &RuleId,
+) -> bool {
+    !include.is_empty()
+        && include.iter().all(|pattern| {
+            probe_name(pattern)
+                .and_then(|name| {
+                    canonicalize(&format!("{}\\{name}", root.trim_end_matches('\\'))).ok()
+                })
+                .is_some_and(|child| protected.check(&child, Origin::Rule(rule)).is_ok())
+        })
 }
 
 fn problem(source: &str, rule: &str, message: String) -> Problem {

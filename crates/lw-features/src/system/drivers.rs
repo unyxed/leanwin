@@ -108,6 +108,16 @@ pub fn parse_driver_list(text: &str) -> Result<Vec<DriverPackage>, DriverListErr
         blocks.push(current);
     }
 
+    let starts_like_driver = |lines: &Vec<&str>| {
+        lines
+            .first()
+            .and_then(|l| value_of(l))
+            .is_some_and(is_published_name)
+    };
+    // With no driver-looking entry at all, say so plainly instead of blaming a block.
+    if !blocks.iter().any(starts_like_driver) {
+        return Err(DriverListError::NoDrivers);
+    }
     let mut drivers = Vec::new();
     for (index, lines) in blocks.iter().enumerate() {
         let looks_like_driver = lines

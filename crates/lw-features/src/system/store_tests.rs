@@ -142,3 +142,24 @@ fn an_error_line_anywhere_rejects_the_output() {
     let text = format!("{FIXTURE}\nError: 87\n");
     assert!(parse_store_report(&text).is_err());
 }
+
+// ---- a second real sample: Windows Sandbox's own component store ----
+
+const SANDBOX: &str =
+    include_str!("../../../../tests/fixtures/tools/dism-analyze-store-sandbox.en.txt");
+
+#[test]
+fn the_sandbox_report_with_an_empty_last_cleanup_date_is_read() {
+    let r = parse_store_report(SANDBOX).unwrap();
+    assert!(close(r.explorer_reported, 8.14));
+    assert!(close(r.actual, 8.14));
+    assert_eq!(r.shared, 0);
+    assert!(close(r.backups, 7.60));
+    assert!(close(r.cache, 536.59 / 1024.0));
+    assert_eq!(
+        r.last_cleanup, None,
+        "a blank date is no date, not an error"
+    );
+    assert_eq!(r.reclaimable_packages, 0);
+    assert!(r.cleanup_recommended);
+}

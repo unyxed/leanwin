@@ -22,6 +22,11 @@ const EMBEDDED: &[(&str, &str)] = &[
     ("shader.toml", include_str!("../../../catalog/shader.toml")),
     ("apps.toml", include_str!("../../../catalog/apps.toml")),
     ("dev.toml", include_str!("../../../catalog/dev.toml")),
+    (
+        "windows.toml",
+        include_str!("../../../catalog/windows.toml"),
+    ),
+    ("system.toml", include_str!("../../../catalog/system.toml")),
 ];
 
 /// Parses the embedded catalog. Any problem is returned, never ignored; tests and

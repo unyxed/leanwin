@@ -83,6 +83,15 @@ That's why shader caches default to **Ask** even though they're allowed to be Au
 | `windows.update-download` | Downloaded update files | `%SystemRoot%\SoftwareDistribution\Download` | system | ask | ask | yes | Only if no reboot is pending (check `RebootPending`/`RebootRequired` keys and `PendingFileRenameOperations`) **and** Windows Update isn't currently installing (`wuauserv` not in an active install). If anything is uncertain, skip (S7). Never stop services |
 | `windows.cbs-old-logs` | Old servicing log archives | `%SystemRoot%\Logs\CBS\CbsPersist_*.{cab,log}` older than 30 days | moderate | ask | ask | yes | `quarantine = false`, reason: "logs are only for troubleshooting past updates" |
 
+> **M5 status of these rows (decision D22, 2026-11-02).** `windows.temp` and `windows.cbs-old-logs` ship as
+> path rules in `catalog/windows.toml`, **disabled** (contents not observable without administrator rights, or nothing old
+> enough yet). `windows.update-download` is **not shipped as a file rule**: the Guard refuses file actions at tier
+> `system` (S6), and the catalog now rejects a `paths` or `tool` rule with that tier, so it needs a decision on its tier
+> plus a "no restart pending, Windows Update idle" check; it is reported only. The ProgramData part of `windows.wer` is
+> deferred: the protected list ties that carve-out to the id `windows.wer` (the per-user rule), so splitting it needs a
+> protected-list change (4 MB on the owner's PC). `windows.delivery-optimization` needs a PowerShell runner and ships
+> disabled / report-only. All of them are unverified on a real PC and say so in their `note`.
+
 ### 2.2 Crash dumps
 
 | id | What | Paths | Tier | Default | Admin | Notes |

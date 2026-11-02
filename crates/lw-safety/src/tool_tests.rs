@@ -643,3 +643,31 @@ fn the_new_refusals_have_codes_and_plain_messages() {
         assert!(r.to_string().len() > 10);
     }
 }
+
+#[test]
+fn every_tool_operation_belongs_to_a_known_system_area() {
+    use lw_core::SystemArea;
+    for op in all_ops() {
+        let area = SystemArea::parse(op.rule_id())
+            .unwrap_or_else(|| panic!("{op:?} names an unknown area {}", op.rule_id()));
+        // The only operations of a report-only area are the reserved storage ones (decision
+        // D22: not available in this version).
+        if area.report_only() {
+            assert_eq!(area, SystemArea::ReservedStorage, "{op:?}");
+        }
+    }
+}
+
+#[test]
+fn every_area_that_acts_has_a_tool_operation() {
+    use lw_core::SystemArea;
+    let areas: Vec<_> = all_ops()
+        .iter()
+        .filter_map(|op| SystemArea::parse(op.rule_id()))
+        .collect();
+    for area in SystemArea::ALL {
+        if !area.report_only() {
+            assert!(areas.contains(&area), "{area:?} has no operation");
+        }
+    }
+}

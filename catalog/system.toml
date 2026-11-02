@@ -1,0 +1,198 @@
+# Windows-managed storage (milestone M5, docs/CATALOG.md 2.8).
+#
+# These rules name an area, never a path or a command: what each area reports and does is fixed in
+# the program and runs through Windows' own tools only (S6). Every rule ships switched off and
+# unverified (decision D22): the sandbox cannot prove all of them, so the owner turns an action on
+# deliberately. Sources and gaps are recorded in docs/DECISIONS.md T27.
+#
+# Report-only areas (max_mode = "off") never act in this version, whatever the user chooses.
+
+[[rule]]
+id = "system.component-store"
+name = "Windows component store (WinSxS)"
+group = "Windows system storage"
+tier = "system"
+default_mode = "off"
+max_mode = "ask"
+admin = true
+kind = "system"
+system = "system.component-store"
+enabled = false
+verified = false
+evidence = "Microsoft Learn, 'Clean Up the WinSxS Folder': DISM /Online /Cleanup-Image /StartComponentCleanup removes superseded components immediately; /AnalyzeComponentStore reports the real size. Report parsed from the owner's PC on 2026-11-02."
+note = "Shipped off: the cleanup command is documented but has not been run on a real PC yet."
+[rule.explain]
+what = "Old versions of Windows components that Windows keeps so updates can be rolled back."
+effect = "Windows removes superseded components. It can take 10 minutes or more and cannot be stopped."
+returns = "Windows keeps what it still needs and never removes it."
+
+[[rule]]
+id = "system.component-store-resetbase"
+name = "Windows component store, make updates permanent"
+group = "Windows system storage"
+tier = "system"
+default_mode = "off"
+max_mode = "ask"
+admin = true
+kind = "system"
+system = "system.component-store-resetbase"
+enabled = false
+verified = false
+evidence = "Microsoft Learn, 'Clean Up the WinSxS Folder': /ResetBase removes all superseded versions; all existing update packages can no longer be uninstalled afterwards."
+note = "Shipped off: stronger than the normal cleanup and not yet run on a real PC."
+[rule.explain]
+what = "The same cleanup, plus Windows forgets how to undo the updates that are installed now."
+effect = "You can no longer uninstall any update that is installed today. Future updates stay removable."
+returns = "Nothing brings the removed uninstall data back."
+
+[[rule]]
+id = "system.driver-store"
+name = "Old driver packages"
+group = "Windows system storage"
+tier = "system"
+default_mode = "off"
+max_mode = "ask"
+admin = true
+kind = "system"
+system = "system.driver-store"
+enabled = false
+verified = false
+evidence = "Microsoft Learn, 'PnPUtil Command Syntax': /delete-driver <oem#.inf> deletes a driver package; without /force it is not removed while devices use it. Listing parsed from the owner's PC on 2026-11-02 (90 packages, 36 are older copies)."
+note = "Shipped off: refusal of an in-use driver is implied by the docs but not yet observed."
+[rule.explain]
+what = "Older copies of drivers that Windows keeps after a newer version of the same driver was installed."
+effect = "Only older copies are removed, one by one. A driver that a device is using is refused by Windows."
+returns = "Windows can download a driver again from Windows Update if a device ever needs it."
+
+[[rule]]
+id = "system.restore-points"
+name = "Old restore points"
+group = "Windows system storage"
+tier = "system"
+default_mode = "off"
+max_mode = "ask"
+admin = true
+kind = "system"
+system = "system.restore-points"
+enabled = false
+verified = false
+evidence = "Microsoft Learn, 'vssadmin delete shadows': /for=<volume> /oldest deletes only the oldest copy, and only client-accessible copies. Listing and storage use parsed from the owner's PC on 2026-11-02."
+note = "Shipped off: whether /oldest considers other kinds of copies is not documented, so LeanWin refuses a drive that has any copy it cannot recognise."
+[rule.explain]
+what = "Older System Restore points, which let you return Windows to an earlier state."
+effect = "The oldest restore point goes, one at a time. The newest one is always kept."
+returns = "Windows makes a new restore point when it next needs one."
+
+[[rule]]
+id = "system.hibernation"
+name = "Hibernation file"
+group = "Windows system storage"
+tier = "system"
+default_mode = "off"
+max_mode = "ask"
+admin = true
+kind = "system"
+system = "system.hibernation"
+enabled = false
+verified = false
+evidence = "Microsoft Learn, 'Powercfg command-line options': /hibernate on|off and /hibernate /type reduced|full. A reduced file only supports fast startup."
+note = "Shipped off: switching hibernation off also turns off Fast Startup, so it is only ever done on purpose."
+[rule.explain]
+what = "The big file Windows uses to save your session when the PC hibernates or starts fast."
+effect = "Smaller or removed file. Switching it off also turns off hibernate and Fast Startup."
+returns = "You can switch hibernation back on at any time from the same screen."
+
+[[rule]]
+id = "system.reserved-storage"
+name = "Reserved storage for updates"
+group = "Windows system storage"
+tier = "system"
+default_mode = "off"
+max_mode = "off"
+admin = true
+kind = "system"
+system = "system.reserved-storage"
+enabled = false
+verified = false
+evidence = "Microsoft Learn, 'DISM Storage Reserve': /Get-ReservedStorageState and /Set-ReservedStorageState (online images). Size read on the owner's PC."
+note = "Report only in this version (decision D22): turning it off can make updates fail when the disk is nearly full."
+[rule.explain]
+what = "Space Windows keeps free so updates always have room to install."
+effect = "Only shown for now. Nothing is changed."
+returns = "Not applicable."
+
+[[rule]]
+id = "system.installer-orphans"
+name = "Unused Windows Installer files"
+group = "Windows system storage"
+tier = "system"
+default_mode = "off"
+max_mode = "off"
+admin = true
+kind = "system"
+system = "system.installer-orphans"
+enabled = false
+verified = false
+evidence = "docs/SAFETY.md 5.2 (verified procedure with the Windows Installer API)."
+note = "Report only in this version (decision D22)."
+[rule.explain]
+what = "Installer files that no installed program refers to any more."
+effect = "Only shown for now. Nothing is changed."
+returns = "Not applicable."
+
+[[rule]]
+id = "system.windows-old"
+name = "Previous Windows version"
+group = "Windows system storage"
+tier = "system"
+default_mode = "off"
+max_mode = "off"
+admin = true
+kind = "system"
+system = "system.windows-old"
+enabled = false
+verified = false
+evidence = "docs/SAFETY.md 5.3. Sizes of Windows.old and the upgrade folders are read, never changed."
+note = "Report only in this version (decision D22): removing it ends the ability to go back to the previous Windows."
+[rule.explain]
+what = "Files from your previous Windows version, kept so you could go back after an upgrade."
+effect = "Only shown for now. Nothing is changed."
+returns = "Not applicable."
+
+[[rule]]
+id = "system.package-cache-report"
+name = "Installer package cache"
+group = "Windows system storage"
+tier = "system"
+default_mode = "off"
+max_mode = "off"
+admin = true
+kind = "system"
+system = "system.package-cache-report"
+enabled = false
+verified = false
+evidence = "docs/CATALOG.md 2.8: deleting the package cache breaks repairs and uninstalls, so it is reported and never changed."
+note = "Report only, always."
+[rule.explain]
+what = "Copies of installers that programs keep so they can repair or uninstall themselves."
+effect = "Only shown. Nothing is changed."
+returns = "Not applicable."
+
+[[rule]]
+id = "system.pagefile-report"
+name = "Paging file"
+group = "Windows system storage"
+tier = "system"
+default_mode = "off"
+max_mode = "off"
+admin = true
+kind = "system"
+system = "system.pagefile-report"
+enabled = false
+verified = false
+evidence = "docs/CATALOG.md 2.8: the paging file is reported and explained, never changed."
+note = "Report only, always."
+[rule.explain]
+what = "The file Windows uses as extra memory when the real memory is full."
+effect = "Only shown. Nothing is changed."
+returns = "Not applicable."

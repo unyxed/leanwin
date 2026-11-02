@@ -22,19 +22,28 @@ use crate::strings;
 const OK: u8 = 0;
 const PROBLEM: u8 = 1;
 const DECLINED: u8 = 2;
+/// How often the window says it is still working.
+const STILL_WORKING_EVERY: std::time::Duration = std::time::Duration::from_secs(20);
 
 /// Runs the command on this PC. `com_problem` is what `prepare_for_restore_points` said, if it
 /// failed: it was run first thing in the process and is only reported here.
 pub fn run_command(file: &Path, com_problem: Option<&str>) -> u8 {
     let stdin = io::stdin();
-    let stdout = io::stdout();
+    // Not a held lock: the ticker prints from another thread while the cleanup runs.
+    let mut stdout = io::stdout();
     session(
         open_this_pc(file),
         com_problem,
         &mut stdin.lock(),
-        &mut stdout.lock(),
+        &mut stdout,
         &Prepared::preview_on_this_pc,
-        &Prepared::run_on_this_pc,
+        &|prepared| {
+            crate::ticker::while_working(
+                STILL_WORKING_EVERY,
+                &|time| println!("{} {time}", strings::ELEVATED_STILL_WORKING),
+                || prepared.run_on_this_pc(),
+            )
+        },
     )
 }
 

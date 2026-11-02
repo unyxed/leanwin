@@ -237,6 +237,8 @@ pub const ELEVATED_DECLINED: &str = "Nothing was changed.";
 pub const ELEVATED_READ: &str = "What was read:";
 /// Said as the run starts.
 pub const ELEVATED_RUNNING: &str = "Working. Please wait.";
+/// Printed now and then while a long step runs, followed by the time spent.
+pub const ELEVATED_STILL_WORKING: &str = "Still working, do not close this window. Time so far:";
 /// Said when the journal could not be written, so nothing was started.
 pub const ELEVATED_JOURNAL_FAILED: &str =
     "LeanWin could not write its record of this run, so it did not start. Nothing was changed.";

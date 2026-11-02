@@ -5,6 +5,7 @@
 
 pub mod drivers;
 pub mod shadows;
+pub mod sleep;
 pub mod store;
 
 pub use drivers::{
@@ -13,4 +14,5 @@ pub use drivers::{
 pub use shadows::{
     CopyCounts, ShadowError, ShadowStorage, count_shadow_copies, parse_shadow_storage,
 };
+pub use sleep::{SleepError, SleepStates, parse_sleep_states};
 pub use store::{StoreReport, StoreReportError, parse_store_report};

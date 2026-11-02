@@ -8,6 +8,7 @@ mod elevated_cmd;
 mod scan_cmd;
 mod strings;
 mod system_cmd;
+mod ticker;
 mod undo_cmd;
 
 use std::process::ExitCode;

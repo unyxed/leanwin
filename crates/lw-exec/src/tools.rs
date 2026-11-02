@@ -26,8 +26,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use lw_safety::{
-    AuthorizedTool, GuardContext, Refusal, RestorePointStatus, RuleMeta, SystemTool, ToolCommand,
-    ToolOp, authorize_tool,
+    AuthorizedTool, GuardContext, QueryOp, Refusal, RestorePointStatus, RuleMeta, SystemTool,
+    ToolCommand, ToolOp, authorize_tool,
 };
 use lw_win::WinError;
 use lw_win::known::{KnownFolder, known_folder};
@@ -51,10 +51,47 @@ pub struct RawRun {
     pub output: Vec<u8>,
 }
 
+/// One thing to start: a command line that came either from a Guard approval or from a fixed
+/// read-only question. Only this crate can make one, so the launcher cannot be handed a command
+/// line that did not pass through here (and so was not approved and journaled).
+///
+/// ```compile_fail
+/// // Nothing outside lw-exec can build a launch, so nothing can bypass the Guard.
+/// fn forge(command: lw_safety::ToolCommand) -> lw_exec::Launch {
+///     lw_exec::Launch { command }
+/// }
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Launch {
+    command: ToolCommand,
+}
+
+impl Launch {
+    /// A change the Guard approved.
+    pub(crate) fn approved(approved: &AuthorizedTool) -> Launch {
+        Launch {
+            command: approved.command(),
+        }
+    }
+
+    /// A fixed read-only question.
+    pub(crate) fn query(query: QueryOp) -> Launch {
+        Launch {
+            command: query.command(),
+        }
+    }
+
+    /// What will be started.
+    #[must_use]
+    pub fn command(&self) -> &ToolCommand {
+        &self.command
+    }
+}
+
 /// Starts a tool and waits for it to finish.
 pub trait Spawner {
-    /// Runs `command` to the end. An `Err` means the tool could not be started.
-    fn run(&self, command: &ToolCommand) -> io::Result<RawRun>;
+    /// Runs `launch` to the end. An `Err` means the tool could not be started.
+    fn run(&self, launch: &Launch) -> io::Result<RawRun>;
 }
 
 /// The full path of a tool inside the system folder.
@@ -79,10 +116,11 @@ impl SystemSpawner {
 }
 
 impl Spawner for SystemSpawner {
-    fn run(&self, command: &ToolCommand) -> io::Result<RawRun> {
-        let program = program_path_in(&self.dir, command.tool);
+    fn run(&self, launch: &Launch) -> io::Result<RawRun> {
+        let command = launch.command();
+        let program = program_path_in(&self.dir, command.tool());
         let output = Command::new(&program)
-            .args(&command.args)
+            .args(command.args())
             .current_dir(&self.dir)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
@@ -98,50 +136,6 @@ impl Spawner for SystemSpawner {
     }
 }
 
-/// Read-only questions we can ask the tools. Their output feeds the parsers in `lw-features`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Query {
-    /// The component store report (needs administrator rights).
-    ComponentStore,
-    /// The driver store listing.
-    DriverList,
-    /// Space used by restore points (needs administrator rights).
-    ShadowStorage,
-    /// The list of restore points (needs administrator rights).
-    ShadowCopies,
-}
-
-impl Query {
-    /// The exact command line.
-    #[must_use]
-    pub fn command(self) -> ToolCommand {
-        let strs = |v: &[&str]| v.iter().map(|s| (*s).to_string()).collect::<Vec<_>>();
-        match self {
-            Query::ComponentStore => ToolCommand {
-                tool: SystemTool::Dism,
-                args: strs(&[
-                    "/Online",
-                    "/Cleanup-Image",
-                    "/AnalyzeComponentStore",
-                    "/English",
-                ]),
-            },
-            Query::DriverList => ToolCommand {
-                tool: SystemTool::Pnputil,
-                args: strs(&["/enum-drivers"]),
-            },
-            Query::ShadowStorage => ToolCommand {
-                tool: SystemTool::Vssadmin,
-                args: strs(&["list", "shadowstorage"]),
-            },
-            Query::ShadowCopies => ToolCommand {
-                tool: SystemTool::Vssadmin,
-                args: strs(&["list", "shadows"]),
-            },
-        }
-    }
-}
-
 /// What a query printed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct QueryResult {
@@ -152,8 +146,8 @@ pub struct QueryResult {
 }
 
 /// Runs a read-only query. It changes nothing, so it needs no approval.
-pub fn run_query(spawner: &dyn Spawner, query: Query) -> io::Result<QueryResult> {
-    let run = spawner.run(&query.command())?;
+pub fn run_query(spawner: &dyn Spawner, query: QueryOp) -> io::Result<QueryResult> {
+    let run = spawner.run(&Launch::query(query))?;
     Ok(QueryResult {
         exit_code: run.exit_code,
         text: decode_console(&run.output),
@@ -228,8 +222,8 @@ impl Executor<'_> {
             "action": "run_tool",
             "requester": rule.id.to_string(),
             "op": format!("{op:?}"),
-            "tool": command.tool.exe_name(),
-            "args": command.args,
+            "tool": command.tool().exe_name(),
+            "args": command.args(),
         }))?;
 
         // Cheap, pure refusals first, so a refused change never even runs the re-check.
@@ -253,7 +247,7 @@ impl Executor<'_> {
             }
         };
 
-        let outcome = match spawner.run(&approved.command()) {
+        let outcome = match spawner.run(&Launch::approved(&approved)) {
             Ok(run) => {
                 let output = bounded(&decode_console(&run.output));
                 match (classify_exit(run.exit_code), run.exit_code) {

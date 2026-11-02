@@ -30,6 +30,6 @@ pub use guard::{
 pub use layout::detect_user_data_folders;
 pub use protected::{ExtraProtected, Origin, ProtectedHit, ProtectedList, SystemLayout};
 pub use tool::{
-    AuthorizedTool, DriveLetter, DriverName, RestorePointStatus, SystemTool, ToolCommand, ToolOp,
-    authorize_tool,
+    AuthorizedTool, DriveLetter, DriverName, QueryOp, RestorePointStatus, SystemTool, ToolCommand,
+    ToolOp, authorize_tool,
 };

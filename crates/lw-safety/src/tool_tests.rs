@@ -7,7 +7,8 @@ use crate::confine::Confinement;
 use crate::guard::{GuardContext, Limits, Refusal, RuleMeta};
 use crate::protected::{ExtraProtected, ProtectedList, SystemLayout};
 use crate::tool::{
-    AuthorizedTool, DriveLetter, DriverName, RestorePointStatus, SystemTool, ToolOp, authorize_tool,
+    AuthorizedTool, DriveLetter, DriverName, QueryOp, RestorePointStatus, SystemTool, ToolOp,
+    authorize_tool,
 };
 
 use std::collections::HashSet;
@@ -90,7 +91,7 @@ fn run(
 // ---- exact command lines ----
 
 fn args(op: &ToolOp) -> Vec<String> {
-    op.command().args
+    op.command().args().to_vec()
 }
 
 #[test]
@@ -150,21 +151,78 @@ fn command_lines_are_exactly_these() {
 }
 
 #[test]
+fn queries_are_fixed_read_only_command_lines() {
+    let s = |v: &[&str]| v.iter().map(ToString::to_string).collect::<Vec<_>>();
+    let cases = [
+        (
+            QueryOp::ComponentStore,
+            SystemTool::Dism,
+            s(&[
+                "/Online",
+                "/Cleanup-Image",
+                "/AnalyzeComponentStore",
+                "/English",
+            ]),
+        ),
+        (
+            QueryOp::DriverList,
+            SystemTool::Pnputil,
+            s(&["/enum-drivers"]),
+        ),
+        (
+            QueryOp::ShadowStorage,
+            SystemTool::Vssadmin,
+            s(&["list", "shadowstorage"]),
+        ),
+        (
+            QueryOp::ShadowCopies,
+            SystemTool::Vssadmin,
+            s(&["list", "shadows"]),
+        ),
+    ];
+    for (query, tool, args) in cases {
+        let command = query.command();
+        assert_eq!(command.tool(), tool);
+        assert_eq!(command.args(), args);
+        // A question never contains a verb that changes anything.
+        for arg in command.args() {
+            let lower = arg.to_ascii_lowercase();
+            for word in [
+                "delete",
+                "remove",
+                "startcomponentcleanup",
+                "resetbase",
+                "set-",
+                "resize",
+                "/hibernate",
+            ] {
+                assert!(!lower.contains(word), "{query:?}: {arg}");
+            }
+        }
+    }
+}
+
+#[test]
 fn each_op_uses_its_own_tool() {
-    assert_eq!(ToolOp::CleanComponentStore.command().tool, SystemTool::Dism);
     assert_eq!(
-        ToolOp::DisableReservedStorage.command().tool,
+        ToolOp::CleanComponentStore.command().tool(),
         SystemTool::Dism
     );
     assert_eq!(
-        ToolOp::DeleteDriver(driver("oem1.inf")).command().tool,
+        ToolOp::DisableReservedStorage.command().tool(),
+        SystemTool::Dism
+    );
+    assert_eq!(
+        ToolOp::DeleteDriver(driver("oem1.inf")).command().tool(),
         SystemTool::Pnputil
     );
     assert_eq!(
-        ToolOp::DeleteOldestRestorePoint(drive('D')).command().tool,
+        ToolOp::DeleteOldestRestorePoint(drive('D'))
+            .command()
+            .tool(),
         SystemTool::Vssadmin
     );
-    assert_eq!(ToolOp::HibernateOff.command().tool, SystemTool::Powercfg);
+    assert_eq!(ToolOp::HibernateOff.command().tool(), SystemTool::Powercfg);
 }
 
 #[test]
@@ -256,12 +314,37 @@ fn driver_names_must_look_like_published_names() {
 // ---- the door ----
 
 #[test]
-fn every_op_is_authorized_in_the_ordinary_case() {
-    for op in all_ops() {
+fn every_available_op_is_authorized_in_the_ordinary_case() {
+    for op in all_ops().into_iter().filter(ToolOp::is_available) {
         let rule = rule_for(&op);
         let got = run(&op, &rule, &open_ctx(), RestorePointStatus::Created).unwrap();
         assert_eq!(got.op(), &op);
         assert_eq!(got.command(), op.command());
+    }
+}
+
+#[test]
+fn turning_reserved_storage_off_is_not_available_until_the_owner_confirms_d21() {
+    let op = ToolOp::DisableReservedStorage;
+    assert!(!op.is_available());
+    // Even with everything else in order, in the most permissive setting.
+    let c = ctx(Confinement::sandbox_for_test(), true);
+    assert_eq!(
+        run(&op, &rule_for(&op), &c, RestorePointStatus::Created).unwrap_err(),
+        Refusal::NotInThisBuild(crate::action::ActionKind::RunTool)
+    );
+    // Turning it back on is the safe direction and stays available.
+    assert!(ToolOp::EnableReservedStorage.is_available());
+}
+
+#[test]
+fn only_that_one_op_is_unavailable() {
+    for op in all_ops() {
+        assert_eq!(
+            op.is_available(),
+            op != ToolOp::DisableReservedStorage,
+            "{op:?}"
+        );
     }
 }
 
@@ -368,6 +451,9 @@ fn a_restore_point_or_an_explicit_choice_is_required() {
             Refusal::NoRestorePoint,
             "{op:?}"
         );
+        if !op.is_available() {
+            continue;
+        }
         for ok in [
             RestorePointStatus::Created,
             RestorePointStatus::RecentlyCreated,

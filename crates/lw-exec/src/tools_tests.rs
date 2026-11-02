@@ -73,14 +73,19 @@ impl Fake {
 }
 
 impl Spawner for Fake {
-    fn run(&self, command: &ToolCommand) -> std::io::Result<RawRun> {
+    fn run(&self, launch: &Launch) -> std::io::Result<RawRun> {
+        let command = launch.command();
         let records = journal::read(&self.journal).unwrap();
         let intent = records
             .iter()
             .find(|r| r["t"] == "intent" && r["d"]["action"] == "run_tool")
             .expect("the intent must be on disk before the tool starts");
         let args: Vec<String> = serde_json::from_value(intent["d"]["args"].clone()).unwrap();
-        assert_eq!(args, command.args, "the journal holds the exact arguments");
+        assert_eq!(
+            args,
+            command.args(),
+            "the journal holds the exact arguments"
+        );
         assert!(
             !records.iter().any(|r| r["t"] == "result"),
             "no result can exist before the tool ran"
@@ -144,8 +149,8 @@ fn an_approved_tool_runs_once_with_the_exact_command_and_is_journaled() {
     ));
     let calls = fake.calls.borrow();
     assert_eq!(calls.len(), 1);
-    assert_eq!(calls[0].tool, SystemTool::Pnputil);
-    assert_eq!(calls[0].args, ["/delete-driver", "oem12.inf"]);
+    assert_eq!(calls[0].tool(), SystemTool::Pnputil);
+    assert_eq!(calls[0].args(), ["/delete-driver", "oem12.inf"]);
     let result = last_result(ex.journal_path());
     assert_eq!(result["status"], "ok");
     assert_eq!(result["code"], "tool_ran");
@@ -355,10 +360,10 @@ fn exit_codes_are_classified_conservatively() {
 #[test]
 fn queries_have_fixed_read_only_command_lines() {
     let s = |v: &[&str]| v.iter().map(ToString::to_string).collect::<Vec<_>>();
-    let cmd = Query::ComponentStore.command();
-    assert_eq!(cmd.tool, SystemTool::Dism);
+    let cmd = QueryOp::ComponentStore.command();
+    assert_eq!(cmd.tool(), SystemTool::Dism);
     assert_eq!(
-        cmd.args,
+        cmd.args(),
         s(&[
             "/Online",
             "/Cleanup-Image",
@@ -366,27 +371,21 @@ fn queries_have_fixed_read_only_command_lines() {
             "/English"
         ])
     );
-    let cmd = Query::DriverList.command();
-    assert_eq!(
-        (cmd.tool, cmd.args),
-        (SystemTool::Pnputil, s(&["/enum-drivers"]))
-    );
-    let cmd = Query::ShadowStorage.command();
-    assert_eq!(
-        (cmd.tool, cmd.args),
-        (SystemTool::Vssadmin, s(&["list", "shadowstorage"]))
-    );
-    let cmd = Query::ShadowCopies.command();
-    assert_eq!(
-        (cmd.tool, cmd.args),
-        (SystemTool::Vssadmin, s(&["list", "shadows"]))
-    );
+    let cmd = QueryOp::DriverList.command();
+    assert_eq!(cmd.tool(), SystemTool::Pnputil);
+    assert_eq!(cmd.args(), s(&["/enum-drivers"]));
+    let cmd = QueryOp::ShadowStorage.command();
+    assert_eq!(cmd.tool(), SystemTool::Vssadmin);
+    assert_eq!(cmd.args(), s(&["list", "shadowstorage"]));
+    let cmd = QueryOp::ShadowCopies.command();
+    assert_eq!(cmd.tool(), SystemTool::Vssadmin);
+    assert_eq!(cmd.args(), s(&["list", "shadows"]));
 }
 
 struct Canned(Vec<u8>);
 
 impl Spawner for Canned {
-    fn run(&self, _: &ToolCommand) -> std::io::Result<RawRun> {
+    fn run(&self, _: &Launch) -> std::io::Result<RawRun> {
         Ok(RawRun {
             exit_code: Some(0),
             output: self.0.clone(),
@@ -398,7 +397,7 @@ impl Spawner for Canned {
 fn a_query_returns_the_decoded_text_and_the_exit_code() {
     let result = run_query(
         &Canned(b"Microsoft PnP Utility\r\n".to_vec()),
-        Query::DriverList,
+        QueryOp::DriverList,
     )
     .unwrap();
     assert_eq!(result.exit_code, Some(0));

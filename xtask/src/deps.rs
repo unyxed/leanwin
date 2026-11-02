@@ -39,7 +39,52 @@ pub fn check_workspace(root: &Path) -> Result<Vec<String>> {
     }
     let metadata: Value =
         serde_json::from_slice(&output.stdout).context("`cargo metadata` gave invalid JSON")?;
-    violations(&metadata)
+    let mut found = violations(&metadata)?;
+    found.extend(forged_approvals(root)?);
+    Ok(found)
+}
+
+/// Files outside the test files that make a tool approval without the Guard. That function exists
+/// only so other crates' tests can reach the code after the door; shipped code must never call it.
+pub fn forged_approvals(root: &Path) -> Result<Vec<String>> {
+    let mut found = Vec::new();
+    let mut pending = vec![root.join("crates")];
+    while let Some(dir) = pending.pop() {
+        for entry in
+            std::fs::read_dir(&dir).with_context(|| format!("reading {}", dir.display()))?
+        {
+            let path = entry?.path();
+            if path.is_dir() {
+                // Integration tests live in `tests/` and are test code by definition.
+                if path
+                    .file_name()
+                    .is_some_and(|n| n == "tests" || n == "target")
+                {
+                    continue;
+                }
+                pending.push(path);
+                continue;
+            }
+            let is_rust = path.extension().is_some_and(|e| e == "rs");
+            let is_test_file = path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.ends_with("_tests.rs"));
+            if !is_rust || is_test_file {
+                continue;
+            }
+            let text = std::fs::read_to_string(&path)
+                .with_context(|| format!("reading {}", path.display()))?;
+            if text.contains("AuthorizedTool::for_test") {
+                found.push(format!(
+                    "{} makes a tool approval without the Guard; only *_tests.rs files may",
+                    path.strip_prefix(root).unwrap_or(&path).display()
+                ));
+            }
+        }
+    }
+    found.sort();
+    Ok(found)
 }
 
 /// Pure part of the rule, split out so it can be tested without running cargo.
@@ -50,6 +95,22 @@ pub fn violations(metadata: &Value) -> Result<Vec<String>> {
     let mut found = Vec::new();
     for package in packages {
         let name = package["name"].as_str().context("package without a name")?;
+        // A crate could also switch the feature on through a feature of its own
+        // (`foo = ["lw-safety/test-support"]`), which would reach every build that enables `foo`.
+        for (feature, members) in package["features"].as_object().into_iter().flatten() {
+            let turns_it_on = members.as_array().into_iter().flatten().any(|m| {
+                m.as_str().is_some_and(|m| {
+                    m.strip_prefix(SAFETY).is_some_and(|rest| {
+                        rest.trim_start_matches('?') == format!("/{TEST_SUPPORT}")
+                    })
+                })
+            });
+            if turns_it_on && name != SAFETY {
+                found.push(format!(
+                    "{name} has a feature `{feature}` that turns on `{TEST_SUPPORT}` of {SAFETY}; only a dev-dependency may"
+                ));
+            }
+        }
         let dependencies = package["dependencies"].as_array().into_iter().flatten();
         for dependency in dependencies {
             let kind = dependency["kind"].as_str().unwrap_or("normal");
@@ -150,6 +211,53 @@ mod tests {
             "dependencies": [{"name": "lw-safety", "kind": null, "features": []}]
         }]});
         assert_eq!(violations(&plain).unwrap(), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_feature_of_another_crate_may_not_turn_the_guard_test_support_on() {
+        for member in ["lw-safety/test-support", "lw-safety?/test-support"] {
+            let m = json!({ "packages": [{
+                "name": "lw-engine",
+                "dependencies": [],
+                "features": { "handy": [member] }
+            }]});
+            let found = violations(&m).unwrap();
+            assert_eq!(found.len(), 1, "{member}");
+            assert!(found[0].contains("handy"));
+        }
+        let unrelated = json!({ "packages": [{
+            "name": "lw-engine",
+            "dependencies": [],
+            "features": { "fast": ["lw-scan/parallel"] }
+        }]});
+        assert_eq!(violations(&unrelated).unwrap(), Vec::<String>::new());
+    }
+
+    #[test]
+    fn forged_tool_approvals_are_found_outside_test_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("crates").join("lw-engine").join("src");
+        std::fs::create_dir_all(&src).unwrap();
+        std::fs::write(
+            src.join("clean.rs"),
+            "let a = AuthorizedTool::for_test(op);",
+        )
+        .unwrap();
+        std::fs::write(
+            src.join("clean_tests.rs"),
+            "let a = AuthorizedTool::for_test(op);",
+        )
+        .unwrap();
+        std::fs::write(src.join("other.rs"), "let a = Limits::for_test(1, 2);").unwrap();
+        let found = forged_approvals(dir.path()).unwrap();
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert!(found[0].contains("clean.rs"));
+    }
+
+    #[test]
+    fn the_real_workspace_has_no_forged_tool_approvals() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        assert_eq!(forged_approvals(root).unwrap(), Vec::<String>::new());
     }
 
     #[test]

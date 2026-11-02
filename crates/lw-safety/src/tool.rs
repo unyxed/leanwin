@@ -17,6 +17,7 @@
 
 use lw_core::{Mode, Tier};
 
+use crate::action::ActionKind;
 use crate::guard::{GuardContext, Refusal, RuleMeta};
 
 /// The official tools LeanWin may start. The Executor starts them by full path from the Windows
@@ -47,12 +48,81 @@ impl SystemTool {
 }
 
 /// A tool and its argument list, one entry per argument (never joined into a string).
+///
+/// The fields are private and nothing outside this crate can build one: the only sources are
+/// [`ToolOp::command`] (a change, which needs the Guard's approval to be started) and
+/// [`QueryOp::command`] (a fixed read-only question). So no other crate can invent a command line.
+///
+/// ```compile_fail
+/// // No other crate can build a command line of its own.
+/// let _ = lw_safety::ToolCommand {
+///     tool: lw_safety::SystemTool::Powercfg,
+///     args: vec![],
+/// };
+/// ```
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ToolCommand {
+    tool: SystemTool,
+    args: Vec<String>,
+}
+
+impl ToolCommand {
+    fn new(tool: SystemTool, args: &[&str]) -> ToolCommand {
+        ToolCommand {
+            tool,
+            args: args.iter().map(|s| (*s).to_string()).collect(),
+        }
+    }
+
     /// Which tool to start.
-    pub tool: SystemTool,
+    #[must_use]
+    pub fn tool(&self) -> SystemTool {
+        self.tool
+    }
+
     /// The arguments, exactly as they will be passed.
-    pub args: Vec<String>,
+    #[must_use]
+    pub fn args(&self) -> &[String] {
+        &self.args
+    }
+}
+
+/// Read-only questions we may ask the tools. Their output feeds the parsers in `lw-features`.
+/// They change nothing, so they need no approval, and they are a different type from [`ToolOp`]
+/// so a question can never be mistaken for a change.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum QueryOp {
+    /// The component store report (needs administrator rights).
+    ComponentStore,
+    /// The driver store listing.
+    DriverList,
+    /// Space used by restore points (needs administrator rights).
+    ShadowStorage,
+    /// The list of restore points (needs administrator rights).
+    ShadowCopies,
+}
+
+impl QueryOp {
+    /// The exact command line.
+    #[must_use]
+    pub fn command(self) -> ToolCommand {
+        match self {
+            QueryOp::ComponentStore => ToolCommand::new(
+                SystemTool::Dism,
+                &[
+                    "/Online",
+                    "/Cleanup-Image",
+                    "/AnalyzeComponentStore",
+                    "/English",
+                ],
+            ),
+            QueryOp::DriverList => ToolCommand::new(SystemTool::Pnputil, &["/enum-drivers"]),
+            QueryOp::ShadowStorage => {
+                ToolCommand::new(SystemTool::Vssadmin, &["list", "shadowstorage"])
+            }
+            QueryOp::ShadowCopies => ToolCommand::new(SystemTool::Vssadmin, &["list", "shadows"]),
+        }
+    }
 }
 
 /// A drive letter, `A` to `Z`.
@@ -150,6 +220,16 @@ impl ToolOp {
         }
     }
 
+    /// Whether the Guard will approve this operation at all in this version.
+    ///
+    /// Turning reserved storage off belongs to the group of cleanups the owner asked to be
+    /// report-only first (decision D21: "ask again before enabling any of its actions"). Until
+    /// the owner confirms, the Guard refuses it. The reverse (turning it back on) is allowed.
+    #[must_use]
+    pub fn is_available(&self) -> bool {
+        !matches!(self, ToolOp::DisableReservedStorage)
+    }
+
     /// Whether S12 asks for a restore point first. Deleting a restore point is the one exception:
     /// making a new one right before deleting an old one would make "two copies exist" true by
     /// our own doing and defeat the rule that the newest copy is always kept.
@@ -162,71 +242,62 @@ impl ToolOp {
     /// validated drive letter and driver name.
     #[must_use]
     pub fn command(&self) -> ToolCommand {
-        let strs = |v: &[&str]| v.iter().map(|s| (*s).to_string()).collect::<Vec<_>>();
         match self {
-            ToolOp::CleanComponentStore => ToolCommand {
-                tool: SystemTool::Dism,
-                args: strs(&[
+            ToolOp::CleanComponentStore => ToolCommand::new(
+                SystemTool::Dism,
+                &[
                     "/Online",
                     "/Cleanup-Image",
                     "/StartComponentCleanup",
                     "/English",
-                ]),
-            },
-            ToolOp::ResetBaseComponentStore => ToolCommand {
-                tool: SystemTool::Dism,
-                args: strs(&[
+                ],
+            ),
+            ToolOp::ResetBaseComponentStore => ToolCommand::new(
+                SystemTool::Dism,
+                &[
                     "/Online",
                     "/Cleanup-Image",
                     "/StartComponentCleanup",
                     "/ResetBase",
                     "/English",
-                ]),
-            },
-            ToolOp::DeleteDriver(name) => ToolCommand {
-                tool: SystemTool::Pnputil,
-                args: vec!["/delete-driver".to_string(), name.as_str().to_string()],
-            },
-            ToolOp::DeleteOldestRestorePoint(letter) => ToolCommand {
-                tool: SystemTool::Vssadmin,
-                args: vec![
-                    "delete".to_string(),
-                    "shadows".to_string(),
-                    format!("/for={}:", letter.get()),
-                    "/oldest".to_string(),
-                    "/quiet".to_string(),
                 ],
-            },
-            ToolOp::HibernateReduced => ToolCommand {
-                tool: SystemTool::Powercfg,
-                args: strs(&["/hibernate", "/type", "reduced"]),
-            },
-            ToolOp::HibernateOff => ToolCommand {
-                tool: SystemTool::Powercfg,
-                args: strs(&["/hibernate", "off"]),
-            },
-            ToolOp::HibernateOn => ToolCommand {
-                tool: SystemTool::Powercfg,
-                args: strs(&["/hibernate", "on"]),
-            },
-            ToolOp::DisableReservedStorage => ToolCommand {
-                tool: SystemTool::Dism,
-                args: strs(&[
+            ),
+            ToolOp::DeleteDriver(name) => {
+                ToolCommand::new(SystemTool::Pnputil, &["/delete-driver", name.as_str()])
+            }
+            ToolOp::DeleteOldestRestorePoint(letter) => ToolCommand::new(
+                SystemTool::Vssadmin,
+                &[
+                    "delete",
+                    "shadows",
+                    &format!("/for={}:", letter.get()),
+                    "/oldest",
+                    "/quiet",
+                ],
+            ),
+            ToolOp::HibernateReduced => {
+                ToolCommand::new(SystemTool::Powercfg, &["/hibernate", "/type", "reduced"])
+            }
+            ToolOp::HibernateOff => ToolCommand::new(SystemTool::Powercfg, &["/hibernate", "off"]),
+            ToolOp::HibernateOn => ToolCommand::new(SystemTool::Powercfg, &["/hibernate", "on"]),
+            ToolOp::DisableReservedStorage => ToolCommand::new(
+                SystemTool::Dism,
+                &[
                     "/Online",
                     "/Set-ReservedStorageState",
                     "/State:Disabled",
                     "/English",
-                ]),
-            },
-            ToolOp::EnableReservedStorage => ToolCommand {
-                tool: SystemTool::Dism,
-                args: strs(&[
+                ],
+            ),
+            ToolOp::EnableReservedStorage => ToolCommand::new(
+                SystemTool::Dism,
+                &[
                     "/Online",
                     "/Set-ReservedStorageState",
                     "/State:Enabled",
                     "/English",
-                ]),
-            },
+                ],
+            ),
         }
     }
 }
@@ -285,6 +356,10 @@ pub fn authorize_tool(
     }
     if op.needs_restore_point() && restore_point == RestorePointStatus::NotDone {
         return Err(Refusal::NoRestorePoint);
+    }
+    // Last, so the more useful reasons are given first. See `ToolOp::is_available`.
+    if !op.is_available() {
+        return Err(Refusal::NotInThisBuild(ActionKind::RunTool));
     }
     Ok(AuthorizedTool { op: op.clone() })
 }

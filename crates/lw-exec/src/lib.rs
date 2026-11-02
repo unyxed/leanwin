@@ -5,7 +5,9 @@
 //! and after (S5, S11). See `docs/ARCHITECTURE.md` section 7.
 
 pub mod config_store;
+pub mod elevate;
 pub mod executor;
+pub mod handoff_store;
 pub mod journal;
 pub mod quarantine;
 pub mod recovery;

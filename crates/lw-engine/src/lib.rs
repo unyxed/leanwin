@@ -13,6 +13,7 @@ pub mod clean;
 pub mod doctor;
 pub mod env;
 pub mod found;
+pub mod handoff;
 pub mod review;
 pub mod scan;
 pub mod settings;

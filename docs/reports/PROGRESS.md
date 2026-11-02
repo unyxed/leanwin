@@ -59,6 +59,34 @@ Open for the owner later: clarify "report only for now" vs the real actions for 
 `lw-exec::tools` (Spawner trait, SystemSpawner, Query, `Executor::run_tool`), `lw-win` (System32 folder, console
 decoding), Guard `test-support` feature + xtask rule. `cargo xtask check` green.
 
+**LATEST STATE (commit 56c180d, `cargo xtask check` green; branch `m5-system`, not pushed, not merged):**
+Since the state below: `lw-engine::system` (read-only `SystemReport`, injected `Spawner`/`FsProbe`, `RealFs`,
+`report_this_pc()`), `leanwin system [--json]` in lw-cli (plain-language + JSON; release build exists at
+`target\release\leanwin.exe`), driver reader now finds the version line by shape (real list has `Extension ID` and
+`Class Version` lines; 90 packages, 20 older copies), real-sample fixtures from the sandbox probe in
+`tests/fixtures/tools/`. Sandbox run PASSED (all test programs as admin). Owner was invited (optional) to run
+`.\target\release\leanwin.exe system` in an admin terminal and paste the output to check the two admin-only sections.
+
+**REMAINING M5 WORK, in order (about 7-10 chunks):**
+1. Engine glue for running system cleanups: restore-point DELETIONS before creating the S12 point (else our own new
+   point counts as "two exist"); re-check via a fresh listing (`recheck_driver`, shadow count); the elevated copy writes
+   its journal to the TARGET user's LeanWin folder (from the verified hand-off), not its own profile; hand-off carries only
+   Profile + LocalAppData folders; user-level rules stay unelevated.
+2. Opt-in for unproven cleanups (D22): the catalog forbids `enabled=true` + `verified=false`, so add a per-rule user flag
+   in lw-config ("I understand this is not yet verified on a real PC"); Settings screen; always asks first; restore point first.
+3. `leanwin elevated <file>`: consume the hand-off, verify (`lw_engine::handoff`), call COM init + `CoInitializeSecurity`
+   FIRST in the process, re-show the plan, ask for confirmation, then run. Add hook rules for its destructive forms with
+   self-test cases.
+4. TUI System screen (PRODUCT 4.4) using `SystemReport`; snapshot tests at 80x24 and 160x48.
+5. Hand-written non-English samples + tests for the readers (owner chose synthetic; say so in the report); consider
+   `compile_error!` for the Guard `test-support` feature in release builds (check how `xtask sandbox` builds test programs).
+6. Sandbox e2e: switch System Restore ON inside the sandbox (`Enable-ComputerRestore`), create and delete restore points
+   through the real elevated sequence, run the component-store cleanup (and reset-base) for real, record results as
+   evidence; whatever the sandbox cannot show stays off + opt-in. WARN the owner before it opens a window.
+7. `docs/reports/M5.md` (plain words, evidence, what is NOT proven on a real PC, limitations, owner acceptance checklist
+   per TESTING 6), tick ROADMAP M5 boxes, update this file, then STOP and tell the owner it is ready. Do not merge or push
+   until accepted.
+
 **STATE (commit b6feca9, check green, sandbox PASSED with the probe):** done since the direction check: D22 owner
 decisions; host hook tightened (file names no longer trip it); sandbox probe + T29; `catalog/system.toml` (10 `system`
 rules, all off/unverified, `Kind::System`, `lw_core::SystemArea`); `catalog/windows.toml` (5 file rules, disabled);

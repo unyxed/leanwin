@@ -59,6 +59,28 @@ Open for the owner later: clarify "report only for now" vs the real actions for 
 `lw-exec::tools` (Spawner trait, SystemSpawner, Query, `Executor::run_tool`), `lw-win` (System32 folder, console
 decoding), Guard `test-support` feature + xtask rule. `cargo xtask check` green.
 
+**ADVISOR DIRECTION CHECK (2026-11-02, after the hand-off): follow these.**
+1. ROADMAP M5 also needs the path rules `windows.temp`, `windows.wer` (ProgramData part), `windows.update-download`,
+   `windows.cbs-old-logs`, `crash.kernel/minidump/livekernel` (carve-outs already exist in protected.rs); and
+   `windows.delivery-optimization`, which needs the PowerShell cmdlet (a new runner case, and its name is on the CLAUDE.md
+   never-run list): plan = ship it disabled / report-only in M5 unless the owner approves a PowerShell runner.
+   `update-download` must check reboot-pending and never stop services (SAFETY 8). Rebuild the task list from ROADMAP.
+2. Probe what Windows Sandbox can really do (read-only first: list shadows, restore points, component analyze, hibernate
+   report, driver list) before relying on "the sandbox confirms it". Decide how an unverified rule becomes runnable in the
+   owner's release build (default Off + explicit opt-in labelled "not yet verified"?) so the owner can do the acceptance
+   checklist (done-when: owner runs component-store and driver cleanup for real, with a restore point).
+3. Engine glue: run restore-point DELETIONS before creating the S12 point (or never mix them), else our own new point
+   counts toward "two exist"; re-check must use a fresh listing; check whether lw-exec may depend on lw-features so the
+   Executor re-runs the query itself (otherwise one tested engine entry point where a changed listing yields Skipped);
+   the elevated copy must write its journal to the TARGET user's LeanWin folder (from the verified hand-off), else the
+   user's History and start-up recovery never see the run; put only Profile and LocalAppData in the hand-off (not every
+   Known Folder, or users with Documents on D: can never run system cleanup); keep user-level rules unelevated.
+4. COM order: the elevated entry point must call COM init + `CoInitializeSecurity` FIRST (RPC_E_TOO_LATE otherwise); the
+   sandbox test must run the real elevated sequence.
+5. Non-English fixtures are required by the ROADMAP (only English + one synthetic German sample exist): ask the owner.
+6. Ask the owner (one bundled question): unverified-rule enabling, non-English captures, D21 "report only for now",
+   and whether to tighten the hook's tool-name matching (cost ~8 workarounds; CLAUDE.md says raise it, not route around it).
+
 **M5 REMAINING WORK (as of commit 2c27aa3; `cargo xtask check` green):** (a) DONE: elevation hand-off (T28):
 `lw-engine::handoff` (validation), `lw-exec::handoff_store` (write once / read once), `lw-exec::elevate` (runas, never in
 a dev build), `lw-win::profile` (SID + ProfileList). STILL TO DO for it: the CLI subcommand `elevated <file>` in lw-cli

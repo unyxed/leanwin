@@ -305,3 +305,12 @@ fn a_german_storage_listing_with_decimal_commas_is_rejected_not_guessed() {
         Err(ShadowError::BadFigure)
     );
 }
+
+#[test]
+fn a_real_sandbox_listing_with_two_restore_points_is_read() {
+    // Captured in Windows Sandbox on 2026-11-02 after two real restore points existed.
+    let real = include_str!("../../../../tests/fixtures/tools/vss-shadows-two-sandbox.en.txt");
+    let counts = count_shadow_copies(real).unwrap();
+    assert_eq!((counts.get('C'), counts.restore_points('C')), (2, 2));
+    assert!(counts.may_delete_oldest('C'));
+}

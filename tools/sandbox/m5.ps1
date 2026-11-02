@@ -198,7 +198,7 @@ else {
 
     # --- 8. deleting the oldest restore point: no new one is made, the newest stays --------------
     if (@(Get-RestorePoints).Count -lt 2) { [void](Add-Baseline 'lw-e2e-second') }
-    $pts = Get-RestorePoints
+    $pts = @(Get-RestorePoints)
     Save-M5 'restore-points-before-delete' (($pts | Format-List | Out-String))
     Save-M5 'probe-shadows-2' (Invoke-Native { vssadmin list shadows }).text
     if ($pts.Count -ge 2) {
@@ -209,7 +209,7 @@ else {
         $r = Invoke-Elevated $file @('yes', '')
         Save-M5 'elevated-delete' $r.text
         $recs = Read-Journal (Get-NewJournal $j0)
-        $after = Get-RestorePoints
+        $after = @(Get-RestorePoints)
         $newestAfter = ($after | Sort-Object SequenceNumber | Select-Object -Last 1).SequenceNumber
         $names = Get-IntentNames $recs
         Add-Check 'm5: deleting the oldest restore point removes exactly one and keeps the newest' (($r.code -eq 0) -and ($after.Count -eq ($countBefore - 1)) -and ($newestAfter -eq $newestBefore)) "exit=$($r.code); before=$countBefore after=$($after.Count); newest $newestBefore -> $newestAfter"

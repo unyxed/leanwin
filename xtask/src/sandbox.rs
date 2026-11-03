@@ -19,7 +19,7 @@ use std::time::{Duration, Instant};
 use anyhow::{Context, Result, bail};
 use serde_json::Value;
 
-const TIMEOUT: Duration = Duration::from_mins(45);
+const TIMEOUT: Duration = Duration::from_mins(90);
 const POLL: Duration = Duration::from_secs(2);
 /// File name of the rendered config under `target/`. Must end in `.wsb` (see module docs).
 const GENERATED_CONFIG: &str = "e2e.generated.wsb";
@@ -85,7 +85,7 @@ pub fn run(root: &Path) -> Result<ExitCode> {
     let started = Instant::now();
     while !done.exists() {
         if started.elapsed() > TIMEOUT {
-            bail!("no result after 45 minutes. Close the Windows Sandbox window and try again.");
+            bail!("no result after 90 minutes. Close the Windows Sandbox window and try again.");
         }
         std::thread::sleep(POLL);
     }

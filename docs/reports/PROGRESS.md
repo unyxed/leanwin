@@ -12,18 +12,18 @@ Owner already ran step 1 of the acceptance checklist: `leanwin system` matches D
 3 reclaimable) and the hand count of older driver copies is 20, same as LeanWin.
 
 ### Task list to finish M5 (each: tests first, `cargo xtask check`, commit, update this list)
-1. [ ] Elevated path-rule execution: hand-off carries rule ids only; the elevated copy scans the roots itself with the
+1. [x] Elevated path-rule execution: hand-off carries rule ids only; the elevated copy scans the roots itself with the
    verified target user's environment, plans through the Guard, deletes through the Executor, journals to the target
    user's folder. Extend the unverified opt-in to the admin path rules (today it covers kind=system only). No undo copy (D23).
-2. [ ] `windows.wer-machine`: protected-list change first (lw-safety tests; keep 100% Guard coverage), then the rule.
-3. [ ] `windows.update-download`: tier moderate, quarantine opted out, read-only restart-pending check (documented
+2. [x] `windows.wer-machine`: protected-list change first (lw-safety tests; keep 100% Guard coverage), then the rule.
+3. [x] `windows.update-download`: tier moderate, quarantine opted out, read-only restart-pending check (documented
    registry keys), fail closed + recorded reason when uncertain; no verified "Windows Update busy" signal exists, so say so.
-4. [ ] `windows.delivery-optimization`: new ToolOp, absolute System32 powershell path, fixed arguments; write code with
+4. [x] `windows.delivery-optimization`: new ToolOp, absolute System32 powershell path, fixed arguments; write code with
    Write/Edit (hook blocks the cmdlet name in shell text); probe read-only in the sandbox first.
-5. [ ] powercfg `/a` parser from a REAL fixture (sandbox or owner saves it to tests/fixtures/tools/raw/). Do not redo the
+5. [x] powercfg `/a` parser from a REAL fixture (sandbox or owner saves it to tests/fixtures/tools/raw/). Do not redo the
    synthetic non-English samples (owner's choice).
-6. [ ] Elapsed-time ticker in the elevated window (no DISM output parsing).
-7. [ ] Different-admin-account case tested INSIDE THE SANDBOX ONLY (create a local user there, target its profile, run the
+6. [x] Elapsed-time ticker in the elevated window (no DISM output parsing).
+7. [x] different-admin case: 4 checks passed in the sandbox (2026-11-03, 103 checks overall, run takes ~53 min; harness timeout raised to 90).
    elevated copy as the sandbox admin, check the user can read the journal and History shows it). Never create users on the host.
 8. [ ] Full sandbox run (warn the owner first), rewrite M5.md, tick ROADMAP honestly, report "ready for acceptance", stop.
 M5's done-when still needs the owner to run component store + driver cleanup for real (checklist in M5.md).

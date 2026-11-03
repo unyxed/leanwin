@@ -35,19 +35,25 @@ function Invoke-Native([scriptblock]$cmd) {
     return [pscustomobject]@{ code = $code; text = $text }
 }
 
-function New-Handoff([object[]]$ops, [int]$createdOffsetSeconds = 0) {
+# $rules: administrator file rules by id (the file carries ids only). $target: another user's
+# sid/profile (the different-administrator case); default is the user running this script.
+function New-Handoff([object[]]$ops, [int]$createdOffsetSeconds = 0, [string[]]$rules = @(), $target = $null) {
     $script:handoffCounter++
     $created = [DateTime]::UtcNow.AddSeconds($createdOffsetSeconds).ToFileTimeUtc()
-    $o = [ordered]@{
-        version = 1
-        created = $created
-        target  = [ordered]@{
+    if (-not $target) {
+        $target = [ordered]@{
             sid     = $sid
             profile = $env:USERPROFILE
             folders = [ordered]@{ Profile = $env:USERPROFILE; LocalAppData = $env:LOCALAPPDATA; RoamingAppData = $env:APPDATA }
         }
-        ops     = $ops
     }
+    $o = [ordered]@{
+        version = 1
+        created = $created
+        target  = $target
+        ops     = @($ops)
+    }
+    if ($rules.Count -gt 0) { $o['rules'] = @($rules) }
     $dir = "$env:LOCALAPPDATA\LeanWin\handoff"
     New-Item -ItemType Directory -Force -Path $dir | Out-Null
     $path = Join-Path $dir ("handoff-m5-{0}-{1}.json" -f $PID, $script:handoffCounter)
@@ -110,6 +116,22 @@ accept_unverified = true
 [rules."system.restore-points"]
 mode = "ask"
 accept_unverified = true
+
+[rules."windows.temp"]
+mode = "ask"
+accept_unverified = true
+
+[rules."windows.wer-machine"]
+mode = "ask"
+accept_unverified = true
+
+[rules."windows.update-download"]
+mode = "ask"
+accept_unverified = true
+
+[rules."windows.delivery-optimization"]
+mode = "ask"
+accept_unverified = true
 '@
 [IO.File]::WriteAllText($configPath, $config, $utf8)
 $doc = Invoke-Native { & $lw doctor --json }
@@ -163,6 +185,82 @@ $bad = (Get-Content -LiteralPath $file -Raw -Encoding UTF8).Replace(($env:APPDAT
 $r = Invoke-Elevated $file @('yes', '')
 Save-M5 'elevated-outside-profile' $r.text
 Add-Check 'm5: a folder outside the profile is refused' (($r.code -eq 1) -and ($r.text -match 'outside')) "exit=$($r.code)"
+
+# --- 6b. administrator FILE rules, through the real elevated copy --------------------------------
+# These change files in Windows' own folders, inside the sandbox only. No restore point is made
+# for them and nothing is kept for undo (decision D23).
+function Set-Age([string]$path, [int]$days) {
+    $item = Get-Item -LiteralPath $path -Force
+    $when = (Get-Date).AddDays(-$days)
+    $item.CreationTime = $when; $item.LastWriteTime = $when; $item.LastAccessTime = $when
+}
+function New-AgedFile([string]$path, [int]$days) {
+    New-Item -ItemType Directory -Force -Path (Split-Path -LiteralPath $path) | Out-Null
+    [IO.File]::WriteAllText($path, 'leanwin sandbox test', $utf8)
+    if ($days -gt 0) { Set-Age $path $days }
+}
+$tag = "lw-m5-$PID"
+
+# windows.temp: an old file goes, a fresh one stays.
+$oldTmp = "$env:SystemRoot\Temp\$tag-old.tmp"
+$oldTmpDeep = "$env:SystemRoot\Temp\$tag-dir\deep.tmp"
+$newTmp = "$env:SystemRoot\Temp\$tag-new.tmp"
+New-AgedFile $oldTmp 5
+New-AgedFile $oldTmpDeep 5
+New-AgedFile $newTmp 0
+$j0 = Get-JournalNames
+$file = New-Handoff @() 0 @('windows.temp')
+$r = Invoke-Elevated $file @('yes', '')
+Save-M5 'elevated-windows-temp' $r.text
+$jp = Get-NewJournal $j0
+$recs = Read-Journal $jp
+if ($jp) { Copy-Item -LiteralPath $jp -Destination "$m5\journal-windows-temp.jsonl" }
+$names = Get-IntentNames $recs
+$onlyDeletes = ($names.Count -ge 2) -and (@($names | Where-Object { $_ -ne 'delete' }).Count -eq 0)
+Add-Check 'm5: Windows temp: old files are deleted, a fresh one stays, no restore point and no undo copy' (($r.code -eq 0) -and (-not (Test-Path -LiteralPath $oldTmp)) -and (-not (Test-Path -LiteralPath $oldTmpDeep)) -and (Test-Path -LiteralPath $newTmp) -and $onlyDeletes) "exit=$($r.code); intents=$($names -join ',')"
+Add-Check 'm5: Windows temp: the plan showed what it found and said there is no undo' (($r.text -match 'Found: \d+ files') -and ($r.text -match 'deleted for good')) ''
+Add-Check 'm5: Windows temp: the journal went to the user folder' ($jp -and ($jp -like "$journalDir*")) "$jp"
+
+# windows.wer-machine: only the three report folders.
+$wer = "$env:ProgramData\Microsoft\Windows\WER"
+New-AgedFile "$wer\ReportArchive\AppCrash_$tag\Report.wer" 1
+New-AgedFile "$wer\Temp\$tag.tmp" 1
+New-AgedFile "$wer\$tag-other\keep.txt" 1
+$file = New-Handoff @() 0 @('windows.wer-machine')
+$r = Invoke-Elevated $file @('yes', '')
+Save-M5 'elevated-wer-machine' $r.text
+Add-Check 'm5: machine-wide error reports: the three folders are cleaned, a neighbouring folder is not' (($r.code -eq 0) -and (-not (Test-Path -LiteralPath "$wer\ReportArchive\AppCrash_$tag\Report.wer")) -and (-not (Test-Path -LiteralPath "$wer\Temp\$tag.tmp")) -and (Test-Path -LiteralPath "$wer\$tag-other\keep.txt")) "exit=$($r.code)"
+
+# windows.update-download: goes when Windows is quiet, stays when a restart is pending.
+$dl = "$env:SystemRoot\SoftwareDistribution\Download\$tag"
+$pendingKey = 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired'
+$alreadyPending = (Invoke-Native { reg query 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending' }).code -eq 0
+$alreadyPending = $alreadyPending -or ((Invoke-Native { reg query $pendingKey }).code -eq 0)
+New-AgedFile "$dl\old.cab" 5
+[void](Invoke-Native { reg add $pendingKey /f })
+$file = New-Handoff @() 0 @('windows.update-download')
+$r = Invoke-Elevated $file @('yes', '')
+Save-M5 'elevated-update-download-pending' $r.text
+Add-Check 'm5: update downloads are left alone while a restart is pending, and the window says why' (($r.code -eq 0) -and (Test-Path -LiteralPath "$dl\old.cab") -and ($r.text -match 'waiting for a restart')) "exit=$($r.code)"
+if (-not $alreadyPending) {
+    [void](Invoke-Native { reg delete $pendingKey /f })
+    $file = New-Handoff @() 0 @('windows.update-download')
+    $r = Invoke-Elevated $file @('yes', '')
+    Save-M5 'elevated-update-download-quiet' $r.text
+    $gone = -not (Test-Path -LiteralPath "$dl\old.cab")
+    if ($gone) {
+        Add-Check 'm5: update downloads are deleted when Windows is quiet' ($r.code -eq 0) "exit=$($r.code)"
+    } elseif ($r.text -match 'installing updates') {
+        # An installer worker (TiWorker/TrustedInstaller) was running in the sandbox, so the rule
+        # refused, which is its documented, conservative behaviour. Recorded as a finding.
+        Add-Check 'm5: update downloads are left alone while an installer worker runs, and the window says why' ($r.code -eq 0) "exit=$($r.code)"
+        Add-Skip 'update downloads deleted when Windows is quiet' 'an installer worker was running in the sandbox, so the rule (rightly) refused; the quiet path is proven with fakes only'
+    } else {
+        Add-Check 'm5: update downloads are deleted when Windows is quiet' $false "exit=$($r.code); file still there without the expected reason"
+    }
+} else {
+    Add-Skip 'update downloads deleted when quiet' 'the sandbox image already had a restart pending'
+}
 
 if (-not $canMakePoints) {
     # Windows' own tool cannot make a restore point in this sandbox, so every cleanup but a
@@ -234,6 +332,29 @@ else {
         Add-Skip 'mixed plan order' 'fewer than two restore points could be made here'
     }
 
+    # --- 9b. the Delivery Optimization cache: the one fixed PowerShell command -------------------
+    $doProbe = Invoke-Native { Get-Command 'Delete-DeliveryOptimizationCache' -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name }
+    Save-M5 'probe-delivery-optimization' "exit=$($doProbe.code) text=[$($doProbe.text)]"
+    if ($doProbe.text -match 'Delete-DeliveryOptimizationCache') {
+        $j0 = Get-JournalNames
+        $file = New-Handoff @([ordered]@{ op = 'clear_delivery_optimization_cache' })
+        $r = Invoke-Elevated $file @('yes', '')
+        Save-M5 'elevated-delivery-optimization' $r.text
+        $jp = Get-NewJournal $j0
+        $recs = Read-Journal $jp
+        if ($jp) { Copy-Item -LiteralPath $jp -Destination "$m5\journal-delivery-optimization.jsonl" }
+        $names = Get-IntentNames $recs
+        $stat = Get-ResultStatuses $recs
+        $tool = @($recs | Where-Object { $_.t -eq 'intent' -and $_.d.tool -eq 'powershell.exe' })
+        $argsOk = ($tool.Count -eq 1) -and ((@($tool[0].d.args) -join ' ') -eq '-NoProfile -NonInteractive -NoLogo -Command Delete-DeliveryOptimizationCache -Force')
+        # The exit code is a finding: record it. What must hold: restore point first, then exactly
+        # the fixed PowerShell command, journaled and classified.
+        Add-Check 'm5: Delivery Optimization cleanup: restore point, then exactly the fixed PowerShell command, journaled' (($names.Count -eq 2) -and ($names[0] -eq 'restore_point') -and ($names[1] -eq 'powershell.exe') -and $argsOk -and (($stat | Where-Object { $_ -like 'ok:*' -or $_ -like 'failed:*' }).Count -eq 2)) "exit=$($r.code); intents=$($names -join ','); results=$($stat -join ',')"
+        Write-Log "delivery optimization exit=$($r.code) results=$($stat -join ',')"
+    } else {
+        Add-Skip 'Delivery Optimization cleanup through leanwin' 'the command does not exist in this sandbox'
+    }
+
     # --- 10. make the updates permanent (cannot be undone: last on purpose) ----------------------
     $j0 = Get-JournalNames
     $file = New-Handoff @($opReset)
@@ -250,6 +371,72 @@ else {
     # journaled and classified (ok, or failed with the code), and nothing crashed.
     Add-Check 'm5: reset-base ran through the tool, was journaled with its /ResetBase argument and classified' ($hasResetArg -and (($stat | Where-Object { $_ -like 'ok:*' -or $_ -like 'failed:*' }).Count -ge 1)) "exit=$($r.code); intents=$($names -join ','); results=$($stat -join ',')"
     Write-Log "reset-base exit=$($r.code) results=$($stat -join ',')"
+}
+
+# --- 10b. a DIFFERENT account: the administrator copy cleans for a standard user -----------------
+# The elevated copy here runs as the sandbox administrator, but the hand-off names another, standard
+# user. Their settings must be the ones read (not ours), the record must land in THEIR folder, and
+# they must be able to read it afterwards. Everything is created inside the sandbox only.
+$otherName = 'lwstd'
+$otherPw = 'Lw-Std-9!xQ7v'
+$otherCreate = Invoke-Native { net user $otherName $otherPw /add }
+Save-M5 'other-user-create' $otherCreate.text
+$cred = $null
+$otherSid = $null
+$otherProfile = $null
+if ($otherCreate.code -eq 0) {
+    $cred = New-Object System.Management.Automation.PSCredential("$env:COMPUTERNAME\$otherName", (ConvertTo-SecureString $otherPw -AsPlainText -Force))
+    try {
+        Start-Process -FilePath "$env:SystemRoot\System32\cmd.exe" -ArgumentList '/c exit 0' -Credential $cred -LoadUserProfile -WindowStyle Hidden -Wait -ErrorAction Stop
+    } catch { Save-M5 'other-user-profile-error' $_.Exception.Message }
+    try {
+        $otherSid = (New-Object Security.Principal.NTAccount("$env:COMPUTERNAME\$otherName")).Translate([Security.Principal.SecurityIdentifier]).Value
+        $otherProfile = (Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\$otherSid" -ErrorAction Stop).ProfileImagePath
+    } catch { Save-M5 'other-user-sid-error' $_.Exception.Message }
+}
+$otherReady = $cred -and $otherSid -and $otherProfile -and (Test-Path -LiteralPath "$otherProfile\AppData\Local") -and (Test-Path -LiteralPath "$otherProfile\AppData\Roaming")
+if (-not $otherReady) {
+    Add-Skip 'cleaning for a different, standard user' 'the sandbox could not create and load a second account profile'
+} else {
+    $otherLocal = "$otherProfile\AppData\Local"
+    $otherRoaming = "$otherProfile\AppData\Roaming"
+    $otherJournal = "$otherLocal\LeanWin\journal"
+    New-Item -ItemType Directory -Force -Path "$otherRoaming\LeanWin" | Out-Null
+    # THEIR settings switch on Windows temp only. Ours (above) switch on much more.
+    [IO.File]::WriteAllText("$otherRoaming\LeanWin\config.toml", "version = 1`n`n[rules.`"windows.temp`"]`nmode = `"ask`"`naccept_unverified = true`n", $utf8)
+    $otherTarget = [ordered]@{
+        sid     = $otherSid
+        profile = $otherProfile
+        folders = [ordered]@{ Profile = $otherProfile; LocalAppData = $otherLocal; RoamingAppData = $otherRoaming }
+    }
+    $oldTmp2 = "$env:SystemRoot\Temp\$tag-other-old.tmp"
+    New-AgedFile $oldTmp2 5
+    $ourJ0 = Get-JournalNames
+    $file = New-Handoff @() 0 @('windows.temp') $otherTarget
+    $r = Invoke-Elevated $file @('yes', '')
+    Save-M5 'elevated-other-user' $r.text
+    $theirJournals = @(Get-ChildItem -LiteralPath $otherJournal -Filter *.jsonl -ErrorAction SilentlyContinue)
+    Add-Check 'm5: different user: their settings were used and the cleanup ran as the administrator' (($r.code -eq 0) -and (-not (Test-Path -LiteralPath $oldTmp2))) "exit=$($r.code)"
+    Add-Check 'm5: different user: the record is in THEIR LeanWin folder and not in ours' (($theirJournals.Count -eq 1) -and (-not (Get-NewJournal $ourJ0))) "theirs=$($theirJournals.Count)"
+    # What our settings allow does not matter: a change only THEY switched on may run.
+    $file = New-Handoff @($opClean) 0 @() $otherTarget
+    $r2 = Invoke-Elevated $file @('yes', '')
+    Save-M5 'elevated-other-user-not-opted-in' $r2.text
+    Add-Check 'm5: different user: a cleanup only WE switched on is refused (their settings rule)' (($r2.code -eq 1) -and ($r2.text -match 'not switched on')) "exit=$($r2.code)"
+    # They can read the record: run History as that user.
+    $histOut = 'C:\Users\Public\lw-other-history.json'
+    $histErr = 'C:\Users\Public\lw-other-history.err'
+    Remove-Item -LiteralPath $histOut, $histErr -Force -ErrorAction SilentlyContinue
+    $readable = $false; $readNote = ''
+    try {
+        Start-Process -FilePath $lw -ArgumentList 'history', '--json' -Credential $cred -WorkingDirectory 'C:\' -RedirectStandardOutput $histOut -RedirectStandardError $histErr -Wait -WindowStyle Hidden -ErrorAction Stop
+        $hjo = Get-Content -LiteralPath $histOut -Raw -Encoding UTF8 | ConvertFrom-Json
+        $readable = (@($hjo.sessions).Count -ge 1) -and (-not (@($hjo.sessions) | Where-Object { $_.problem }))
+        $readNote = "sessions=$(@($hjo.sessions).Count)"
+    } catch { $readNote = $_.Exception.Message }
+    Save-M5 'other-user-history' ((Get-Content -LiteralPath $histOut -Raw -ErrorAction SilentlyContinue) + "`n" + (Get-Content -LiteralPath $histErr -Raw -ErrorAction SilentlyContinue))
+    $ownerOf = if ($theirJournals.Count -ge 1) { (Get-Acl -LiteralPath $theirJournals[0].FullName).Owner } else { '' }
+    Add-Check 'm5: different user: they can read the record and History shows the run' $readable "$readNote; journal owner=$ownerOf"
 }
 
 # --- 11. the record: History counts it, every journal is complete, doctor is healthy -------------

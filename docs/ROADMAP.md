@@ -86,9 +86,9 @@ WinSxS shows its real (deduplicated) size with an explanation.
 ## M5: Windows system (admin)
 - [x] (sandbox-proven incl. a different standard user; a real consent prompt with another admin's password is not exercised, see docs/reports/M5.md) Elevation handoff (`SAFETY.md` §6) with the different-admin-account case tested.
 - [x] Restore point creation. (proven in the sandbox only)
-- [ ] (partly: all built except Windows.old, reserved storage and installer orphans, which are report-only by decisions D21/D22; see docs/reports/M5.md) Rules `windows.temp`, `windows.wer` (ProgramData), `windows.delivery-optimization`,
+- [x] (all built except Windows.old, reserved storage and installer orphans, which are report-only by decisions D21/D22; see docs/reports/M5.md) Rules `windows.temp`, `windows.wer` (ProgramData), `windows.delivery-optimization`,
       `windows.update-download`, `windows.cbs-old-logs`, `crash.kernel/minidump/livekernel`, and all of `CATALOG.md` §2.8.
-- [ ] (partly: non-English samples are synthetic by the owner's choice; the power tool has a real English fixture; see docs/reports/M5.md) Parsers with recorded fixtures (incl. non-English) for DISM, pnputil, vssadmin, powercfg.
+- [x] (non-English samples are synthetic by the owner's choice; the power tool has a real English fixture; see docs/reports/M5.md) Parsers with recorded fixtures (incl. non-English) for DISM, pnputil, vssadmin, powercfg.
 - [x] System screen. (built and snapshot-tested; real-PC use is the acceptance checklist)
 
 **Done when:** parsers pass all fixtures and fail closed on garbage; the sandbox e2e verifies command
@@ -123,6 +123,24 @@ duplicate and no false ones (hard links not reported). Acceptance on the owner's
 
 **Done when:** in the sandbox, a scheduled task runs `auto`, Auto rules above threshold are cleaned,
 Ask rules are only reported, and the next TUI launch shows the summary.
+
+## M8.5: Interface polish (before anything is given to other people)
+The owner finds the screens too wordy and "prototype-like". Do this after the features (M6-M8) are in, so
+it is done once, and before M9. **Ask the owner for the product decisions first** (how much text by default,
+whether to keep a "explain everything" mode, the look they want).
+- [ ] One visual language across the TUI: consistent boxes, spacing, colour roles, icons that also work in
+      plain ASCII (legacy console fallback), proper narrow-window layouts.
+- [ ] Less text by default: short labels first, the long explanation behind one key (`?`/Enter); keep every
+      safety statement reachable, never removed (S-invariants that need the user to know something stay visible).
+- [ ] The administrator window redesigned like the TUI: framed header, one line per step with the item's real
+      name (driver names, folders), a progress/elapsed bar, a clear result table, outcomes in words
+      ("in use, left alone" instead of "stopped with code N"), and a consistent finish.
+- [ ] Group repeated items ("Old driver packages x20") into one plan line with an expandable list.
+- [ ] Review every string in `strings.rs` for tone and length; screenshot tests for all screens at 80x24.
+- [ ] Optional: a first-run welcome that is short.
+
+**Done when:** the owner uses every screen and the administrator window and says it no longer feels like a
+prototype; snapshot tests cover the new layouts; no safety wording was lost (checked against `SAFETY.md`).
 
 ## M9: Release 1.0
 - [ ] README for users (screenshots/GIF via a recorded TUI session, safety explanation, SmartScreen note, uninstall steps).

@@ -2,11 +2,16 @@
 
 Read this first at the start of every session. Update it at the end.
 
-## STATUS: M5 READY FOR OWNER ACCEPTANCE (branch `m5-system`, not pushed, not merged). Task list below is complete; STOP and wait for the owner. Do not start M6.
+## STATUS: M5 ACCEPTED (2026-11-03) and merged into `main`. NEXT: M6 (Leftovers).
 
-Steps 1-7 of the first M5 pass are done and the full sandbox run passed (docs/reports/M5.md). The owner then asked to
-finish M5 completely before moving on (and wants ALL features, M6-M9, afterwards). Decisions: see D23. Do NOT merge or
-push until the owner accepts. "This stage" = M5 only; do not start M6 early.
+The owner ran component store cleanup and driver cleanup on the real PC (18 of 20 older drivers removed, 2 refused
+by Windows because devices use them), rebooted, and sound/VPN/Wi-Fi/video were fine (docs/reports/M5.md).
+The owner wants ALL features (M6-M9). The owner also asked for an **interface polish pass** (less text, nicer
+administrator window): it is planned as **M8.5** in ROADMAP (after the features, before release). Ask the owner
+the product questions listed there before starting it. Small items already known for it: name each driver in the
+plan lines; show "in use, left alone" instead of "stopped with code N".
+
+The text below is the history of the M5 completion pass (all done).
 
 Owner already ran step 1 of the acceptance checklist: `leanwin system` matches DISM exactly (22.69/21.32/8.78/12.54 GB,
 3 reclaimable) and the hand count of older driver copies is 20, same as LeanWin.

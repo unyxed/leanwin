@@ -1311,3 +1311,62 @@ fn deleting_an_old_restore_point_never_claims_that_a_new_one_is_made_first() {
     assert!(!text.contains("A restore point is made first"), "{text}");
     assert!(text.contains("keeps the newest restore point"), "{text}");
 }
+
+// ---- every question shows how to answer it, fully inside its box --------------------------------
+
+/// The screen text without the style legend.
+fn screen_text(d: &Driver<'_>) -> String {
+    let all = render(&d.app);
+    all.split("--- styles ---").next().unwrap_or("").to_string()
+}
+
+#[test]
+fn the_opt_in_question_shows_how_to_answer_at_small_and_normal_sizes() {
+    for tier_is_system in [true, false] {
+        for size in [(80, 24), (100, 30), (160, 48)] {
+            let backend = Fake::new();
+            let mut rule = unverified_system_rule();
+            if !tier_is_system {
+                rule.tier = Tier::Safe;
+                rule.admin = false;
+            }
+            backend.overview.lock().unwrap().rules.push(rule);
+            let mut d = driver(&backend, size, ColorMode::Basic16);
+            settings_on_the_system_rule(&mut d);
+            d.send(key('m'));
+            assert!(matches!(d.app.overlay, Some(Overlay::Confirm(_))));
+            let text = screen_text(&d);
+            assert!(
+                text.contains("Press y to confirm, or Esc / n to cancel."),
+                "system={tier_is_system} size={size:?}: the answer line is not on screen:\n{text}"
+            );
+            assert!(
+                text.contains("again here at any time."),
+                "system={tier_is_system} size={size:?}: the question was cut off:\n{text}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_question_with_very_long_text_still_shows_its_answer_line() {
+    use crate::app::{Confirm, ConfirmAction};
+    let backend = Fake::new();
+    let mut d = driver(&backend, (80, 24), ColorMode::Basic16);
+    let long = "word ".repeat(60);
+    d.app.overlay = Some(Overlay::Confirm(Confirm {
+        title: "A question".to_string(),
+        body: vec![
+            long.clone(),
+            long.clone(),
+            "The very last sentence.".to_string(),
+        ],
+        action: ConfirmAction::PurgeAll,
+    }));
+    let text = screen_text(&d);
+    assert!(text.contains("The very last sentence."), "{text}");
+    assert!(
+        text.contains("Press y to confirm, or Esc / n to cancel."),
+        "{text}"
+    );
+}

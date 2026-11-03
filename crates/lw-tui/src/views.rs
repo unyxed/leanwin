@@ -1140,6 +1140,45 @@ fn centered(area: Rect, width: u16, height: u16) -> Rect {
     )
 }
 
+/// How many screen rows a line needs when wrapped at `width` columns (greedy, by words, like the
+/// `Paragraph` wrap that draws it). An empty line is one row.
+fn wrapped_rows(text: &str, width: usize) -> usize {
+    let width = width.max(1);
+    let mut rows = 1;
+    let mut used = 0;
+    for word in text.split(' ') {
+        let len = word.chars().count();
+        if used == 0 {
+            used = len;
+        } else if used + 1 + len <= width {
+            used += 1 + len;
+        } else {
+            rows += 1;
+            used = len;
+        }
+        // A word longer than a row is broken across rows.
+        while used > width {
+            rows += 1;
+            used -= width;
+        }
+    }
+    rows
+}
+
+/// The height a popup of `width` columns needs to show all of `lines` (borders included), so
+/// wrapped text never pushes the last line, the one that says how to answer, out of the box.
+fn popup_height(lines: &[Line<'_>], width: u16) -> u16 {
+    let inner = usize::from(width.saturating_sub(2));
+    let rows: usize = lines
+        .iter()
+        .map(|l| {
+            let text: String = l.spans.iter().map(|sp| sp.content.as_ref()).collect();
+            wrapped_rows(&text, inner)
+        })
+        .sum();
+    u16::try_from(rows + 2).unwrap_or(u16::MAX)
+}
+
 fn draw_overlay(app: &App, frame: &mut Frame, area: Rect, overlay: &Overlay) {
     match overlay {
         Overlay::Help => {
@@ -1148,10 +1187,11 @@ fn draw_overlay(app: &App, frame: &mut Frame, area: Rect, overlay: &Overlay) {
             lines.extend(s::HELP_GLOSSARY.iter().map(|l| Line::from(*l)));
             lines.push(Line::from(""));
             lines.push(Line::styled("Esc closes this.", app.theme.dim()));
+            let width = 76.min(area.width.saturating_sub(2));
             show(
                 app,
                 frame,
-                centered(area, 76, u16::try_from(lines.len() + 2).unwrap_or(20)),
+                centered(area, width, popup_height(&lines, width)),
                 s::HELP_TITLE,
                 lines,
             );
@@ -1160,20 +1200,31 @@ fn draw_overlay(app: &App, frame: &mut Frame, area: Rect, overlay: &Overlay) {
             let mut lines: Vec<Line<'_>> = body.iter().cloned().map(Line::from).collect();
             lines.push(Line::from(""));
             lines.push(Line::styled("Esc closes this.", app.theme.dim()));
+            let width = 76.min(area.width.saturating_sub(2));
             show(
                 app,
                 frame,
-                centered(area, 76, u16::try_from(lines.len() + 2).unwrap_or(20)),
+                centered(area, width, popup_height(&lines, width)),
                 title,
                 lines,
             );
         }
         Overlay::Confirm(Confirm { title, body, .. }) => {
-            let lines: Vec<Line<'_>> = body.iter().cloned().map(Line::from).collect();
+            let mut lines: Vec<Line<'_>> = body.iter().cloned().map(Line::from).collect();
+            // Every question says how to answer it. Most spell out their own "y ... n ..." line;
+            // one that does not gets the standard line, so no question can leave you stuck.
+            if !body.iter().any(|l| l.starts_with("y ")) {
+                lines.push(Line::from(""));
+                lines.push(Line::styled(
+                    s::CONFIRM_HINT,
+                    app.theme.accent().add_modifier(Modifier::BOLD),
+                ));
+            }
+            let width = 70.min(area.width.saturating_sub(2));
             show(
                 app,
                 frame,
-                centered(area, 70, u16::try_from(lines.len() + 4).unwrap_or(12)),
+                centered(area, width, popup_height(&lines, width)),
                 title,
                 lines,
             );

@@ -176,6 +176,9 @@ pub fn system_detail(row: &SystemRow) -> Vec<String> {
 /// Heading of the question before an unverified Windows cleanup is switched on.
 pub const OPT_IN_TITLE: &str = "Switch on a cleanup that is not yet verified?";
 
+/// The last line of every question: how to answer it.
+pub const CONFIRM_HINT: &str = "Press y to confirm, or Esc / n to cancel.";
+
 /// The question before an unverified Windows cleanup is switched on (decision D22).
 #[must_use]
 pub fn opt_in_body(name: &str, files: bool) -> Vec<String> {

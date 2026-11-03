@@ -7,6 +7,7 @@
 pub mod discover;
 pub mod paths;
 pub mod review;
+pub mod system;
 
 pub use discover::{Candidate, Discovery, Search, SearchRoot, discover, looks_like_a_cache};
 pub use paths::{Claim, Finding, Item, ScanError, Skips, TICKS_PER_HOUR, now_filetime, scan};

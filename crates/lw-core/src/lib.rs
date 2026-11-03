@@ -161,6 +161,92 @@ impl ToolId {
     }
 }
 
+/// The Windows-managed storage areas a `system` rule may stand for (docs/CATALOG.md 2.8).
+///
+/// A `system` rule never names paths or commands. It names one of these, and the Executor's own
+/// code decides what that area's report and action are (invariant S6). The text id is also the
+/// rule's catalog id, so the Guard can check that a tool operation belongs to the rule asking.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum SystemArea {
+    /// The component store (WinSxS).
+    ComponentStore,
+    /// The component store, including making installed updates permanent.
+    ComponentStoreResetBase,
+    /// Old copies of drivers in the driver store.
+    DriverStore,
+    /// System Restore points.
+    RestorePoints,
+    /// The hibernation file.
+    Hibernation,
+    /// Space Windows reserves for updates.
+    ReservedStorage,
+    /// Windows Installer files that no program refers to (report only in M5).
+    InstallerOrphans,
+    /// `Windows.old` and the other upgrade leftovers (report only in M5).
+    WindowsOld,
+    /// The installer package cache (report only, always).
+    PackageCache,
+    /// The paging file (report only, always).
+    Pagefile,
+    /// The Delivery Optimization cache (files other PCs may fetch updates from).
+    DeliveryOptimization,
+}
+
+impl SystemArea {
+    /// Every area, for exhaustive tests.
+    pub const ALL: [SystemArea; 11] = [
+        SystemArea::ComponentStore,
+        SystemArea::ComponentStoreResetBase,
+        SystemArea::DriverStore,
+        SystemArea::RestorePoints,
+        SystemArea::Hibernation,
+        SystemArea::ReservedStorage,
+        SystemArea::InstallerOrphans,
+        SystemArea::WindowsOld,
+        SystemArea::PackageCache,
+        SystemArea::Pagefile,
+        SystemArea::DeliveryOptimization,
+    ];
+
+    /// The area's id as written in the catalog, which is also its rule id.
+    #[must_use]
+    pub fn rule_id(self) -> &'static str {
+        match self {
+            SystemArea::ComponentStore => "system.component-store",
+            SystemArea::ComponentStoreResetBase => "system.component-store-resetbase",
+            SystemArea::DriverStore => "system.driver-store",
+            SystemArea::RestorePoints => "system.restore-points",
+            SystemArea::Hibernation => "system.hibernation",
+            SystemArea::ReservedStorage => "system.reserved-storage",
+            SystemArea::InstallerOrphans => "system.installer-orphans",
+            SystemArea::WindowsOld => "system.windows-old",
+            SystemArea::PackageCache => "system.package-cache-report",
+            SystemArea::Pagefile => "system.pagefile-report",
+            SystemArea::DeliveryOptimization => "windows.delivery-optimization",
+        }
+    }
+
+    /// Looks a catalog id up. Unknown ids are `None`, never a guess.
+    #[must_use]
+    pub fn parse(text: &str) -> Option<SystemArea> {
+        SystemArea::ALL.into_iter().find(|a| a.rule_id() == text)
+    }
+
+    /// True for areas that only report and take no action in this version (docs/CATALOG.md 2.8,
+    /// decision D22). Reserved storage is included: turning it off is not available yet.
+    #[must_use]
+    pub fn report_only(self) -> bool {
+        matches!(
+            self,
+            SystemArea::InstallerOrphans
+                | SystemArea::WindowsOld
+                | SystemArea::PackageCache
+                | SystemArea::Pagefile
+                | SystemArea::ReservedStorage
+        )
+    }
+}
+
 /// Stable id of a catalog rule, such as `browser.chrome-cache`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct RuleId(String);

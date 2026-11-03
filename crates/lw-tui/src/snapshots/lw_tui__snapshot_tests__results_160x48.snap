@@ -9,7 +9,7 @@ expression: render(&d.app)
 │ 3 History  ││It sits in a hidden .leanwin folder on the same drive. Free it in History (3), Undo store tab: x frees chosen items, f frees all.               │
 │ 4 Settings ││Session 20261030T120105Z-777                                                                                                                    │
 │ 5 Analyze  ││                                                                                                                                                │
-│            ││Temporary files                 690 removed, 12 left alone                                                                                      │
+│ 6 System   ││Temporary files                 690 removed, 12 left alone                                                                                      │
 │            ││    12 left alone: in use by a program                                                                                                          │
 │            ││Crash dumps                     10 moved to the undo store                                                                                      │
 │            ││                                                                                                                                                │

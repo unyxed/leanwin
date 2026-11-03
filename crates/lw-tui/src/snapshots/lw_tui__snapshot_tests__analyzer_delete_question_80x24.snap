@@ -1,5 +1,6 @@
 ---
 source: crates/lw-tui/src/snapshot_tests.rs
+assertion_line: 661
 expression: render(&d.app)
 ---
  LeanWin Analyzer: where the space went
@@ -8,7 +9,8 @@ expression: render(&d.app)
 │ 2 Clean    │use
 │ 3 History  │2.0 GiB of that needs administrator rights to see (file table,
 │ 4 Settings │shadow copies, other users' folders).
-│>5 A┌ Move this to the undo store? ──────────────────────────────────────┐────┐
+│>5 Analyze  │┌ C:\Users\testuser ─────────────────────────────────────────────┐
+│ 6 S┌ Move this to the undo store? ──────────────────────────────────────┐    │
 │    │2 files in C:\Users\testuser\Videos                                 │    │
 │    │They take 3.0 GiB on disk.                                          │    │
 │    │                                                                    │    │
@@ -17,7 +19,6 @@ expression: render(&d.app)
 │    │Empty folders stay where they are.                                  │    │
 │    │                                                                    │    │
 │    │y move them    n keep them                                          │    │
-│    │                                                                    │    │
 │    └────────────────────────────────────────────────────────────────────┘    │
 │            ││                                                                │
 │            ││                                                                │
@@ -37,8 +38,8 @@ CBBBBBBBBBBBBCBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
 CBBBBBBBBBBBBCBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
 CBBBBBBBBBBBBCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCBBBB
 CBBBBBBBBBBBBCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
-CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACCCCC
-CBBBBABBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBADDDDC
+CAAAAAAAAAAAACCAAAAAAAAAAAAAAAAAAACCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC
+CBBBBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADDDDC
 CBBBBABBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBABBBBC
 CBBBBABBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBABBBBC
 CBBBBABBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBABBBBC

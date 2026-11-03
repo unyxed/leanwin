@@ -68,6 +68,22 @@ pub fn set_mode(
     Ok(env.settings.with_mode(rule, mode)?)
 }
 
+/// The settings with the opt-in for an unverified Windows storage cleanup switched on or off
+/// (decision D22). Only the cleanups that may act can be opted in to. Nothing is saved.
+pub fn set_unverified_optin(
+    catalog: &Catalog,
+    env: &Environment,
+    rule_id: &str,
+    on: bool,
+) -> Result<Settings, SettingsError> {
+    let rule = catalog
+        .rules()
+        .iter()
+        .find(|r| r.id.as_str() == rule_id)
+        .ok_or_else(|| SettingsError::UnknownRule(rule_id.to_string()))?;
+    Ok(env.settings.with_unverified_optin(rule, on)?)
+}
+
 /// The settings with a new keep time for the undo store. Nothing is saved.
 pub fn set_quarantine_days(env: &Environment, days: u32) -> Result<Settings, SettingsError> {
     Ok(env.settings.with_quarantine_days(days)?)

@@ -9,7 +9,7 @@ expression: render(&d.app)
 │ 3 History  │┌ C:\ ─────────────────────────────────────────────────────────────────────────────────────────────────────┐┌ About this ────────────────────────┐
 │ 4 Settings ││ #####-----  55%    3.4 GiB        4  [P] Users\                                                          ││Windows                             │
 │>5 Analyze  ││ ###-------  32%    2.0 GiB        1  [P] pagefile.sys                                                    ││C:\Windows                          │
-│            ││ ----------   9%  620.0 MiB        2  [P] Windows\                                                        ││                                    │
+│ 6 System   ││ ----------   9%  620.0 MiB        2  [P] Windows\                                                        ││                                    │
 │            ││ ----------   1%   90.0 MiB        1  [P] Program Files\                                                  ││On disk: 620.0 MiB                  │
 │            ││                                                                                                          ││Size: 620.0 MiB                     │
 │            ││                                                                                                          ││Files inside: 2                     │

@@ -53,7 +53,9 @@ impl Claim {
             roots: rule
                 .roots
                 .iter()
-                .map(|r| canonicalize(&tokens.expand(r).unwrap()).unwrap())
+                // Folders only administrators may look at cannot be resolved here; those rules
+                // are disabled and have no seeds, so they claim nothing in this test.
+                .filter_map(|r| canonicalize(&tokens.expand(r).unwrap()).ok())
                 .collect(),
             include: Patterns::new(&rule.include).unwrap(),
             exclude: Patterns::new(&rule.exclude).unwrap(),

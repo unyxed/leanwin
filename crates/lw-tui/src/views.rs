@@ -18,6 +18,7 @@ use crate::strings as s;
 use crate::theme::tier_badge;
 
 mod analyzer;
+mod system;
 
 const SIDEBAR_WIDTH: u16 = 14;
 const DETAIL_WIDTH: u16 = 38;
@@ -52,6 +53,7 @@ pub fn draw(app: &App, frame: &mut Frame) {
         Screen::History => draw_history(app, frame, main),
         Screen::Settings => draw_settings(app, frame, main),
         Screen::Analyzer => analyzer::draw_analyzer(app, frame, main),
+        Screen::System => system::draw_system(app, frame, main),
     }
     draw_footer(app, frame, footer);
     if let Some(overlay) = &app.overlay {
@@ -83,6 +85,7 @@ fn title_of(screen: Screen) -> &'static str {
         Screen::History => "History and undo store",
         Screen::Settings => "Settings",
         Screen::Analyzer => "Analyzer: where the space went",
+        Screen::System => "System: Windows storage",
     }
 }
 
@@ -131,6 +134,7 @@ fn draw_sidebar(app: &App, frame: &mut Frame, area: Rect) {
             Screen::Clean => s::SIDEBAR_CLEAN,
             Screen::History => s::SIDEBAR_HISTORY,
             Screen::Analyzer => s::SIDEBAR_ANALYZE,
+            Screen::System => s::SIDEBAR_SYSTEM,
             _ => s::SIDEBAR_SETTINGS,
         };
         let marker = if *screen == active { ">" } else { " " };
@@ -162,6 +166,7 @@ fn hints_for(app: &App) -> &'static str {
             "Enter clean safe  a analyze  r rescan  h history  v undo store  f free  q quit"
         }
         Screen::Analyzer => analyzer::hints(app),
+        Screen::System => system::hints(app),
         Screen::Clean => {
             "Space tick  a all  n none  c plan  m mode  R remember  Enter about  / filter  ? help"
         }
@@ -954,6 +959,8 @@ fn draw_history(app: &App, frame: &mut Frame, main: Rect) {
                     "interrupted"
                 } else if x.refused + x.failed > 0 {
                     "partly done"
+                } else if x.windows_changes > 0 {
+                    "Windows cleanup done"
                 } else {
                     "done"
                 };
@@ -1036,17 +1043,26 @@ fn draw_settings(app: &App, frame: &mut Frame, main: Rect) {
         lines.push(match row {
             SettingsRow::Rule(i) => {
                 let r = &overview.rules[*i];
-                let modes: Vec<String> = r
-                    .allowed
-                    .iter()
-                    .map(|m| {
-                        if *m == r.mode {
-                            format!("[{}]", s::mode_word(*m))
-                        } else {
-                            s::mode_word(*m).to_string()
-                        }
-                    })
-                    .collect();
+                let modes: Vec<String> = if r.can_opt_in {
+                    // Shipped off because it is not yet verified on a real PC; `m` switches it
+                    // on (after a question) or off again.
+                    vec![if r.opted_in {
+                        "[on: asks first]".to_string()
+                    } else {
+                        "[off]  m: switch on (not yet verified)".to_string()
+                    }]
+                } else {
+                    r.allowed
+                        .iter()
+                        .map(|m| {
+                            if *m == r.mode {
+                                format!("[{}]", s::mode_word(*m))
+                            } else {
+                                s::mode_word(*m).to_string()
+                            }
+                        })
+                        .collect()
+                };
                 Line::from(vec![
                     Span::raw(" "),
                     Span::styled(tier_badge(r.tier), app.theme.tier(r.tier)),
@@ -1124,6 +1140,45 @@ fn centered(area: Rect, width: u16, height: u16) -> Rect {
     )
 }
 
+/// How many screen rows a line needs when wrapped at `width` columns (greedy, by words, like the
+/// `Paragraph` wrap that draws it). An empty line is one row.
+fn wrapped_rows(text: &str, width: usize) -> usize {
+    let width = width.max(1);
+    let mut rows = 1;
+    let mut used = 0;
+    for word in text.split(' ') {
+        let len = word.chars().count();
+        if used == 0 {
+            used = len;
+        } else if used + 1 + len <= width {
+            used += 1 + len;
+        } else {
+            rows += 1;
+            used = len;
+        }
+        // A word longer than a row is broken across rows.
+        while used > width {
+            rows += 1;
+            used -= width;
+        }
+    }
+    rows
+}
+
+/// The height a popup of `width` columns needs to show all of `lines` (borders included), so
+/// wrapped text never pushes the last line, the one that says how to answer, out of the box.
+fn popup_height(lines: &[Line<'_>], width: u16) -> u16 {
+    let inner = usize::from(width.saturating_sub(2));
+    let rows: usize = lines
+        .iter()
+        .map(|l| {
+            let text: String = l.spans.iter().map(|sp| sp.content.as_ref()).collect();
+            wrapped_rows(&text, inner)
+        })
+        .sum();
+    u16::try_from(rows + 2).unwrap_or(u16::MAX)
+}
+
 fn draw_overlay(app: &App, frame: &mut Frame, area: Rect, overlay: &Overlay) {
     match overlay {
         Overlay::Help => {
@@ -1132,10 +1187,11 @@ fn draw_overlay(app: &App, frame: &mut Frame, area: Rect, overlay: &Overlay) {
             lines.extend(s::HELP_GLOSSARY.iter().map(|l| Line::from(*l)));
             lines.push(Line::from(""));
             lines.push(Line::styled("Esc closes this.", app.theme.dim()));
+            let width = 76.min(area.width.saturating_sub(2));
             show(
                 app,
                 frame,
-                centered(area, 76, u16::try_from(lines.len() + 2).unwrap_or(20)),
+                centered(area, width, popup_height(&lines, width)),
                 s::HELP_TITLE,
                 lines,
             );
@@ -1144,20 +1200,31 @@ fn draw_overlay(app: &App, frame: &mut Frame, area: Rect, overlay: &Overlay) {
             let mut lines: Vec<Line<'_>> = body.iter().cloned().map(Line::from).collect();
             lines.push(Line::from(""));
             lines.push(Line::styled("Esc closes this.", app.theme.dim()));
+            let width = 76.min(area.width.saturating_sub(2));
             show(
                 app,
                 frame,
-                centered(area, 76, u16::try_from(lines.len() + 2).unwrap_or(20)),
+                centered(area, width, popup_height(&lines, width)),
                 title,
                 lines,
             );
         }
         Overlay::Confirm(Confirm { title, body, .. }) => {
-            let lines: Vec<Line<'_>> = body.iter().cloned().map(Line::from).collect();
+            let mut lines: Vec<Line<'_>> = body.iter().cloned().map(Line::from).collect();
+            // Every question says how to answer it. Most spell out their own "y ... n ..." line;
+            // one that does not gets the standard line, so no question can leave you stuck.
+            if !body.iter().any(|l| l.starts_with("y ")) {
+                lines.push(Line::from(""));
+                lines.push(Line::styled(
+                    s::CONFIRM_HINT,
+                    app.theme.accent().add_modifier(Modifier::BOLD),
+                ));
+            }
+            let width = 70.min(area.width.saturating_sub(2));
             show(
                 app,
                 frame,
-                centered(area, 70, u16::try_from(lines.len() + 4).unwrap_or(12)),
+                centered(area, width, popup_height(&lines, width)),
                 title,
                 lines,
             );

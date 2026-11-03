@@ -332,7 +332,7 @@ impl ProtectedList {
             .map(|n| {
                 Ok(carve(
                     Region::Subtree(b_child(pd, &["Microsoft", "Windows", "WER", n])?),
-                    &[RuleSel::Id("windows.wer")],
+                    &[RuleSel::Id("windows.wer-machine")],
                 ))
             })
             .collect::<Result<Vec<_>, CanonError>>()?;

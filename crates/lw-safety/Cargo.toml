@@ -13,6 +13,12 @@ lw-win = { workspace = true }
 # the case-insensitive matching NTFS needs; writing our own matcher in the safety crate would be riskier.
 globset = "0.4"
 
+# Lets another crate's own tests make a tool approval without a real machine (the Guard refuses
+# tools in every debug build). Only ever a dev-dependency feature: `cargo xtask check` fails the
+# build if a normal dependency turns it on.
+[features]
+test-support = []
+
 [lints]
 workspace = true
 

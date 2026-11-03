@@ -13,7 +13,8 @@ use std::time::{Duration, Instant};
 
 use lw_safety::{
     Action, ActionKind, Authorized, CanonicalPath, GuardContext, ItemIdentity, Refusal, Requester,
-    TargetFacts, Usage, authorize, authorize_quarantine_destination, canonicalize,
+    RestorePointStatus, TargetFacts, Usage, authorize, authorize_quarantine_destination,
+    canonicalize,
 };
 use lw_win::WinError;
 use lw_win::fs::Handle;
@@ -45,6 +46,17 @@ pub enum Done {
     },
     /// An expired item was removed from the undo store for good.
     Purged,
+    /// A restore point was made.
+    RestorePointMade,
+    /// An official Windows tool ran and finished its work.
+    ToolRan {
+        /// The tool's exit code (0, or 3010 when a restart is needed).
+        exit_code: i32,
+        /// Windows asked for a restart.
+        reboot_needed: bool,
+        /// The start of what the tool printed.
+        output: String,
+    },
 }
 
 /// The result of one action. Every variant is journaled.
@@ -59,6 +71,13 @@ pub enum Outcome {
     Refused(Refusal),
     /// Windows reported an unexpected error.
     Failed(WinError),
+    /// An official Windows tool could not be started, or ended with an error code.
+    ToolFailed {
+        /// The exit code, or `None` when the tool could not be started.
+        exit_code: Option<i32>,
+        /// The start of what the tool printed (or why it could not be started).
+        output: String,
+    },
 }
 
 impl Outcome {
@@ -69,7 +88,7 @@ impl Outcome {
             Outcome::Done(_) => "ok",
             Outcome::Skipped(_) => "skipped",
             Outcome::Refused(_) => "refused",
-            Outcome::Failed(_) => "failed",
+            Outcome::Failed(_) | Outcome::ToolFailed { .. } => "failed",
         }
     }
 
@@ -82,6 +101,22 @@ impl Outcome {
             Outcome::Done(Done::Quarantined { .. }) => "quarantined".to_string(),
             Outcome::Done(Done::Restored { .. }) => "restored".to_string(),
             Outcome::Done(Done::Purged) => "purged".to_string(),
+            Outcome::Done(Done::RestorePointMade) => "restore_point_made".to_string(),
+            Outcome::Done(Done::ToolRan {
+                reboot_needed: false,
+                ..
+            }) => "tool_ran".to_string(),
+            Outcome::Done(Done::ToolRan {
+                reboot_needed: true,
+                ..
+            }) => "tool_ran_reboot_needed".to_string(),
+            Outcome::ToolFailed {
+                exit_code: Some(code),
+                ..
+            } => format!("tool_failed:{code}"),
+            Outcome::ToolFailed {
+                exit_code: None, ..
+            } => "tool_not_started".to_string(),
             Outcome::Skipped(code) => (*code).to_string(),
             Outcome::Refused(refusal) => refusal.code().to_string(),
             Outcome::Failed(error) => {
@@ -100,6 +135,9 @@ pub struct Executor<'a> {
     pub(crate) quarantine: QuarantineRoots,
     session: String,
     next_item: u64,
+    /// Whether a restore point exists for this run (S12). Only the Executor's own restore-point
+    /// steps change it; no caller can state it.
+    pub(crate) restore: RestorePointStatus,
 }
 
 /// Where a quarantined item will go.
@@ -127,6 +165,29 @@ impl<'a> Executor<'a> {
             quarantine,
             session: session.to_string(),
             next_item: 1,
+            restore: RestorePointStatus::NotDone,
+        })
+    }
+
+    /// Starts a session for another user's profile: the administrator copy of LeanWin, which
+    /// must write its journal where that user's History and start-up recovery look. The journal
+    /// folder must lie inside `profile`, and no link on the way is followed (see
+    /// [`Journal::create_in_profile`]).
+    pub fn new_for_profile(
+        ctx: &'a GuardContext,
+        profile: &std::path::Path,
+        journal_dir: &std::path::Path,
+        quarantine: QuarantineRoots,
+        session: &str,
+    ) -> io::Result<Executor<'a>> {
+        Ok(Executor {
+            ctx,
+            usage: Usage::default(),
+            journal: Journal::create_in_profile(profile, journal_dir, session)?,
+            quarantine,
+            session: session.to_string(),
+            next_item: 1,
+            restore: RestorePointStatus::NotDone,
         })
     }
 
@@ -207,6 +268,9 @@ impl<'a> Executor<'a> {
                 Some(destination.display().to_string())
             }
             Outcome::Failed(error) => Some(error.to_string()),
+            Outcome::Done(Done::ToolRan { output, .. }) | Outcome::ToolFailed { output, .. } => {
+                Some(output.clone())
+            }
             _ => None,
         };
         self.journal

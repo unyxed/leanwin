@@ -9,7 +9,7 @@ expression: render(&d.app)
 │ 3 History  │┌ C:\ ─────────────────────────────────────────────────────────────────────────────────────────────────────┐┌ About this ────────────────────────┐
 │ 4 Settings ││>Users                                                     pagefile.sys                                   ││Users                               │
 │>5 Analyze  ││3.4 GiB                                                    2.0 GiB                                        ││C:\Users                            │
-│            ││                                                                                                          ││                                    │
+│ 6 System   ││                                                                                                          ││                                    │
 │            ││                                                                                                          ││On disk: 3.4 GiB                    │
 │            ││                                                                                                          ││Size: 3.4 GiB                       │
 │            ││                                                                                                          ││Files inside: 4                     │

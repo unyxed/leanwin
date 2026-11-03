@@ -19,7 +19,7 @@ use std::time::{Duration, Instant};
 use anyhow::{Context, Result, bail};
 use serde_json::Value;
 
-const TIMEOUT: Duration = Duration::from_mins(20);
+const TIMEOUT: Duration = Duration::from_mins(90);
 const POLL: Duration = Duration::from_secs(2);
 /// File name of the rendered config under `target/`. Must end in `.wsb` (see module docs).
 const GENERATED_CONFIG: &str = "e2e.generated.wsb";
@@ -53,8 +53,16 @@ pub fn run(root: &Path) -> Result<ExitCode> {
     )
     .context("could not copy leanwin.exe")?;
     copy_dir(&root.join("tools").join("sandbox"), &dist)?;
-    let tests = build_test_programs(root, &dist)?;
-    println!("== {} test programs go into the sandbox ==", tests.len());
+    // For the first attempts at the system cleanup scenarios only: skip everything else (the test
+    // programs, hashing, the older end-to-end sections). The full run is what counts as evidence.
+    let m5_only = std::env::var_os("LEANWIN_SANDBOX_M5_ONLY").is_some();
+    if m5_only {
+        println!("== M5 scenarios only (LEANWIN_SANDBOX_M5_ONLY is set) ==");
+        fs::write(dist.join("m5-only"), "")?;
+    } else {
+        let tests = build_test_programs(root, &dist)?;
+        println!("== {} test programs go into the sandbox ==", tests.len());
+    }
 
     let config = render_template(
         &fs::read_to_string(root.join("tools/sandbox/e2e.wsb.template"))
@@ -77,7 +85,7 @@ pub fn run(root: &Path) -> Result<ExitCode> {
     let started = Instant::now();
     while !done.exists() {
         if started.elapsed() > TIMEOUT {
-            bail!("no result after 20 minutes. Close the Windows Sandbox window and try again.");
+            bail!("no result after 90 minutes. Close the Windows Sandbox window and try again.");
         }
         std::thread::sleep(POLL);
     }

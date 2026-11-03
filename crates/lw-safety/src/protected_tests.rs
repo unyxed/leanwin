@@ -433,7 +433,17 @@ fn carve_out_installer_orphans_top_level_msi_and_msp_only() {
 #[test]
 fn carve_out_program_data_cache_folders() {
     let list = list();
-    let wer = rule("windows.wer");
+    // The machine-wide folders belong to their own administrator rule (D23); the per-user rule
+    // `windows.wer` has no business under ProgramData and is refused there.
+    let wer = rule("windows.wer-machine");
+    let per_user = rule("windows.wer");
+    for sub in ["ReportArchive", "ReportQueue", "Temp"] {
+        let path = format!("C:\\ProgramData\\Microsoft\\Windows\\WER\\{sub}\\r1\\x.wer");
+        assert!(
+            list.check(&p(&path), Origin::Rule(&per_user)).is_err(),
+            "{path}"
+        );
+    }
     for sub in ["ReportArchive", "ReportQueue", "Temp"] {
         let path = format!("C:\\ProgramData\\Microsoft\\Windows\\WER\\{sub}\\r1\\x.wer");
         assert!(list.check(&p(&path), Origin::Rule(&wer)).is_ok(), "{path}");

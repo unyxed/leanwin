@@ -9,7 +9,7 @@ expression: render(&d.app)
 │ 3 History  │┌ Space by kind of file ───────────────────────────────────────────────────────────────────────────────────┐
 │ 4 Settings ││ #####-----  55%    3.4 GiB  Video (2 files)                                                              │
 │>5 Analyze  ││ ####------  43%    2.7 GiB  Programs (3 files)                                                           │
-│            ││ ----------   0%   20.0 MiB  Data and logs (1 files)                                                      │
+│ 6 System   ││ ----------   0%   20.0 MiB  Data and logs (1 files)                                                      │
 │            ││ ----------   0%    8.0 MiB  Documents (2 files)                                                          │
 │            ││                                                                                                          │
 │            ││                                                                                                          │

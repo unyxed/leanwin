@@ -1,0 +1,14 @@
+vssadmin 1.1 - Volume Shadow Copy Service administrative command-line tool
+(C) Copyright 2001-2013 Microsoft Corp.
+
+Contents of shadow copy set ID: {00000001-0000-0000-0000-000000000000}
+   Contained 1 shadow copies at creation time: 11/1/2026 11:47:10 PM
+      Shadow Copy ID: {00000002-0000-0000-0000-000000000000}
+         Original Volume: (C:)\\?\Volume{00000003-0000-0000-0000-000000000000}\
+         Shadow Copy Volume: \\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy1
+         Originating Machine: ???
+         Service Machine: ???
+         Provider: 'Microsoft Software Shadow Copy provider 1.0'
+         Type: ClientAccessibleWriters
+         Attributes: Persistent, Client-accessible, No auto release, Differential, Auto recovered
+

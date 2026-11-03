@@ -67,6 +67,12 @@ fn session_line(s: &SessionSummary) -> String {
     if s.restored > 0 {
         parts.push(format!("{} restored", s.restored));
     }
+    if s.windows_changes > 0 {
+        parts.push(format!("{} Windows cleanup(s) done", s.windows_changes));
+    }
+    if s.restore_points > 0 {
+        parts.push(format!("{} restore point(s) made", s.restore_points));
+    }
     if s.purged > 0 {
         parts.push(format!("{} emptied from the undo store", s.purged));
     }

@@ -20,7 +20,8 @@ pub struct Recovered {
     pub seq: u64,
     /// The action that was in flight.
     pub action: String,
-    /// `not_started`, `completed` or `needs_attention`.
+    /// `not_started`, `completed` or `needs_attention`, or `tool_may_not_have_finished` for a
+    /// tool run or restore point (reported only; nothing is written for it).
     pub verdict: &'static str,
 }
 
@@ -31,6 +32,36 @@ pub fn recover(journal_path: &Path) -> io::Result<Vec<Recovered>> {
     let open = unfinished(&records);
     if open.is_empty() {
         return Ok(Vec::new());
+    }
+    // A tool run or a restore point may belong to an administrator copy that is still working
+    // (a long cleanup, a closed window). It owns that journal, so nothing is written to it, and
+    // nothing is done about what it started: the verdict is only reported.
+    let is_tool = |action: &str| matches!(action, "run_tool" | "restore_point");
+    let action_of = |seq: u64| {
+        records
+            .iter()
+            .find(|r| r["t"] == "intent" && r["seq"].as_u64() == Some(seq))
+            .and_then(|r| r["d"]["action"].as_str())
+            .unwrap_or("unknown")
+            .to_string()
+    };
+    if open.iter().any(|seq| is_tool(&action_of(*seq))) {
+        return Ok(open
+            .into_iter()
+            .map(|seq| {
+                let action = action_of(seq);
+                let verdict = if is_tool(&action) {
+                    "tool_may_not_have_finished"
+                } else {
+                    "needs_attention"
+                };
+                Recovered {
+                    seq,
+                    action,
+                    verdict,
+                }
+            })
+            .collect());
     }
     let mut journal = Journal::reopen(journal_path)?;
     let mut found = Vec::new();
@@ -112,6 +143,44 @@ mod tests {
         assert_eq!(classify("quarantine", &started), "not_started");
         let done = json!({"path": "C:\\no\\a-leanwin-it", "destination": "C:\\Windows"});
         assert_eq!(classify("restore", &done), "completed");
+    }
+
+    /// A journal with one unfinished intent of the given action, made the way the Executor does.
+    fn journal_with_open(action: &str) -> (tempfile::TempDir, std::path::PathBuf) {
+        let dir = tempfile::Builder::new()
+            .prefix("leanwin-it-")
+            .tempdir()
+            .unwrap();
+        let mut j = Journal::create(dir.path(), "s1").unwrap();
+        j.intent(&json!({"action": action, "requester": "system.component-store"}))
+            .unwrap();
+        let path = j.path().to_path_buf();
+        (dir, path)
+    }
+
+    #[test]
+    fn an_unfinished_tool_or_restore_point_is_reported_but_never_written_to() {
+        // The administrator copy may still be running (a long cleanup, a closed window), and it
+        // owns that journal: recovery must not append to it, act on it, or fail because of it.
+        for action in ["run_tool", "restore_point"] {
+            let (_dir, path) = journal_with_open(action);
+            let before = std::fs::read(&path).unwrap();
+            let found = recover(&path).unwrap();
+            assert_eq!(found.len(), 1, "{action}");
+            assert_eq!(found[0].verdict, "tool_may_not_have_finished");
+            assert_eq!(found[0].action, action);
+            assert_eq!(std::fs::read(&path).unwrap(), before, "{action}");
+            // And every time it is asked, the same.
+            assert_eq!(recover(&path).unwrap().len(), 1);
+        }
+    }
+
+    #[test]
+    fn a_finished_tool_journal_needs_no_recovery() {
+        let (_dir, path) = journal_with_open("run_tool");
+        let mut j = Journal::reopen(&path).unwrap();
+        j.result(1, "ok", "tool_ran", None).unwrap();
+        assert_eq!(recover(&path).unwrap(), Vec::new());
     }
 
     #[test]

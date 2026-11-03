@@ -15,28 +15,28 @@
     },
     {
       "id": "dism",
-      "when": "\\bdism(\\.exe)?\\b",
+      "when": "(?<![\\w.-])dism(?:\\.exe)?(?=$|[\\s\"'`;|&)/])",
       "block": ".",
       "unless": "^(?!.*/(StartComponentCleanup|ResetBase|Set-|Remove-|Add-|Enable-|Disable-|Apply-|RestoreHealth|Revert|Cleanup-Mountpoints|Commit|Unmount|Mount)).*/(AnalyzeComponentStore|Get-[A-Za-z]+|\\?)",
       "reason": "Only read-only DISM queries (/AnalyzeComponentStore, /Get-*) are allowed on the host."
     },
     {
       "id": "pnputil",
-      "when": "\\bpnputil(\\.exe)?\\b",
+      "when": "(?<![\\w.-])pnputil(?:\\.exe)?(?=$|[\\s\"'`;|&)/])",
       "block": ".",
       "unless": "^(?!.*/(delete|add|install|remove|disable|enable|restart|scan|export)).*/enum-",
       "reason": "Only `pnputil /enum-*` is allowed on the host."
     },
     {
       "id": "vssadmin",
-      "when": "\\bvssadmin(\\.exe)?\\b",
+      "when": "(?<![\\w.-])vssadmin(?:\\.exe)?(?=$|[\\s\"'`;|&)/])",
       "block": ".",
       "unless": "^(?!.*\\b(delete|resize|create|add|revert)\\b).*\\blist\\b",
       "reason": "Only `vssadmin list ...` is allowed on the host."
     },
     {
       "id": "powercfg",
-      "when": "\\bpowercfg(\\.exe)?\\b",
+      "when": "(?<![\\w.-])powercfg(?:\\.exe)?(?=$|[\\s\"'`;|&)/])",
       "block": ".",
       "unless": "^(?!.*(/|-)(h|hibernate|change|x|setactive|s|import|delete|d|duplicatescheme|setacvalueindex|setdcvalueindex)\\b).*(/|-)(a|availablesleepstates|q|query|l|list|getactivescheme)\\b",
       "reason": "Only read-only powercfg queries (/a, /q, /l, /getactivescheme) are allowed on the host."
@@ -47,6 +47,13 @@
       "block": "\\btakeown(\\.exe)?\\b|\\bicacls(\\.exe)?\\b[^;&|]*/(grant|deny|remove|reset|setowner|restore|setintegritylevel|inheritance)|\\bcipher(\\.exe)?\\b[^;&|]*/w|\\bformat(\\.com)?\\s+[a-z]:|\\bdiskpart\\b|\\bbcdedit\\b(?![^;&|]*/enum)|\\bsfc(\\.exe)?\\b|\\bchkdsk\\b[^;&|]*/(f|r|x)|\\bcleanmgr\\b|Delete-DeliveryOptimizationCache|Clear-RecycleBin|\\bschtasks(\\.exe)?\\s+/(create|delete|change|run|end)|(Register|Unregister|Set|Enable|Disable|Start)-ScheduledTask|Checkpoint-Computer|Enable-ComputerRestore|Disable-ComputerRestore|\\breg(\\.exe)?\\s+(add|delete|import|restore|load|unload|copy)\\b|(Remove|New|Set|Rename|Clear)-ItemProperty|Remove-AppxPackage|Remove-AppxProvisionedPackage|(Stop|Set|Remove|Suspend|Restart)-Service|\\bsc(\\.exe)?\\s+(stop|delete|config|create)\\b|\\bnet\\s+stop\\b|Optimize-VHD|\\bwsl(\\.exe)?\\s+--unregister|\\bdocker\\s+(system|image|volume|builder|container)\\s+prune|Stop-Process|\\btaskkill\\b",
       "unless": null,
       "reason": "This command changes Windows system state. It must never run on the owner's PC during development. Test it in `cargo xtask sandbox`."
+    },
+    {
+      "id": "leanwin-elevated",
+      "when": "\\b(leanwin(\\.exe)?|cargo\\s+run)\\b",
+      "block": "(\\bleanwin(\\.exe)?[\"']?\\s+elevated\\b)|(--\\s+elevated\\b)|(-ArgumentList[^;&|]*\\belevated\\b)",
+      "unless": null,
+      "reason": "The administrator copy of LeanWin runs real system cleanups and never runs on the owner's PC from here. Test it with confined tests or `cargo xtask sandbox`."
     }
   ],
   "delete_verbs": "(^|[\\s;&|(])(rm|rmdir|rd|del|erase|ri|Remove-Item|Move-Item|mv|move|Clear-Content|Set-Content|Out-File)(?=\\s|$)",

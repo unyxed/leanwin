@@ -9,7 +9,7 @@ expression: render(&d.app)
 │ 3 History  ││Moved to the undo store, back for 7 days: 3.0 MiB               │
 │ 4 Settings │└────────────────────────────────────────────────────────────────┘
 │ 5 Analyze  │┌ Rules ─────────────────────────────────────────────────────────┐
-│            ││[safe] Temporary files            714  331.0 MiB  deleted       │
+│ 6 System   ││[safe] Temporary files            714  331.0 MiB  deleted       │
 │            ││[safe] NVIDIA shader cache        184    3.4 GiB  deleted       │
 │            ││[mod ] Crash dumps                 10    3.0 MiB  undo store, 7d│
 │            ││                                                                │

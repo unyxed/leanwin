@@ -351,7 +351,103 @@ fn a_system_rule_needs_admin() {
         .replace("max_mode = \"auto\"", "max_mode = \"ask\"")
         .replace("auto_threshold_mb = 500", "admin = false");
     assert_refused(&text, "needs admin = true");
-    assert!(parse_one(&text.replace("admin = false", "admin = true")).is_ok());
+}
+
+/// A complete `system` rule, for the tests below.
+fn system_rule(extra: &str) -> String {
+    format!(
+        r#"
+[[rule]]
+id = "system.component-store"
+name = "Component store"
+group = "Windows system storage"
+tier = "system"
+default_mode = "off"
+max_mode = "ask"
+admin = true
+kind = "system"
+system = "system.component-store"
+enabled = false
+verified = false
+note = "off until proven"
+{extra}
+[rule.explain]
+what = "Old Windows components."
+effect = "They are removed."
+returns = "Windows keeps what it needs."
+"#
+    )
+}
+
+#[test]
+fn a_complete_system_rule_is_accepted() {
+    let catalog = parse_one(&system_rule("")).unwrap();
+    let rule = &catalog.rules()[0];
+    assert_eq!(rule.kind, Kind::System(lw_core::SystemArea::ComponentStore));
+    assert_eq!(rule.roots.len(), 0);
+}
+
+#[test]
+fn a_file_or_tool_rule_cannot_have_the_system_tier() {
+    // The Guard refuses file actions at that tier (S6), so such a rule could never run.
+    let text = broken("tier = \"safe\"", "tier = \"system\"")
+        .replace("max_mode = \"auto\"", "max_mode = \"ask\"")
+        .replace("auto_threshold_mb = 500", "admin = true");
+    assert_refused(&text, "only for `system` rules");
+}
+
+#[test]
+fn a_system_rule_names_a_known_area_that_matches_its_id() {
+    assert_refused(
+        &system_rule("").replace(
+            "system = \"system.component-store\"",
+            "system = \"system.bogus\"",
+        ),
+        "not on the fixed list",
+    );
+    assert_refused(
+        &system_rule("").replace(
+            "id = \"system.component-store\"",
+            "id = \"system.hibernation\"",
+        ),
+        "must be its area",
+    );
+    assert_refused(
+        &system_rule("").replace(
+            "kind = \"system\"\n",
+            "kind = \"system\"\nroots = ['%SYSTEMROOT%']\n",
+        ),
+        "names no roots or tool",
+    );
+    assert_refused(
+        &system_rule("").replace("system = \"system.component-store\"\n", ""),
+        "must say which area",
+    );
+}
+
+#[test]
+fn a_system_rule_must_have_the_system_tier_and_the_right_ceiling() {
+    assert_refused(
+        &system_rule("").replace("tier = \"system\"", "tier = \"moderate\""),
+        "must have tier \"system\"",
+    );
+    // A report-only area can never be set above off.
+    let report = system_rule("").replace("system.component-store", "system.pagefile-report");
+    assert_refused(&report, "max_mode = \"off\"");
+    assert!(parse_one(&report.replace("max_mode = \"ask\"", "max_mode = \"off\"")).is_ok());
+    // An acting area is capped at ask, never auto.
+    assert_refused(
+        &system_rule("").replace("max_mode = \"ask\"", "max_mode = \"off\""),
+        "max_mode = \"ask\"",
+    );
+}
+
+#[test]
+fn an_unverified_system_rule_must_default_to_off() {
+    assert_refused(
+        &system_rule("").replace("default_mode = \"off\"", "default_mode = \"ask\""),
+        "must default to \"off\"",
+    );
 }
 
 #[test]

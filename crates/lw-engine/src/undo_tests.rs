@@ -222,3 +222,40 @@ fn the_search_for_undo_stores_finds_only_real_folders() {
         assert!(QuarantineRoots::standard_root(drive).is_dir());
     }
 }
+
+#[test]
+fn a_system_cleanup_journal_reads_as_a_session_with_one_that_may_not_have_finished() {
+    // What the administrator copy leaves in the user's journal folder when its window is closed
+    // part-way through: a finished change, a failed one, and one that never got a result.
+    let (root, _c, _e) = setup();
+    root.mkdir("journal").unwrap();
+    let lines = [
+        r#"{"v":1,"seq":1,"t":"intent","d":{"action":"restore_point","description":"x"}}"#,
+        r#"{"v":1,"seq":1,"t":"result","status":"ok","code":"restore_point_made"}"#,
+        r#"{"v":1,"seq":2,"t":"intent","d":{"action":"run_tool","requester":"system.driver-store","tool":"a.exe","args":["x"]}}"#,
+        r#"{"v":1,"seq":2,"t":"result","status":"failed","code":"tool_failed:5"}"#,
+        r#"{"v":1,"seq":4,"t":"intent","d":{"action":"run_tool","requester":"system.hibernation","tool":"c.exe","args":[]}}"#,
+        r#"{"v":1,"seq":4,"t":"result","status":"ok","code":"tool_ran_reboot_needed"}"#,
+        r#"{"v":1,"seq":3,"t":"intent","d":{"action":"run_tool","requester":"system.component-store","tool":"b.exe","args":[]}}"#,
+    ];
+    root.write(
+        "journal/20261102T101500Z-77.jsonl",
+        lines.join("\n").as_bytes(),
+    )
+    .unwrap();
+    let sessions = history(&root.path().join("journal")).unwrap();
+    assert_eq!(sessions.len(), 1);
+    let s = &sessions[0];
+    assert_eq!((s.unfinished, s.failed), (1, 1));
+    // A finished Windows change and the restore point do not make the session look empty.
+    assert_eq!((s.windows_changes, s.restore_points), (1, 1));
+    assert!(s.problem.is_none());
+    assert_eq!(
+        s.rules,
+        [
+            "system.driver-store",
+            "system.hibernation",
+            "system.component-store"
+        ]
+    );
+}

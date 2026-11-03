@@ -9,7 +9,7 @@ expression: render(&d.app)
 │ 3 History  │2.0 GiB of that needs administrator rights to see (file table,
 │ 4 Settings │shadow copies, other users' folders).
 │>5 Analyze  │┌ C:\Users ──────────────────────────────────────────────────────┐
-│            ││>testuser                                                       │
+│ 6 System   ││>testuser                                                       │
 │            ││3.4 GiB                                                         │
 │            ││                                                                │
 │            ││                                                                │

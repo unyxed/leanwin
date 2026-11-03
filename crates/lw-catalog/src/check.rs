@@ -5,7 +5,7 @@
 //! "verified or disabled" rule (CLAUDE.md, hard rule 5) are each enforced by one function below,
 //! and each function collects every problem it finds instead of stopping at the first.
 
-use lw_core::{Mode, RuleId, Tier, ToolId};
+use lw_core::{Mode, RuleId, SystemArea, Tier, ToolId};
 use lw_safety::pattern_problem;
 
 use crate::rule::{Explain, Kind, Rule};
@@ -170,6 +170,27 @@ fn check_kind(raw: &RawRule, out: &mut Vec<String>) -> Option<Kind> {
                 tool.map(Kind::Tool)
             }
         },
+        "system" => match raw.system.as_deref() {
+            None => {
+                out.push("a `system` rule must say which area".to_string());
+                None
+            }
+            Some(name) => {
+                let area = SystemArea::parse(name);
+                if area.is_none() {
+                    out.push(format!(
+                        "system area `{name}` is not on the fixed list (S6)"
+                    ));
+                }
+                if area.is_some_and(|a| a.rule_id() != raw.id) {
+                    out.push(format!("a `system` rule's id must be its area `{name}`"));
+                }
+                if !raw.roots.is_empty() || raw.tool.is_some() {
+                    out.push("a `system` rule names no roots or tool".to_string());
+                }
+                area.map(Kind::System)
+            }
+        },
         other => {
             out.push(format!("kind `{other}` is not supported yet"));
             None
@@ -261,6 +282,43 @@ fn check_status(raw: &RawRule, out: &mut Vec<String>) {
     }
 }
 
+/// The extra rules for the system tier: it exists only for official Windows tools (S6), and an
+/// unproven system rule starts switched off (decision D22).
+fn check_system(
+    raw: &RawRule,
+    tier: Option<Tier>,
+    max_mode: Option<Mode>,
+    kind: Option<Kind>,
+    out: &mut Vec<String>,
+) {
+    match (kind, tier) {
+        (Some(Kind::System(_)), Some(t)) if t != Tier::System => {
+            out.push("a `system` rule must have tier \"system\"".to_string());
+        }
+        (Some(Kind::Paths | Kind::Tool(_)), Some(Tier::System)) => out.push(
+            "tier \"system\" is only for `system` rules; the Guard refuses file actions at that              tier (S6)"
+                .to_string(),
+        ),
+        _ => {}
+    }
+    if let Some(Kind::System(area)) = kind {
+        let wanted = if area.report_only() {
+            Mode::Off
+        } else {
+            Mode::Ask
+        };
+        if max_mode.is_some_and(|m| m != wanted) {
+            out.push(format!(
+                "this system area needs max_mode = \"{}\"",
+                if area.report_only() { "off" } else { "ask" }
+            ));
+        }
+        if !raw.verified && raw.default_mode != "off" {
+            out.push("an unverified system rule must default to \"off\" (D22)".to_string());
+        }
+    }
+}
+
 /// Checks one raw rule completely and returns every problem found.
 pub(crate) fn check_rule(raw: RawRule) -> Result<Rule, Vec<String>> {
     let mut out: Vec<String> = Vec::new();
@@ -271,6 +329,7 @@ pub(crate) fn check_rule(raw: RawRule) -> Result<Rule, Vec<String>> {
     check_claims(&raw, &mut out);
     let optout = check_removal(&raw, modes.map(|m| m.0), &mut out);
     check_status(&raw, &mut out);
+    check_system(&raw, modes.map(|m| m.0), modes.map(|m| m.2), kind, &mut out);
 
     match (modes, explain, kind) {
         (Some((tier, default_mode, max_mode)), Some(explain), Some(kind)) if out.is_empty() => {

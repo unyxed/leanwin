@@ -15,6 +15,7 @@ serde_json = "1"
 
 [dev-dependencies]
 lw-testkit = { workspace = true }
+lw-safety = { workspace = true, features = ["test-support"] }
 tempfile = "3"
 
 [lints]

@@ -76,7 +76,7 @@ pub struct Environment {
 
 /// Resolves the exclusions of `settings`. One that cannot be resolved is reported, not fatal: an
 /// unplugged drive must not stop LeanWin from starting, and nothing on it can be reached anyway.
-fn resolve_exclusions(settings: &Settings) -> (Vec<CanonicalPath>, Vec<String>) {
+pub(crate) fn resolve_exclusions(settings: &Settings) -> (Vec<CanonicalPath>, Vec<String>) {
     let mut resolved = Vec::new();
     let mut problems = Vec::new();
     for text in settings.exclusions() {
@@ -124,6 +124,66 @@ impl Environment {
             exclusions,
             exclusion_problems,
             ..self.clone()
+        })
+    }
+
+    /// The environment of a *verified hand-off's* user, as seen by the administrator copy: the
+    /// user's folders come from the hand-off, the machine's from `machine`. Nothing is read from
+    /// the elevated process's own profile, which may belong to a different account. The user's
+    /// data folders are taken at their standard places inside the profile (a redirected one is
+    /// not followed); administrator rules never reach the profile anyway, so this is only an
+    /// extra protection.
+    pub fn for_target(
+        target: &crate::handoff::TargetUser,
+        machine: &crate::machine::Machine,
+        settings: Settings,
+    ) -> Result<Environment, EnvError> {
+        // The hand-off check guarantees both folders; if one is missing anyway, fail closed.
+        let missing = || {
+            EnvError::Windows(WinError {
+                api: "hand-off",
+                // ERROR_INVALID_PARAMETER
+                hresult: 0x8007_0057_u32.cast_signed(),
+            })
+        };
+        let local = target.local_app_data().ok_or_else(missing)?;
+        let roaming = target
+            .folders
+            .get(crate::handoff::ROAMING_APP_DATA_FOLDER)
+            .ok_or_else(missing)?;
+        let profile = target.profile.trim_end_matches('\\');
+        let tokens = machine
+            .tokens()
+            .with("LOCALAPPDATA", local)
+            .with("APPDATA", roaming)
+            .with("LOCALLOW", &format!(r"{profile}\AppData\LocalLow"))
+            .with("USERPROFILE", profile);
+        let user_data_folders: Vec<CanonicalPath> = [
+            "Documents",
+            "Desktop",
+            "Pictures",
+            "Videos",
+            "Music",
+            "Downloads",
+            "Saved Games",
+            "OneDrive",
+        ]
+        .iter()
+        .filter_map(|name| canonicalize(&format!(r"{profile}\{name}")).ok())
+        .collect();
+        let (exclusions, exclusion_problems) = resolve_exclusions(&settings);
+        let protected =
+            build_protected(&machine.layout, &user_data_folders, Vec::new(), &exclusions)?;
+        Ok(Environment {
+            tokens,
+            protected,
+            layout: machine.layout.clone(),
+            user_data_folders,
+            local_app_data: local.to_string(),
+            config_path: PathBuf::from(roaming).join("LeanWin").join("config.toml"),
+            settings,
+            exclusions,
+            exclusion_problems,
         })
     }
 

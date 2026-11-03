@@ -1,0 +1,173 @@
+# Windows system folders that need administrator rights (milestone M5, docs/CATALOG.md 2.1 and 2.2).
+#
+# Every rule here ships DISABLED (decision D22): none could be proven on a real machine yet, and
+# the folders sit under C:\Windows, where a wrong claim is expensive. The protected list already
+# carves out each place for exactly the rule named here (docs/SAFETY.md section 3). The evidence
+# lines say what was actually observed on the owner's PC (read-only, Windows 11 25H2, 2026-11-02).
+#
+# Not shipped as a file rule, with the reason:
+#   windows.update-download   CATALOG calls it tier "system", but the Guard refuses file actions
+#                             at that tier (S6), and it must first check that no restart is
+#                             pending and Windows Update is idle (S7, never stop services). Needs
+#                             a decision on its tier and a precondition check. Reported only.
+#   windows.wer (shared part)  Shipped below as windows.wer-machine (D23): the protected list names that id
+#                             for the three ProgramData error-report folders, and no other rule.
+#   windows.delivery-optimization  Needs a PowerShell runner (S6); not built in M5 (D22).
+
+[[rule]]
+id = "windows.temp"
+name = "Windows temp folder"
+group = "Temporary files"
+tier = "safe"
+default_mode = "ask"
+max_mode = "auto"
+admin = true
+kind = "paths"
+roots = ['%SYSTEMROOT%\Temp']
+include = ["**/*"]
+min_age_hours = 24
+auto_threshold_mb = 500
+enabled = false
+verified = false
+evidence = "Folder exists on Windows 11 25H2; its contents could not be listed without administrator rights, so nothing in it was observed. Microsoft documents C:\\Windows\\Temp as the system-wide temporary folder."
+note = "Shipped disabled: contents not observed (needs an administrator listing)."
+[rule.explain]
+what = "Temporary files that Windows and installers keep for the whole PC."
+effect = "Old temporary files disappear. Anything still in use is skipped."
+returns = "Programs create new temporary files when they need them."
+
+[[rule]]
+id = "windows.cbs-old-logs"
+name = "Old Windows servicing logs"
+group = "Temporary files"
+tier = "moderate"
+default_mode = "ask"
+max_mode = "ask"
+admin = true
+kind = "paths"
+roots = ['%SYSTEMROOT%\Logs\CBS']
+include = ["CbsPersist_*.cab", "CbsPersist_*.log"]
+min_age_hours = 720
+quarantine = false
+quarantine_optout_reason = "These logs are only for troubleshooting past Windows updates."
+enabled = false
+verified = false
+evidence = "Observed on Windows 11 25H2: C:\\Windows\\Logs\\CBS holds CbsPersist_<timestamp>.cab and .log files next to CBS.log (5 files, 60 MB). All were younger than 30 days, so none is eligible yet. No Microsoft page describing their purpose was found."
+note = "Shipped disabled: no official description found and nothing old enough to observe being removed."
+[rule.explain]
+what = "Archived logs from Windows update servicing, kept for troubleshooting."
+effect = "You can no longer look up how an old Windows update went. Nothing else changes."
+returns = "Windows keeps writing new logs as it installs updates."
+
+[[rule]]
+id = "crash.minidump"
+name = "Small system crash dumps"
+group = "Crash dumps"
+tier = "moderate"
+default_mode = "ask"
+max_mode = "ask"
+admin = true
+kind = "paths"
+roots = ['%SYSTEMROOT%\Minidump']
+include = ["*.dmp"]
+quarantine = false
+quarantine_optout_reason = "Dumps only help diagnose a crash that already happened, and they can be large."
+enabled = false
+verified = false
+evidence = "Windows saves small memory dumps to %SystemRoot%\\Minidump after a system crash (Microsoft Learn: 'Overview of memory dump file options for Windows'). Folder exists on Windows 11 25H2 but is empty, so no removal could be observed."
+note = "Shipped disabled: the folder is empty on the owner's PC."
+[rule.explain]
+what = "Small snapshots Windows saved when the whole PC crashed (a blue screen)."
+effect = "You can no longer send an old crash to someone for analysis. Nothing else changes."
+returns = "A new dump is saved only if Windows crashes again."
+
+[[rule]]
+id = "crash.livekernel"
+name = "Live kernel reports"
+group = "Crash dumps"
+tier = "moderate"
+default_mode = "ask"
+max_mode = "ask"
+admin = true
+kind = "paths"
+roots = ['%SYSTEMROOT%\LiveKernelReports']
+include = ["**/*.dmp"]
+quarantine = false
+quarantine_optout_reason = "These reports only help diagnose a past problem, and can be very large after graphics driver resets."
+enabled = false
+verified = false
+evidence = "Folder exists on Windows 11 25H2 but is empty, so no removal could be observed. No Microsoft page describing the folder was found."
+note = "Shipped disabled: folder empty on the owner's PC and no official description found."
+[rule.explain]
+what = "Reports Windows saved when a driver or hardware problem was recovered without a restart."
+effect = "You can no longer analyse that old problem. Nothing else changes."
+returns = "New reports are saved only if such a problem happens again."
+
+[[rule]]
+id = "crash.kernel"
+name = "Full system crash dump"
+group = "Crash dumps"
+tier = "moderate"
+default_mode = "ask"
+max_mode = "ask"
+admin = true
+kind = "paths"
+roots = ['%SYSTEMROOT%\MEMORY.DMP']
+include = ["**/*"]
+quarantine = false
+quarantine_optout_reason = "A full dump only helps diagnose a crash that already happened, and it is often several gigabytes."
+enabled = false
+verified = false
+evidence = "Windows writes %SystemRoot%\\MEMORY.DMP after a kernel or complete memory dump (Microsoft Learn: 'Overview of memory dump file options for Windows'). The file does not exist on the owner's PC, so nothing was observed."
+note = "Shipped disabled: no such file on the owner's PC, and a file root needs checking against the scanner."
+[rule.explain]
+what = "A snapshot of the PC's memory that Windows saved when it crashed."
+effect = "You can no longer send that crash to someone for analysis. Nothing else changes."
+returns = "A new dump is saved only if Windows crashes again."
+
+[[rule]]
+id = "windows.wer-machine"
+name = "Windows error reports (all accounts)"
+group = "Temporary files"
+tier = "safe"
+default_mode = "ask"
+max_mode = "ask"
+admin = true
+kind = "paths"
+roots = [
+  '%PROGRAMDATA%\Microsoft\Windows\WER\ReportArchive',
+  '%PROGRAMDATA%\Microsoft\Windows\WER\ReportQueue',
+  '%PROGRAMDATA%\Microsoft\Windows\WER\Temp',
+]
+include = ["**/*"]
+enabled = false
+verified = false
+evidence = "Observed read-only on Windows 11 25H2: C:\\ProgramData\\Microsoft\\Windows\\WER has exactly ReportArchive, ReportQueue and Temp; ReportArchive holds many AppCrash_* report folders whose contents only administrators can read, so no removal could be observed. These are the machine-wide counterpart of the per-user rule windows.wer."
+note = "Shipped disabled: the report contents need administrator rights to look at, so nothing in them was observed."
+[rule.explain]
+what = "Crash reports that Windows saved for every account on this PC, waiting to be sent to Microsoft."
+effect = "Old crash reports disappear. Nothing else changes."
+returns = "Windows writes a new report only if something crashes again."
+
+[[rule]]
+id = "windows.update-download"
+name = "Downloaded Windows update files"
+group = "Temporary files"
+tier = "moderate"
+default_mode = "ask"
+max_mode = "ask"
+admin = true
+kind = "paths"
+roots = ['%SYSTEMROOT%\SoftwareDistribution\Download']
+include = ["**/*"]
+min_age_hours = 24
+quarantine = false
+quarantine_optout_reason = "Windows downloads these files again if it still needs them, and a copy kept by LeanWin could be read by any user of this PC."
+enabled = false
+verified = false
+evidence = "Observed read-only on Windows 11 25H2: C:\\Windows\\SoftwareDistribution\\Download exists with 81 entries (309 MB), the update download cache. Runs only when no restart is pending (the RebootPending, RebootRequired and PendingFileRenameOperations markers are all absent) and no Windows installer worker (TiWorker.exe, TrustedInstaller.exe) is running; if Windows will not say, it is left alone. There is no documented signal for 'Windows Update is installing right now', so the installer workers stand in for it. Never stops a service."
+note = "Shipped disabled: not yet removed on a real PC, and the 'Windows Update is busy' check is a conservative stand-in."
+[rule.explain]
+what = "Update files Windows downloaded and has already installed or no longer needs."
+effect = "The files are deleted. If Windows still needs one, it downloads it again."
+returns = "Windows fetches update files again whenever it needs them."

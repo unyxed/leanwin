@@ -1,66 +1,364 @@
 {
   "cases": [
-    { "expect": "allow", "command": "cargo build" },
-    { "expect": "allow", "command": "cargo test -p lw-safety" },
-    { "expect": "allow", "command": "cargo xtask check" },
-    { "expect": "allow", "command": "cargo xtask sandbox" },
-    { "expect": "allow", "command": "cargo run -- scan --json" },
-    { "expect": "allow", "command": "cargo run -- doctor" },
-    { "expect": "allow", "command": "cargo run -- clean --rule user.temp" },
-    { "expect": "allow", "command": "target/release/leanwin.exe analyze C:\\ --json --top 50" },
-    { "expect": "allow", "command": "git commit -m \"feat(lw-exec): restore and auto purge\"" },
-    { "expect": "allow", "command": "git rm --cached foo.txt" },
-    { "expect": "allow", "command": "rg \"Remove-Item C:\\\\Windows\" docs" },
-    { "expect": "allow", "command": "dism /Online /Cleanup-Image /AnalyzeComponentStore /English" },
-    { "expect": "allow", "command": "dism /Online /Get-OSUninstallWindow" },
-    { "expect": "allow", "command": "DISM.exe /Online /Get-ReservedStorageState" },
-    { "expect": "allow", "command": "pnputil /enum-drivers" },
-    { "expect": "allow", "command": "vssadmin list shadowstorage" },
-    { "expect": "allow", "command": "powercfg /a" },
-    { "expect": "allow", "command": "rm -rf target/sandbox-results" },
-    { "expect": "allow", "command": "Remove-Item -Recurse -Force .\\target\\tmp" },
-    { "expect": "allow", "command": "Remove-Item -Recurse $env:TEMP\\leanwin-it-3f2a9c1e-0b7d-4e55-9a61-2c8f1d0e7b42" },
-    { "expect": "allow", "command": "mkdir -p tests/fixtures/tools/raw" },
-    { "expect": "allow", "command": "docker system df" },
-
-    { "expect": "block", "command": "cargo run -- clean --rule user.temp --yes" },
-    { "expect": "block", "command": "target\\release\\leanwin.exe clean --all-rules --yes" },
-    { "expect": "block", "command": "& \"C:\\dev\\leanwin\\target\\release\\leanwin.exe\" clean -y" },
-    { "expect": "block", "command": "leanwin restore 2026-11-01T10-00-00" },
-    { "expect": "block", "command": "leanwin auto" },
-    { "expect": "block", "command": "leanwin quarantine purge --all --yes" },
-    { "expect": "block", "command": "cargo run --release -- schedule install" },
-    { "expect": "block", "command": "cargo test && rm -rf C:\\Windows\\Temp" },
-    { "expect": "block", "command": "cargo build; leanwin clean --yes" },
-    { "expect": "block", "command": "dism /Online /Cleanup-Image /StartComponentCleanup" },
-    { "expect": "block", "command": "dism /Online /Cleanup-Image /AnalyzeComponentStore /StartComponentCleanup" },
-    { "expect": "block", "command": "Dism.exe /Online /Set-ReservedStorageState /State:Disabled" },
-    { "expect": "block", "command": "dism /online /cleanup-image /restorehealth" },
-    { "expect": "block", "command": "pnputil /delete-driver oem42.inf" },
-    { "expect": "block", "command": "pnputil /enum-drivers && pnputil /delete-driver oem42.inf" },
-    { "expect": "block", "command": "vssadmin delete shadows /for=C: /oldest" },
-    { "expect": "block", "command": "powercfg /hibernate off" },
-    { "expect": "block", "command": "powercfg -h off" },
-    { "expect": "block", "command": "takeown /f C:\\Windows.old /r /d y" },
-    { "expect": "block", "command": "icacls C:\\Windows.old /grant Administrators:F /t" },
-    { "expect": "block", "command": "powershell -NoProfile -Command Delete-DeliveryOptimizationCache -Force" },
-    { "expect": "block", "command": "schtasks /create /tn LeanWin\\Auto /tr leanwin.exe" },
-    { "expect": "block", "command": "reg delete HKCU\\Software\\Foo /f" },
-    { "expect": "block", "command": "Checkpoint-Computer -Description test" },
-    { "expect": "block", "command": "Stop-Service wuauserv" },
-    { "expect": "block", "command": "taskkill /im explorer.exe /f" },
-    { "expect": "block", "command": "rm -rf /c/Users/mehrad/AppData/Local/Temp" },
-    { "expect": "block", "command": "rm -rf ~/AppData/Local/npm-cache" },
-    { "expect": "block", "command": "rm -rf ../other-project" },
-    { "expect": "block", "command": "Remove-Item -Recurse -Force C:\\Users\\mehrad\\AppData\\Local\\D3DSCache" },
-    { "expect": "block", "command": "Remove-Item -Recurse -Force \"$env:LOCALAPPDATA\\NVIDIA\\DXCache\"" },
-    { "expect": "block", "command": "Remove-Item -Path:C:\\ProgramData\\Microsoft\\Windows\\WER -Recurse" },
-    { "expect": "block", "command": "del /s /q %TEMP%\\*" },
-    { "expect": "block", "command": "rd /s /q C:\\Windows.old" },
-    { "expect": "block", "command": "Remove-Item $env:TEMP\\leanwin-it-3f2a C:\\Windows\\System32\\drivers" },
-    { "expect": "block", "command": "Move-Item C:\\Windows\\Installer\\1a2b.msp .\\q" },
-    { "expect": "block", "command": "Set-Content -Path C:\\Windows\\System32\\drivers\\etc\\hosts -Value x" },
-    { "expect": "block", "command": "docker system prune -af" },
-    { "expect": "block", "command": "cleanmgr /sagerun:1" }
+    {
+      "expect": "allow",
+      "command": "cargo build"
+    },
+    {
+      "expect": "allow",
+      "command": "cargo test -p lw-safety"
+    },
+    {
+      "expect": "allow",
+      "command": "cargo xtask check"
+    },
+    {
+      "expect": "allow",
+      "command": "cargo xtask sandbox"
+    },
+    {
+      "expect": "allow",
+      "command": "cargo run -- scan --json"
+    },
+    {
+      "expect": "allow",
+      "command": "cargo run -- doctor"
+    },
+    {
+      "expect": "allow",
+      "command": "cargo run -- clean --rule user.temp"
+    },
+    {
+      "expect": "allow",
+      "command": "target/release/leanwin.exe analyze C:\\ --json --top 50"
+    },
+    {
+      "expect": "allow",
+      "command": "git commit -m \"feat(lw-exec): restore and auto purge\""
+    },
+    {
+      "expect": "allow",
+      "command": "git rm --cached foo.txt"
+    },
+    {
+      "expect": "allow",
+      "command": "rg \"Remove-Item C:\\\\Windows\" docs"
+    },
+    {
+      "expect": "allow",
+      "command": "dism /Online /Cleanup-Image /AnalyzeComponentStore /English"
+    },
+    {
+      "expect": "allow",
+      "command": "dism /Online /Get-OSUninstallWindow"
+    },
+    {
+      "expect": "allow",
+      "command": "DISM.exe /Online /Get-ReservedStorageState"
+    },
+    {
+      "expect": "allow",
+      "command": "pnputil /enum-drivers"
+    },
+    {
+      "expect": "allow",
+      "command": "vssadmin list shadowstorage"
+    },
+    {
+      "expect": "allow",
+      "command": "powercfg /a"
+    },
+    {
+      "expect": "allow",
+      "command": "rm -rf target/sandbox-results"
+    },
+    {
+      "expect": "allow",
+      "command": "Remove-Item -Recurse -Force .\\target\\tmp"
+    },
+    {
+      "expect": "allow",
+      "command": "Remove-Item -Recurse $env:TEMP\\leanwin-it-3f2a9c1e-0b7d-4e55-9a61-2c8f1d0e7b42"
+    },
+    {
+      "expect": "allow",
+      "command": "mkdir -p tests/fixtures/tools/raw"
+    },
+    {
+      "expect": "allow",
+      "command": "docker system df"
+    },
+    {
+      "expect": "block",
+      "command": "cargo run -- clean --rule user.temp --yes"
+    },
+    {
+      "expect": "block",
+      "command": "target\\release\\leanwin.exe clean --all-rules --yes"
+    },
+    {
+      "expect": "block",
+      "command": "& \"C:\\dev\\leanwin\\target\\release\\leanwin.exe\" clean -y"
+    },
+    {
+      "expect": "block",
+      "command": "leanwin restore 2026-11-01T10-00-00"
+    },
+    {
+      "expect": "block",
+      "command": "leanwin auto"
+    },
+    {
+      "expect": "block",
+      "command": "leanwin quarantine purge --all --yes"
+    },
+    {
+      "expect": "block",
+      "command": "cargo run --release -- schedule install"
+    },
+    {
+      "expect": "block",
+      "command": "cargo test && rm -rf C:\\Windows\\Temp"
+    },
+    {
+      "expect": "block",
+      "command": "cargo build; leanwin clean --yes"
+    },
+    {
+      "expect": "block",
+      "command": "dism /Online /Cleanup-Image /StartComponentCleanup"
+    },
+    {
+      "expect": "block",
+      "command": "dism /Online /Cleanup-Image /AnalyzeComponentStore /StartComponentCleanup"
+    },
+    {
+      "expect": "block",
+      "command": "Dism.exe /Online /Set-ReservedStorageState /State:Disabled"
+    },
+    {
+      "expect": "block",
+      "command": "dism /online /cleanup-image /restorehealth"
+    },
+    {
+      "expect": "block",
+      "command": "pnputil /delete-driver oem42.inf"
+    },
+    {
+      "expect": "block",
+      "command": "pnputil /enum-drivers && pnputil /delete-driver oem42.inf"
+    },
+    {
+      "expect": "block",
+      "command": "vssadmin delete shadows /for=C: /oldest"
+    },
+    {
+      "expect": "block",
+      "command": "powercfg /hibernate off"
+    },
+    {
+      "expect": "block",
+      "command": "powercfg -h off"
+    },
+    {
+      "expect": "block",
+      "command": "takeown /f C:\\Windows.old /r /d y"
+    },
+    {
+      "expect": "block",
+      "command": "icacls C:\\Windows.old /grant Administrators:F /t"
+    },
+    {
+      "expect": "block",
+      "command": "powershell -NoProfile -Command Delete-DeliveryOptimizationCache -Force"
+    },
+    {
+      "expect": "block",
+      "command": "schtasks /create /tn LeanWin\\Auto /tr leanwin.exe"
+    },
+    {
+      "expect": "block",
+      "command": "reg delete HKCU\\Software\\Foo /f"
+    },
+    {
+      "expect": "block",
+      "command": "Checkpoint-Computer -Description test"
+    },
+    {
+      "expect": "block",
+      "command": "Stop-Service wuauserv"
+    },
+    {
+      "expect": "block",
+      "command": "taskkill /im explorer.exe /f"
+    },
+    {
+      "expect": "block",
+      "command": "rm -rf /c/Users/mehrad/AppData/Local/Temp"
+    },
+    {
+      "expect": "block",
+      "command": "rm -rf ~/AppData/Local/npm-cache"
+    },
+    {
+      "expect": "block",
+      "command": "rm -rf ../other-project"
+    },
+    {
+      "expect": "block",
+      "command": "Remove-Item -Recurse -Force C:\\Users\\mehrad\\AppData\\Local\\D3DSCache"
+    },
+    {
+      "expect": "block",
+      "command": "Remove-Item -Recurse -Force \"$env:LOCALAPPDATA\\NVIDIA\\DXCache\""
+    },
+    {
+      "expect": "block",
+      "command": "Remove-Item -Path:C:\\ProgramData\\Microsoft\\Windows\\WER -Recurse"
+    },
+    {
+      "expect": "block",
+      "command": "del /s /q %TEMP%\\*"
+    },
+    {
+      "expect": "block",
+      "command": "rd /s /q C:\\Windows.old"
+    },
+    {
+      "expect": "block",
+      "command": "Remove-Item $env:TEMP\\leanwin-it-3f2a C:\\Windows\\System32\\drivers"
+    },
+    {
+      "expect": "block",
+      "command": "Move-Item C:\\Windows\\Installer\\1a2b.msp .\\q"
+    },
+    {
+      "expect": "block",
+      "command": "Set-Content -Path C:\\Windows\\System32\\drivers\\etc\\hosts -Value x"
+    },
+    {
+      "expect": "block",
+      "command": "docker system prune -af"
+    },
+    {
+      "expect": "block",
+      "command": "cleanmgr /sagerun:1"
+    },
+    {
+      "expect": "allow",
+      "command": "ls tests/fixtures/tools/dism-analyze-store.en.txt"
+    },
+    {
+      "expect": "allow",
+      "command": "head -c 100 tests/fixtures/tools/pnputil-enum-drivers.en.txt"
+    },
+    {
+      "expect": "allow",
+      "command": "wc -l tests/fixtures/tools/raw/powercfg-a.txt"
+    },
+    {
+      "expect": "allow",
+      "command": "cat tests/fixtures/tools/vssadmin-shadows.en.txt"
+    },
+    {
+      "expect": "block",
+      "command": "dism.exe/Online /Cleanup-Image /StartComponentCleanup"
+    },
+    {
+      "expect": "block",
+      "command": "C:\\Windows\\System32\\dism.exe /Online /Cleanup-Image /StartComponentCleanup /ResetBase"
+    },
+    {
+      "expect": "block",
+      "command": "\"dism\" /Online /Cleanup-Image /StartComponentCleanup"
+    },
+    {
+      "expect": "block",
+      "command": "& 'C:\\Windows\\System32\\pnputil.exe' /delete-driver oem1.inf"
+    },
+    {
+      "expect": "block",
+      "command": "pnputil.exe/delete-driver oem1.inf"
+    },
+    {
+      "expect": "block",
+      "command": "powershell -NoProfile -Command \"vssadmin delete shadows /for=c: /all\""
+    },
+    {
+      "expect": "block",
+      "command": "cmd /c vssadmin delete shadows /for=c: /oldest"
+    },
+    {
+      "expect": "block",
+      "command": "Start-Process powercfg -ArgumentList '/hibernate off'"
+    },
+    {
+      "expect": "block",
+      "command": "echo y | powercfg /hibernate off"
+    },
+    {
+      "expect": "block",
+      "command": "ls; pnputil /delete-driver oem1.inf"
+    },
+    {
+      "expect": "allow",
+      "command": "dism /Online /Cleanup-Image /AnalyzeComponentStore"
+    },
+    {
+      "expect": "allow",
+      "command": "vssadmin list shadows"
+    },
+    {
+      "expect": "block",
+      "command": "leanwin elevated handoff-1.json"
+    },
+    {
+      "expect": "block",
+      "command": "leanwin.exe elevated C:\\Users\\x\\AppData\\Local\\LeanWin\\handoff\\handoff-1.json"
+    },
+    {
+      "expect": "block",
+      "command": ".\\target\\release\\leanwin.exe elevated handoff-1.json"
+    },
+    {
+      "expect": "block",
+      "command": "& \"C:\\dev\\leanwin\\target\\release\\leanwin.exe\" elevated \"C:\\x\\handoff-1.json\""
+    },
+    {
+      "expect": "block",
+      "command": "cargo run -- elevated handoff-1.json"
+    },
+    {
+      "expect": "block",
+      "command": "cargo run --release -- elevated handoff-1.json"
+    },
+    {
+      "expect": "block",
+      "command": "Start-Process leanwin.exe -ArgumentList 'elevated handoff-1.json' -Verb RunAs"
+    },
+    {
+      "expect": "block",
+      "command": "cargo build && target/release/leanwin elevated handoff-1.json"
+    },
+    {
+      "expect": "allow",
+      "command": "leanwin --help"
+    },
+    {
+      "expect": "allow",
+      "command": "target/release/leanwin.exe system --json"
+    },
+    {
+      "expect": "allow",
+      "command": "cargo run -- scan --json"
+    },
+    {
+      "expect": "allow",
+      "command": "grep -rn elevated crates/lw-cli/src/main.rs"
+    },
+    {
+      "expect": "allow",
+      "command": "cargo test -p lw-cli elevated"
+    }
   ]
 }

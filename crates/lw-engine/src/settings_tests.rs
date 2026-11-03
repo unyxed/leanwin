@@ -203,3 +203,53 @@ fn a_remembered_folder_is_listed_even_when_small_and_is_cleaned_like_any_found_f
     let env = save_with(&env, forgotten, &confined_to(&root)).unwrap();
     assert_eq!(crate::found_report(&catalog, &env, limit).folders.len(), 0);
 }
+
+#[test]
+fn the_engine_opts_in_only_to_cleanups_that_may_act() {
+    let (_root, _catalog, env) = setup();
+    let catalog = lw_catalog::embedded().unwrap();
+    // Every system cleanup that may act can be switched on; every report-only area cannot.
+    let mut opted = 0;
+    for rule in catalog.rules() {
+        let result = set_unverified_optin(&catalog, &env, rule.id.as_str(), true);
+        if lw_config::can_opt_in_unverified(rule) {
+            opted += 1;
+            let settings = result.unwrap();
+            assert_eq!(settings.effective(rule).mode, Mode::Ask, "{}", rule.id);
+            assert!(settings.is_opted_in(rule));
+        } else {
+            assert!(
+                matches!(
+                    result,
+                    Err(SettingsError::Change(ChangeError::OptInNotAvailable(_)))
+                ),
+                "{}",
+                rule.id
+            );
+        }
+    }
+    assert_eq!(
+        opted, 13,
+        "the six Windows storage cleanups (with Delivery Optimization) and the seven administrator file rules"
+    );
+    assert!(matches!(
+        set_unverified_optin(&catalog, &env, "no.such.rule", true),
+        Err(SettingsError::UnknownRule(_))
+    ));
+}
+
+#[test]
+fn an_opt_in_is_saved_and_read_back() {
+    let (root, _catalog, mut env) = setup();
+    env.config_path = root.path().join("cfg").join("config.toml");
+    let catalog = lw_catalog::embedded().unwrap();
+    let on = set_unverified_optin(&catalog, &env, "system.component-store", true).unwrap();
+    let env = save_with(&env, on, &confined_to(&root)).unwrap();
+    assert_eq!(Settings::load(&env.config_path), env.settings);
+    let rule = catalog
+        .rules()
+        .iter()
+        .find(|r| r.id.as_str() == "system.component-store")
+        .unwrap();
+    assert!(env.settings.is_opted_in(rule));
+}

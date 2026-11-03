@@ -9,7 +9,7 @@ expression: render(&d.app)
 │ 3 History  ││                                                                │
 │ 4 Settings ││Given back to the disk so far: 90.0 MiB                         │
 │ 5 Analyze  ││Moved to the undo store so far: 0 B                             │
-│            ││                                                                │
+│ 6 System   ││                                                                │
 │            ││Esc stops after the current step; nothing is ever left half     │
 │            ││done.                                                           │
 │            ││                                                                │

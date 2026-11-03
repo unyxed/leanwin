@@ -1,5 +1,6 @@
 ---
 source: crates/lw-tui/src/snapshot_tests.rs
+assertion_line: 661
 expression: render(&d.app)
 ---
  LeanWin Home
@@ -9,7 +10,7 @@ expression: render(&d.app)
 │ 3 History  │└────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 │ 4 Settings │┌ Can be cleaned ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
 │ 5 Analyze  ││[safe] Safe                    3.9 GiB one step: Enter                                                                                          │
-│            ││[mod ] Needs your review       3.0 MiB go to Clean                                                                                              │
+│ 6 System   ││[mod ] Needs your review       3.0 MiB go to Clean                                                                                              │
 │            ││[sys ] Windows system              0 B later version                                                                                            │
 │            ││Together 3.9 GiB. This was a look only; nothing was changed.                                                                                    │
 │            │└────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
@@ -33,8 +34,8 @@ expression: render(&d.app)
 │            ││                           │Undo store   where removed files wait (default 7 days) before             │                                         │
 │            ││                           │         they are really gone. Restore them from History.                 │                                         │
 │            ││                           │                                                                          │                                         │
+│            ││                           │Esc closes this.                                                          │                                         │
 │            ││                           └──────────────────────────────────────────────────────────────────────────┘                                         │
-│            ││                                                                                                                                                │
 │            ││                                                                                                                                                │
 │            ││                                                                                                                                                │
 │            ││                                                                                                                                                │
@@ -88,8 +89,8 @@ CBBBBBBBBBBBBCCBBBBBBBBBBBBBBBBBBBBBBBBBBBABBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
 CBBBBBBBBBBBBCCBBBBBBBBBBBBBBBBBBBBBBBBBBBABBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBABBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBC
 CBBBBBBBBBBBBCCBBBBBBBBBBBBBBBBBBBBBBBBBBBABBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBABBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBC
 CBBBBBBBBBBBBCCBBBBBBBBBBBBBBBBBBBBBBBBBBBABBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBABBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBC
+CBBBBBBBBBBBBCCBBBBBBBBBBBBBBBBBBBBBBBBBBBACCCCCCCCCCCCCCCCBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBABBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBC
 CBBBBBBBBBBBBCCBBBBBBBBBBBBBBBBBBBBBBBBBBBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBC
-CBBBBBBBBBBBBCCBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBC
 CBBBBBBBBBBBBCCBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBC
 CBBBBBBBBBBBBCCBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBC
 CBBBBBBBBBBBBCCBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBC

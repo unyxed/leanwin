@@ -9,7 +9,7 @@ expression: render(&d.app)
 │ 3 History  │2.0 GiB of that needs administrator rights to see (file table,
 │ 4 Settings │shadow copies, other users' folders).
 │>5 Analyze  │┌ C:\ ───────────────────────────────────────────────────────────┐
-│            ││ #####-----  55%    3.4 GiB        4  [P] Users\                │
+│ 6 System   ││ #####-----  55%    3.4 GiB        4  [P] Users\                │
 │            ││ ###-------  32%    2.0 GiB        1  [P] pagefile.sys          │
 │            ││ ----------   9%  620.0 MiB        2  [P] Windows\              │
 │            ││ ----------   1%   90.0 MiB        1  [P] Program Files\        │

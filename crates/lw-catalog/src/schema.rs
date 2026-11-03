@@ -41,6 +41,7 @@ pub(crate) struct RawRule {
     pub explain: RawExplain,
     pub kind: String,
     pub tool: Option<String>,
+    pub system: Option<String>,
     #[serde(default)]
     pub roots: Vec<String>,
     #[serde(default = "default_include")]

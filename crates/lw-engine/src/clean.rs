@@ -341,6 +341,36 @@ pub fn build_plan_with(
     now: i64,
     running: Option<&[String]>,
 ) -> Result<Plan, CleanRequestError> {
+    plan_rules(catalog, env, selection, now, running, false)
+}
+
+/// The plan the administrator copy builds for the file rules a verified hand-off named. The only
+/// difference from a normal plan: an administrator rule that ships switched off may be planned
+/// when the user explicitly opted in to it (D23). A normal plan never does.
+pub(crate) fn build_admin_plan(
+    catalog: &Catalog,
+    env: &Environment,
+    selection: &Selection,
+    now: i64,
+) -> Result<Plan, CleanRequestError> {
+    plan_rules(
+        catalog,
+        env,
+        selection,
+        now,
+        running_programs().as_deref(),
+        true,
+    )
+}
+
+fn plan_rules(
+    catalog: &Catalog,
+    env: &Environment,
+    selection: &Selection,
+    now: i64,
+    running: Option<&[String]>,
+    allow_opted_in: bool,
+) -> Result<Plan, CleanRequestError> {
     let rules = selected(catalog, selection)?;
     let mut bad_roots: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for problem in catalog.check_roots(&env.tokens, &env.protected) {
@@ -350,7 +380,8 @@ pub fn build_plan_with(
     }
     let mut plan = Plan::default();
     for rule in rules {
-        if !rule.enabled {
+        let opted_in = allow_opted_in && env.settings.is_opted_in(rule);
+        if !rule.enabled && !opted_in {
             plan.left_out.push(left_out(rule, rule.note.clone()));
         } else if env.settings.effective(rule).mode == Mode::Off {
             let why = env
@@ -728,19 +759,54 @@ pub fn run_observed(
     Ok(report)
 }
 
+/// Runs one planned rule on an Executor that is already open, so the administrator copy keeps
+/// its file rules and its tool steps in one journal. Every item still goes through the Guard
+/// (batch by batch, as in [`run_observed`]); an `Err` means the journal could not be written.
+pub(crate) fn run_planned_rule(
+    executor: &mut Executor<'_>,
+    planned: &PlannedRule,
+) -> io::Result<RuleResult> {
+    let mut result = RuleResult {
+        id: planned.id.clone(),
+        name: planned.name.clone(),
+        ..RuleResult::default()
+    };
+    let who = Requester::Rule(&planned.meta);
+    for items in planned.items.chunks(BATCH) {
+        let actions: Vec<Action> = items
+            .iter()
+            .map(|item| match planned.removal {
+                Removal::Delete => Action::Delete(item.identity.clone()),
+                Removal::Quarantine => Action::Quarantine(item.identity.clone()),
+            })
+            .collect();
+        let batch: Vec<(&Action, Requester<'_>)> = actions.iter().map(|a| (a, who)).collect();
+        let outcomes = executor.run_batch(&batch)?;
+        for (item, outcome) in items.iter().zip(&outcomes) {
+            tally(&mut result, item, outcome);
+        }
+    }
+    Ok(result)
+}
+
 pub(crate) fn tally(result: &mut RuleResult, item: &Item, outcome: &Outcome) {
     match outcome {
         Outcome::Done(Done::Quarantined { .. }) => {
             result.quarantined += 1;
             result.bytes_quarantined = result.bytes_quarantined.saturating_add(item.allocated);
         }
+        // A tool run is not a file removal and must never count as freed bytes. File items never
+        // produce it; system cleanups report through their own path.
+        Outcome::Done(Done::ToolRan { .. } | Done::RestorePointMade) => {}
         Outcome::Done(_) => {
             result.deleted += 1;
             result.bytes_freed = result.bytes_freed.saturating_add(item.allocated);
         }
         Outcome::Skipped(_) => *result.skipped.entry(outcome.code()).or_insert(0) += 1,
         Outcome::Refused(_) => *result.refused.entry(outcome.code()).or_insert(0) += 1,
-        Outcome::Failed(_) => *result.failed.entry(outcome.code()).or_insert(0) += 1,
+        Outcome::Failed(_) | Outcome::ToolFailed { .. } => {
+            *result.failed.entry(outcome.code()).or_insert(0) += 1;
+        }
     }
 }
 

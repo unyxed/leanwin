@@ -1,0 +1,10 @@
+vssadmin 1.1 - Volume Shadow Copy Service administrative command-line tool
+(C) Copyright 2001-2013 Microsoft Corp.
+
+Shadow Copy Storage association
+   For volume: (C:)\\?\Volume{00000001-0000-0000-0000-000000000000}\
+   Shadow Copy Storage volume: (C:)\\?\Volume{00000001-0000-0000-0000-000000000000}\
+   Used Shadow Copy Storage space: 2.03 GB (0%)
+   Allocated Shadow Copy Storage space: 2.44 GB (0%)
+   Maximum Shadow Copy Storage space: 8.98 GB (3%)
+

@@ -9,7 +9,7 @@ expression: render(&d.app)
 │>3 History  ││ [ ]    1.0 MiB C:\Users\testuser\AppData\Local\CrashDumps\tool.exe.99.dmp                              until 2026-11-05 (6d)  crash.user       │
 │ 4 Settings ││                                                                                                                                                │
 │ 5 Analyze  ││                                                                                                                                                │
-│            ││                                                                                                                                                │
+│ 6 System   ││                                                                                                                                                │
 │            ││                                                                                                                                                │
 │            ││                                                                                                                                                │
 │            ││                                                                                                                                                │

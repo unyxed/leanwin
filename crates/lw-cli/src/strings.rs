@@ -156,3 +156,132 @@ pub const ANALYZE_FOLDERS: &str = "Biggest folders and files here";
 pub const ANALYZE_FILES: &str = "Biggest single files";
 /// Heading of the type list.
 pub const ANALYZE_TYPES: &str = "By kind of file";
+
+/// Help for `leanwin system`.
+pub const SYSTEM_ABOUT: &str = "Show what Windows itself is using space for (component store, drivers, restore points...). Changes nothing.";
+/// First line of the system report.
+pub const SYSTEM_HEADER: &str =
+    "Windows system storage. This was a look only. Nothing on your PC was changed.";
+/// Shown for a section that needs administrator rights.
+pub const SYSTEM_NEEDS_ADMIN: &str =
+    "Needs administrator rights to look. Run LeanWin as administrator to see this.";
+/// Start of the reason a section could not be read.
+pub const SYSTEM_UNREADABLE: &str = "Could not be read, so nothing is offered here.";
+/// Section headings.
+pub const SYSTEM_STORE: &str = "Windows component store (WinSxS)";
+/// Section heading.
+pub const SYSTEM_DRIVERS: &str = "Driver packages";
+/// Section heading.
+pub const SYSTEM_RESTORE: &str = "Restore points";
+/// Shown when no restore points exist.
+pub const SYSTEM_NO_RESTORE: &str = "No restore points were found.";
+/// Section heading.
+pub const SYSTEM_HIBERNATION: &str = "Hibernation file";
+/// Shown when there is no hibernation file.
+pub const SYSTEM_NO_HIBERNATION: &str = "There is no hibernation file.";
+/// Section heading.
+pub const SYSTEM_PAGEFILE: &str = "Paging files (extra memory on disk)";
+/// Section heading.
+pub const SYSTEM_UPGRADE: &str = "Leftovers of a previous Windows version";
+/// Shown when there are none.
+pub const SYSTEM_NO_UPGRADE: &str = "None found.";
+/// Explains what removing the leftovers would cost.
+pub const SYSTEM_UPGRADE_NOTE: &str = "Removing these would end your ability to go back to the previous Windows. LeanWin only shows them.";
+/// Section heading.
+pub const SYSTEM_PACKAGE_CACHE: &str = "Installer package cache";
+/// Explains why it is never changed.
+pub const SYSTEM_PACKAGE_NOTE: &str =
+    "Programs use it to repair or uninstall themselves, so LeanWin only shows it.";
+
+/// Help for the hidden `elevated` command.
+pub const ELEVATED_ABOUT: &str =
+    "Internal: the administrator copy that runs a system cleanup. Started by LeanWin itself.";
+/// Help for its file argument.
+pub const ELEVATED_FILE_HELP: &str = "The hand-off file LeanWin wrote.";
+/// Heading of the administrator copy's window.
+pub const ELEVATED_TITLE: &str = "LeanWin, administrator copy";
+/// Says whose folders are involved.
+pub const ELEVATED_FOR_USER: &str = "This will change Windows for the user whose folder is";
+/// Introduces the list of steps.
+pub const ELEVATED_ORDER: &str = "It will do these things, in this order:";
+/// The restore point step, in the plan.
+pub const ELEVATED_RESTORE_POINT: &str =
+    "Make a Windows restore point first, so you can go back if something goes wrong.";
+/// The restore point step, in the result.
+pub const ELEVATED_RESTORE_POINT_SHORT: &str = "Restore point";
+/// Said under a file rule's line in the plan, before its figures.
+pub const ELEVATED_FILES_FOUND: &str = "Found:";
+/// Said under a file rule that has nothing to remove.
+pub const ELEVATED_FILES_NONE: &str = "Nothing to remove right now.";
+/// Said under every file rule: the files are deleted for good (D23).
+pub const ELEVATED_NO_UNDO: &str =
+    "These files are deleted for good. LeanWin keeps no undo copy of them.";
+/// What a file rule's result line says, before its counts.
+pub const ELEVATED_FILES_DONE: &str = "removed";
+/// Said next to every cleanup that has not run on a real PC yet (D22).
+pub const ELEVATED_UNVERIFIED: &str =
+    "Not yet verified on a real PC. You switched it on yourself in the settings.";
+/// Said when the restore point set-up failed.
+pub const ELEVATED_COM_PROBLEM: &str = "Warning: the restore point could not be prepared, so the first step will fail and nothing after it will run:";
+/// Warns not to close the window.
+pub const ELEVATED_DONT_CLOSE: &str =
+    "Do not close this window while it runs. A cleanup can take ten minutes or more.";
+/// Heading of the figures shown before the question.
+pub const ELEVATED_FIGURES: &str = "What Windows reports right now:";
+/// The question.
+pub const ELEVATED_ASK: &str =
+    "Type yes and press Enter to start. Anything else stops here and nothing is changed.";
+/// Said when the user did not confirm.
+pub const ELEVATED_DECLINED: &str = "Nothing was changed.";
+/// Introduces what was typed, shown when the answer was not yes.
+pub const ELEVATED_READ: &str = "What was read:";
+/// Said as the run starts.
+pub const ELEVATED_RUNNING: &str = "Working. Please wait.";
+/// Printed now and then while a long step runs, followed by the time spent.
+pub const ELEVATED_STILL_WORKING: &str = "Still working, do not close this window. Time so far:";
+/// Said when the journal could not be written, so nothing was started.
+pub const ELEVATED_JOURNAL_FAILED: &str =
+    "LeanWin could not write its record of this run, so it did not start. Nothing was changed.";
+/// Heading of the result.
+pub const ELEVATED_RESULT: &str = "Result";
+/// A restore point exists.
+pub const ELEVATED_RESTORE_OK: &str = "a restore point is in place.";
+/// A change finished.
+pub const ELEVATED_DONE: &str = "done.";
+/// A change finished and needs a restart.
+pub const ELEVATED_DONE_RESTART: &str = "done; Windows needs a restart to finish.";
+/// A change was left alone for a harmless reason.
+pub const ELEVATED_SKIPPED: &str = "left alone";
+/// The Guard said no.
+pub const ELEVATED_REFUSED: &str = "not allowed:";
+/// A tool stopped with an error code.
+pub const ELEVATED_TOOL_FAILED: &str = "Windows' tool stopped with code";
+/// A tool could not be started.
+pub const ELEVATED_NOT_STARTED: &str = "Windows' tool could not be started:";
+/// Windows reported an error.
+pub const ELEVATED_WINDOWS_ERROR: &str = "Windows reported an error:";
+/// A step that never started.
+pub const ELEVATED_NOT_RUN: &str = "not started.";
+/// Said when the run stopped before the end.
+pub const ELEVATED_STOPPED: &str =
+    "The restore point could not be made, so nothing after it was started.";
+/// Said when a restart is needed.
+pub const ELEVATED_RESTART: &str = "Restart Windows when it suits you to finish the cleanup.";
+/// Points to the record of the run.
+pub const ELEVATED_JOURNAL: &str = "The full record of this run is in";
+/// Last line before the window closes.
+pub const ELEVATED_PRESS_ENTER: &str = "Press Enter to close this window.";
+/// Skip reasons.
+pub const SKIP_RESTORE_ALREADY: &str = "a restore point was already made";
+/// Skip reasons.
+pub const SKIP_DRIVER_GONE: &str = "that driver is no longer installed";
+/// Skip reasons.
+pub const SKIP_DRIVER_CHANGED: &str = "that driver changed since LeanWin looked";
+/// Skip reasons.
+pub const SKIP_DRIVER_NOT_OLDER: &str = "a newer version of that driver is no longer installed";
+/// Skip reasons.
+pub const SKIP_RESTORE_NOT_DELETABLE: &str = "that drive no longer has two restore points";
+/// Skip reasons.
+pub const SKIP_RECHECK_UNREADABLE: &str = "Windows would not say what is installed now";
+/// Skip reasons.
+pub const SKIP_OTHER: &str = "nothing to do";

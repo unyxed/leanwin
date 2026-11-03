@@ -5,7 +5,7 @@ use lw_core::Mode;
 use lw_engine::{FoundFolder, SessionSummary, WaitingItem};
 
 use crate::fmt::{bytes, session_label};
-use crate::model::RuleInfo;
+use crate::model::{ActionState, RuleInfo, SystemAction, SystemRow};
 
 // ---- chrome ----------------------------------------------------------------------------
 
@@ -14,6 +14,7 @@ pub const TOO_SMALL: &str = "This window is too small.";
 pub const TOO_SMALL_HELP: &str =
     "LeanWin needs at least 80 columns by 24 rows. Make the window bigger, or press q to quit.";
 pub const SIDEBAR_HOME: &str = "Home";
+pub const SIDEBAR_SYSTEM: &str = "System";
 pub const SIDEBAR_CLEAN: &str = "Clean";
 pub const SIDEBAR_HISTORY: &str = "History";
 pub const SIDEBAR_SETTINGS: &str = "Settings";
@@ -111,6 +112,98 @@ pub const NOTHING_LEFT: &str = "Every item is unchecked, so there is nothing to 
 pub const UNDO_STORE_EMPTY: &str = "The undo store is empty.";
 pub const CANNOT_TICK: &str = "Nothing to clean here, or this rule is off.";
 pub const ONLY_ONE_MODE: &str = "This rule has only one mode it may use.";
+/// Heading of the System list.
+pub const SYSTEM_TITLE: &str = "Windows system storage";
+/// Shown while the reports are being read.
+pub const SYSTEM_LOADING: &str = "Reading Windows' reports. This can take a minute...";
+/// State column: only reported.
+pub const SYSTEM_STATE_REPORT: &str = "report only";
+/// State column: switched off in Settings.
+pub const SYSTEM_STATE_OFF: &str = "switched off";
+/// State column: can be started.
+pub const SYSTEM_STATE_READY: &str = "ready";
+/// Toast: an area with no action.
+pub const SYSTEM_ONLY_REPORTS: &str = "LeanWin only shows this area; it never changes it.";
+/// Toast: the cleanup is not switched on.
+pub const SYSTEM_SWITCHED_OFF: &str =
+    "Switched off. Switch it on in Settings (4) first; it is not yet verified on a real PC.";
+/// Toast: starting.
+pub const SYSTEM_STARTING: &str = "Starting the administrator window...";
+
+/// The report and the action of one System row, in plain words: the report first, then what the
+/// action does, the exact command, and whether it can be started.
+#[must_use]
+pub fn system_detail(row: &SystemRow) -> Vec<String> {
+    let mut lines = vec![row.summary.clone(), String::new()];
+    lines.extend(row.lines.iter().cloned());
+    let Some(action) = &row.action else {
+        lines.push(String::new());
+        lines.push("LeanWin only shows this; it never changes it.".to_string());
+        return lines;
+    };
+    lines.extend([
+        String::new(),
+        "What is this?".to_string(),
+        format!("  {}", action.what),
+        "What happens if I do it?".to_string(),
+        format!("  {}", action.effect),
+        "Will it come back?".to_string(),
+        format!("  {}", action.returns),
+        String::new(),
+        "Exact command:".to_string(),
+    ]);
+    lines.extend(action.commands.iter().map(|c| format!("  {c}")));
+    lines.push(String::new());
+    lines.push(if matches!(action.action, SystemAction::AdminFiles(_)) {
+        "No restore point is made for this one, and LeanWin keeps no undo copy: the files are deleted for good. Windows and programs rebuild what they need.".to_string()
+    } else if action.action == SystemAction::OldRestorePoints {
+        // The one cleanup that makes no restore point: making one first would count as "two
+        // exist" by our own doing and defeat the rule that the newest is always kept.
+        "No new restore point is made for this one. LeanWin keeps the newest restore point and deletes the oldest only while two or more exist.".to_string()
+    } else {
+        "A restore point is made first where Windows allows it, so you can go back.".to_string()
+    });
+    if action.unverified {
+        lines.push("This cleanup is not yet verified on a real PC.".to_string());
+    }
+    lines.push(match action.state {
+        ActionState::Ready => "Press s to start. A separate administrator window opens, shows the plan and asks you to confirm.".to_string(),
+        ActionState::SwitchedOff => "Switched off. Switch it on in Settings (4) first.".to_string(),
+    });
+    lines
+}
+
+/// Heading of the question before an unverified Windows cleanup is switched on.
+pub const OPT_IN_TITLE: &str = "Switch on a cleanup that is not yet verified?";
+
+/// The last line of every question: how to answer it.
+pub const CONFIRM_HINT: &str = "Press y to confirm, or Esc / n to cancel.";
+
+/// The question before an unverified Windows cleanup is switched on (decision D22).
+#[must_use]
+pub fn opt_in_body(name: &str, files: bool) -> Vec<String> {
+    if files {
+        return vec![
+            format!("{name} is not yet verified on a real PC."),
+            "It deletes files in Windows' own folders for good: LeanWin keeps no undo copy of them."
+                .to_string(),
+            "It asks you again in a separate administrator window, which shows what it found first."
+                .to_string(),
+            String::new(),
+            "Switch it on only if you understand that. You can switch it off again here at any time."
+                .to_string(),
+        ];
+    }
+    vec![
+        format!("{name} is not yet verified on a real PC."),
+        "It changes Windows itself, so LeanWin will make a restore point first and ask you again"
+            .to_string(),
+        "in a separate administrator window before anything is changed.".to_string(),
+        String::new(),
+        "Switch it on only if you understand that. You can switch it off again here at any time."
+            .to_string(),
+    ]
+}
 pub const TICK_SOMETHING: &str = "Tick something first (Space), or press a to tick everything.";
 pub const NOT_BOTH: &str = "Clean rules and found folders one at a time.";
 pub const NOTHING_TO_UNDO: &str = "Nothing from that session is waiting in the undo store.";
@@ -247,6 +340,13 @@ pub fn rule_detail(rule: &RuleInfo, found: (u64, u64)) -> Vec<String> {
             found.0,
             bytes(found.1)
         ));
+    } else if rule.can_opt_in {
+        lines.push(if rule.opted_in {
+            "Switched on by you. Not yet verified on a real PC.".to_string()
+        } else {
+            "Switched off. You can switch it on in Settings (not yet verified on a real PC)."
+                .to_string()
+        });
     } else {
         lines.push(format!("Switched off in this version: {}", rule.note));
     }
@@ -282,6 +382,10 @@ pub fn session_detail(session: &SessionSummary, waiting: &[&WaitingItem]) -> Vec
         ),
         format!("Moved to the undo store: {}", session.quarantined),
         format!("Brought back: {}", session.restored),
+        format!(
+            "Windows cleanups done: {}   restore points made: {}",
+            session.windows_changes, session.restore_points
+        ),
         format!(
             "Left alone: {}   kept safe by LeanWin: {}   failed: {}",
             session.skipped, session.refused, session.failed

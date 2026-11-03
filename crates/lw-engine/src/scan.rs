@@ -208,6 +208,11 @@ fn scan_rule(rule: &Rule, env: &Environment, now: i64) -> Status {
         Kind::Tool(_) => Status::Unavailable {
             reason: "rules that run a tool are not scanned yet".to_string(),
         },
+        // Windows system storage is read by its own report (the System screen), never by the
+        // file scan, and never cleaned through the file path.
+        Kind::System(_) => Status::Unavailable {
+            reason: "Windows system storage is shown on the System screen".to_string(),
+        },
     }
 }
 

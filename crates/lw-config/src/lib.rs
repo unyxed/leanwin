@@ -18,7 +18,7 @@ use std::fs;
 use std::io;
 use std::path::Path;
 
-use lw_catalog::{Catalog, Rule};
+use lw_catalog::{Catalog, Kind, Rule};
 use lw_core::Mode;
 use serde::{Deserialize, Serialize};
 
@@ -57,6 +57,8 @@ struct OutConfig<'a> {
 struct OutRule {
     #[serde(skip_serializing_if = "Option::is_none")]
     mode: Option<&'static str>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    accept_unverified: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     auto_threshold_mb: Option<u64>,
 }
@@ -80,6 +82,9 @@ pub enum ChangeError {
     DaysOutOfRange,
     /// The folder cannot be an exclusion; carries why.
     BadExclusion(String),
+    /// The rule cannot be switched on this way: it is not an unverified Windows storage cleanup
+    /// that may act at all.
+    OptInNotAvailable(String),
 }
 
 impl fmt::Display for ChangeError {
@@ -102,6 +107,10 @@ impl fmt::Display for ChangeError {
                 QUARANTINE_DAYS.end()
             ),
             ChangeError::BadExclusion(why) => write!(f, "That folder cannot be added: {why}"),
+            ChangeError::OptInNotAvailable(name) => write!(
+                f,
+                "{name} cannot be switched on this way; it is either already verified, or it only reports and never acts."
+            ),
         }
     }
 }
@@ -119,6 +128,19 @@ pub fn allowed_modes(rule: &Rule) -> Vec<Mode> {
         .into_iter()
         .filter(|mode| mode.within(rule.max_mode) && (*mode != Mode::Auto || auto_allowed))
         .collect()
+}
+
+/// Whether `rule` is a Windows storage cleanup (or an administrator file rule) that ships off because it has not been verified on
+/// a real PC, and that may act at all. Only such a rule can be switched on with the explicit
+/// opt-in (decision D22); a report-only area (`max_mode = "off"`) never can.
+#[must_use]
+pub fn can_opt_in_unverified(rule: &Rule) -> bool {
+    // An administrator file rule counts too (D23): the normal copy never runs it, only the
+    // administrator copy does, and only after this same explicit opt-in.
+    (matches!(rule.kind, Kind::System(_)) || (matches!(rule.kind, Kind::Paths) && rule.admin))
+        && !rule.enabled
+        && !rule.verified
+        && rule.max_mode != Mode::Off
 }
 
 /// A folder the user wants protected, checked only for shape here (the engine resolves it on the
@@ -150,6 +172,8 @@ fn check_exclusion(path: &str) -> Result<(), ChangeError> {
 struct RawRule {
     mode: Option<String>,
     auto_threshold_mb: Option<u64>,
+    #[serde(default)]
+    accept_unverified: bool,
 }
 
 /// What the file says about one rule.
@@ -157,6 +181,8 @@ struct RawRule {
 struct Choice {
     mode: Result<Option<Mode>, String>,
     auto_threshold_mb: Option<u64>,
+    /// The owner's explicit "I understand this is not yet verified on a real PC" (D22).
+    accept_unverified: bool,
 }
 
 /// The mode a rule actually runs in, and why it is not what was asked for, if it is not.
@@ -249,6 +275,7 @@ impl Settings {
                     Choice {
                         mode,
                         auto_threshold_mb: rule.auto_threshold_mb,
+                        accept_unverified: rule.accept_unverified,
                     },
                 )
             })
@@ -315,9 +342,47 @@ impl Settings {
             Choice {
                 mode: Ok(Some(mode)),
                 auto_threshold_mb: threshold,
+                accept_unverified: false,
             },
         );
         Ok(next)
+    }
+
+    /// These settings with the opt-in for an unverified Windows storage cleanup switched on or
+    /// off. Switching it on makes the rule ask first (never Auto, S9); switching it off makes it
+    /// Off again and forgets the flag. Refused for any other rule.
+    pub fn with_unverified_optin(&self, rule: &Rule, on: bool) -> Result<Settings, ChangeError> {
+        let mut next = self.editable()?;
+        if !can_opt_in_unverified(rule) {
+            return Err(ChangeError::OptInNotAvailable(rule.name.clone()));
+        }
+        let threshold = next
+            .rules
+            .get(rule.id.as_str())
+            .and_then(|c| c.auto_threshold_mb);
+        if on {
+            next.rules.insert(
+                rule.id.to_string(),
+                Choice {
+                    mode: Ok(Some(Mode::Ask)),
+                    auto_threshold_mb: threshold,
+                    accept_unverified: true,
+                },
+            );
+        } else {
+            next.rules.remove(rule.id.as_str());
+        }
+        Ok(next)
+    }
+
+    /// Whether the owner has opted in to `rule` (and it is a rule that can be opted in to).
+    #[must_use]
+    pub fn is_opted_in(&self, rule: &Rule) -> bool {
+        can_opt_in_unverified(rule)
+            && self
+                .rules
+                .get(rule.id.as_str())
+                .is_some_and(|c| c.accept_unverified)
     }
 
     /// Cache-like folders the user verified and asked LeanWin to keep offering. They are still
@@ -375,15 +440,17 @@ impl Settings {
             .iter()
             .filter_map(|(id, choice)| {
                 let mode = choice.mode.as_ref().ok().copied().flatten();
-                (mode.is_some() || choice.auto_threshold_mb.is_some()).then(|| {
-                    (
-                        id.as_str(),
-                        OutRule {
-                            mode: mode.map(Mode::as_str),
-                            auto_threshold_mb: choice.auto_threshold_mb,
-                        },
-                    )
-                })
+                (mode.is_some() || choice.auto_threshold_mb.is_some() || choice.accept_unverified)
+                    .then(|| {
+                        (
+                            id.as_str(),
+                            OutRule {
+                                mode: mode.map(Mode::as_str),
+                                accept_unverified: choice.accept_unverified,
+                                auto_threshold_mb: choice.auto_threshold_mb,
+                            },
+                        )
+                    })
             })
             .collect();
         let out = OutConfig {
@@ -429,7 +496,9 @@ impl Settings {
         if let Some(problem) = &self.file_problem {
             return off(Some(problem.clone()));
         }
-        if !rule.enabled {
+        // A rule shipped switched off stays off, unless it is an unverified storage cleanup and
+        // the owner explicitly opted in (D22). A mode written in the file is not enough.
+        if !rule.enabled && !self.is_opted_in(rule) {
             return off(None);
         }
         let chosen = match self.rules.get(rule.id.as_str()).map(|c| &c.mode) {
@@ -480,6 +549,16 @@ impl Settings {
             }
         }
         for rule in catalog.rules() {
+            let asked = self
+                .rules
+                .get(rule.id.as_str())
+                .is_some_and(|c| c.accept_unverified);
+            if asked && !can_opt_in_unverified(rule) {
+                out.push(format!(
+                    "The settings try to switch on {} as an unverified cleanup, which is not possible for it; the setting is ignored.",
+                    rule.name
+                ));
+            }
             out.extend(self.effective(rule).problem);
         }
         out

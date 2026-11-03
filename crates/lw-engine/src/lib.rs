@@ -11,11 +11,18 @@ use lw_catalog::Problem;
 pub mod analyze;
 pub mod clean;
 pub mod doctor;
+pub mod elevated;
 pub mod env;
 pub mod found;
+pub mod handoff;
+pub mod machine;
 pub mod review;
 pub mod scan;
 pub mod settings;
+pub mod system;
+pub mod system_launch;
+pub mod system_run;
+pub mod system_state;
 pub mod undo;
 
 #[cfg(test)]
@@ -38,8 +45,9 @@ pub use found::{
     found_report, plan_found, run_found,
 };
 pub use lw_catalog::embedded as embedded_catalog;
-pub use lw_catalog::{Catalog, Tokens};
-pub use lw_config::{ChangeError, Settings, allowed_modes};
+pub use lw_catalog::{Catalog, Kind, Tokens};
+pub use lw_config::{ChangeError, Settings, allowed_modes, can_opt_in_unverified};
+pub use lw_exec::{Done, Outcome};
 pub use lw_features::now_filetime;
 pub use lw_scan::treemap::{Cells, layout as treemap_layout};
 pub use lw_scan::views::{
@@ -57,7 +65,7 @@ pub use scan::{
 };
 pub use settings::{
     SettingsError, add_exclusion, forget_found, remember_found, save as save_settings, set_mode,
-    set_quarantine_days,
+    set_quarantine_days, set_unverified_optin,
 };
 pub use undo::{
     DEFAULT_RETENTION_DAYS, PurgeReport, PurgeScope, RestoreError, RestoreFailure, RestoredItem,

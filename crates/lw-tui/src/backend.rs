@@ -14,7 +14,7 @@ use lw_engine::{
     RestoredItem, RunReport, ScanReport,
 };
 
-use crate::model::{AnalyzeProgress, Library, Overview};
+use crate::model::{AnalyzeProgress, Library, Overview, SystemAction, SystemView};
 
 /// What a run should do.
 #[derive(Debug, Clone)]
@@ -42,6 +42,13 @@ pub enum SettingsChange {
         rule: String,
         /// New mode.
         mode: Mode,
+    },
+    /// Switch an unverified Windows cleanup on (after the user said they understand) or off.
+    OptIn {
+        /// Rule id.
+        rule: String,
+        /// On or off.
+        on: bool,
     },
     /// Set the undo keep time in days.
     Days(u32),
@@ -90,6 +97,11 @@ pub trait Backend: Send + Sync {
         observer: &mut dyn FnMut(&AnalyzeProgress),
         cancel: &AtomicBool,
     ) -> Result<Arc<Analysis>, String>;
+    /// Reads the Windows storage reports (read-only; can take a minute).
+    fn system(&self) -> Result<SystemView, String>;
+    /// Starts the administrator window for one cleanup. It shows its own plan and asks again;
+    /// nothing is changed here. Returns a plain-words message for the screen.
+    fn start_system_cleanup(&self, action: SystemAction) -> Result<String, String>;
     /// Saves a settings change and returns the new overview.
     fn change(&self, change: SettingsChange) -> Result<Overview, String>;
 }

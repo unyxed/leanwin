@@ -396,3 +396,227 @@ fn remembering_follows_the_same_safety_rules_as_other_changes() {
         Err(ChangeError::Blocked(_))
     ));
 }
+
+// ---- the opt-in for cleanups that are not yet verified on a real PC (decision D22) ----
+
+const SYSTEM_RULES: &str = r#"
+[[rule]]
+id = "system.component-store"
+name = "Component store"
+group = "Windows system storage"
+tier = "system"
+default_mode = "off"
+max_mode = "ask"
+admin = true
+kind = "system"
+system = "system.component-store"
+enabled = false
+verified = false
+evidence = "test"
+note = "not run on a real PC yet"
+[rule.explain]
+what = "x"
+effect = "x"
+returns = "x"
+
+[[rule]]
+id = "system.windows-old"
+name = "Windows.old"
+group = "Windows system storage"
+tier = "system"
+default_mode = "off"
+max_mode = "off"
+admin = true
+kind = "system"
+system = "system.windows-old"
+enabled = false
+verified = false
+evidence = "test"
+note = "report only"
+[rule.explain]
+what = "x"
+effect = "x"
+returns = "x"
+"#;
+
+fn with_system() -> Catalog {
+    Catalog::parse(&[("t.toml", RULES), ("s.toml", SYSTEM_RULES)]).unwrap()
+}
+
+#[test]
+fn an_unverified_system_cleanup_is_off_until_the_owner_opts_in() {
+    let catalog = with_system();
+    let store = rule(&catalog, "system.component-store");
+    assert_eq!(Settings::defaults().effective(store).mode, Mode::Off);
+    assert!(!Settings::defaults().is_opted_in(store));
+
+    let on = Settings::defaults()
+        .with_unverified_optin(store, true)
+        .unwrap();
+    assert!(on.is_opted_in(store));
+    assert_eq!(on.effective(store).mode, Mode::Ask);
+    assert_eq!(on.effective(store).problem, None);
+
+    // It survives the file: written, read back, still on, and still only "ask".
+    let text = on.to_toml().unwrap();
+    assert!(text.contains("accept_unverified = true"), "{text}");
+    let back = Settings::parse(&text);
+    assert_eq!(back, on);
+    assert_eq!(back.effective(store).mode, Mode::Ask);
+}
+
+#[test]
+fn opting_out_turns_it_off_again_and_leaves_no_flag() {
+    let catalog = with_system();
+    let store = rule(&catalog, "system.component-store");
+    let on = Settings::defaults()
+        .with_unverified_optin(store, true)
+        .unwrap();
+    let off = on.with_unverified_optin(store, false).unwrap();
+    assert!(!off.is_opted_in(store));
+    assert_eq!(off.effective(store).mode, Mode::Off);
+    assert!(!off.to_toml().unwrap().contains("accept_unverified"));
+}
+
+#[test]
+fn the_flag_alone_is_needed_a_mode_in_the_file_is_not_enough() {
+    let catalog = with_system();
+    let store = rule(&catalog, "system.component-store");
+    let text = "version = 1\n[rules.\"system.component-store\"]\nmode = \"ask\"\n";
+    assert_eq!(Settings::parse(text).effective(store).mode, Mode::Off);
+}
+
+#[test]
+fn only_unverified_system_cleanups_that_may_act_can_be_opted_in() {
+    let catalog = with_system();
+    for id in ["t.off", "t.safe", "t.ask", "system.windows-old"] {
+        let refused = Settings::defaults().with_unverified_optin(rule(&catalog, id), true);
+        assert!(
+            matches!(refused, Err(ChangeError::OptInNotAvailable(_))),
+            "{id}: {refused:?}"
+        );
+    }
+    // The same flag written by hand into the file changes nothing, and `doctor` says so.
+    for id in ["t.off", "t.safe", "system.windows-old"] {
+        let text =
+            format!("version = 1\n[rules.\"{id}\"]\naccept_unverified = true\nmode = \"ask\"\n");
+        let settings = Settings::parse(&text);
+        assert!(!settings.is_opted_in(rule(&catalog, id)), "{id}");
+        if id != "t.safe" {
+            assert_eq!(
+                settings.effective(rule(&catalog, id)).mode,
+                Mode::Off,
+                "{id}"
+            );
+        }
+        assert!(
+            settings
+                .problems(&catalog)
+                .iter()
+                .any(|p| p.contains(&rule(&catalog, id).name) && p.contains("ignored")),
+            "{id}: {:?}",
+            settings.problems(&catalog)
+        );
+    }
+}
+
+#[test]
+fn a_damaged_file_blocks_the_opt_in() {
+    let catalog = with_system();
+    let store = rule(&catalog, "system.component-store");
+    let broken = Settings::parse("this is not toml [");
+    assert!(matches!(
+        broken.with_unverified_optin(store, true),
+        Err(ChangeError::Blocked(_))
+    ));
+    assert_eq!(broken.effective(store).mode, Mode::Off);
+}
+
+#[test]
+fn the_opt_in_never_allows_auto_and_a_hand_edited_auto_stays_off() {
+    let catalog = with_system();
+    let store = rule(&catalog, "system.component-store");
+    let text = "version = 1\n[rules.\"system.component-store\"]\naccept_unverified = true\nmode = \"auto\"\n";
+    let settings = Settings::parse(text);
+    assert_eq!(settings.effective(store).mode, Mode::Off);
+    assert!(settings.effective(store).problem.is_some());
+}
+
+#[test]
+fn a_bad_flag_value_fails_the_whole_file_closed() {
+    let text = "version = 1\n[rules.\"system.component-store\"]\naccept_unverified = \"yes\"\n";
+    assert!(Settings::parse(text).file_problem().is_some());
+}
+
+#[test]
+fn the_refusal_has_a_plain_message() {
+    let e = ChangeError::OptInNotAvailable("Windows.old".to_string());
+    assert!(e.to_string().contains("Windows.old"));
+}
+
+// ---- the same opt-in for administrator file rules (M5 completion, decision D23) ----
+
+const ADMIN_FILE_RULES: &str = r#"
+[[rule]]
+id = "windows.temp-test"
+name = "Windows temp"
+group = "Temporary files"
+tier = "safe"
+default_mode = "ask"
+max_mode = "auto"
+admin = true
+kind = "paths"
+roots = ['%SYSTEMROOT%\Temp']
+include = ["**/*"]
+enabled = false
+verified = false
+evidence = "test"
+note = "not run on a real PC yet"
+[rule.explain]
+what = "x"
+effect = "x"
+returns = "x"
+
+[[rule]]
+id = "windows.report-only-test"
+name = "Report only files"
+group = "Temporary files"
+tier = "safe"
+default_mode = "off"
+max_mode = "off"
+admin = true
+kind = "paths"
+roots = ['%SYSTEMROOT%\Temp']
+include = ["**/*"]
+enabled = false
+verified = false
+evidence = "test"
+note = "report only"
+[rule.explain]
+what = "x"
+effect = "x"
+returns = "x"
+"#;
+
+#[test]
+fn an_unverified_administrator_file_rule_can_be_opted_in_and_then_only_asks() {
+    let catalog = Catalog::parse(&[("a.toml", ADMIN_FILE_RULES), ("t.toml", RULES)]).unwrap();
+    let temp = rule(&catalog, "windows.temp-test");
+    assert_eq!(Settings::defaults().effective(temp).mode, Mode::Off);
+    let on = Settings::defaults()
+        .with_unverified_optin(temp, true)
+        .unwrap();
+    assert!(on.is_opted_in(temp));
+    // Never Auto, even though the rule's own maximum allows it (S9, and it is unverified).
+    assert_eq!(on.effective(temp).mode, Mode::Ask);
+    // A file rule that may not act at all, or one that is not for administrators, cannot.
+    let report_only = rule(&catalog, "windows.report-only-test");
+    assert!(matches!(
+        Settings::defaults().with_unverified_optin(report_only, true),
+        Err(ChangeError::OptInNotAvailable(_))
+    ));
+    assert!(matches!(
+        Settings::defaults().with_unverified_optin(rule(&catalog, "t.off"), true),
+        Err(ChangeError::OptInNotAvailable(_))
+    ));
+}

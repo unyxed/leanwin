@@ -9,7 +9,7 @@ expression: render(&d.app)
 │ 3 History  │┌ C:\Users ────────────────────────────────────────────────────────────────────────────────────────────────┐┌ About this ────────────────────────┐
 │ 4 Settings ││>testuser                                                                                                 ││testuser                            │
 │>5 Analyze  ││3.4 GiB                                                                                                   ││C:\Users\testuser                   │
-│            ││                                                                                                          ││                                    │
+│ 6 System   ││                                                                                                          ││                                    │
 │            ││                                                                                                          ││On disk: 3.4 GiB                    │
 │            ││                                                                                                          ││Size: 3.4 GiB                       │
 │            ││                                                                                                          ││Files inside: 4                     │

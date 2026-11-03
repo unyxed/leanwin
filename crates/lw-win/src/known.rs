@@ -13,8 +13,8 @@ use windows::Win32::UI::Shell::{
     FOLDERID_Desktop, FOLDERID_Documents, FOLDERID_Downloads, FOLDERID_LocalAppData,
     FOLDERID_LocalAppDataLow, FOLDERID_Music, FOLDERID_Pictures, FOLDERID_Profile,
     FOLDERID_ProgramData, FOLDERID_ProgramFiles, FOLDERID_ProgramFilesX86, FOLDERID_RoamingAppData,
-    FOLDERID_SavedGames, FOLDERID_SkyDrive, FOLDERID_UserProfiles, FOLDERID_Videos,
-    FOLDERID_Windows, KNOWN_FOLDER_FLAG, SHGetKnownFolderPath,
+    FOLDERID_SavedGames, FOLDERID_SkyDrive, FOLDERID_System, FOLDERID_UserProfiles,
+    FOLDERID_Videos, FOLDERID_Windows, KNOWN_FOLDER_FLAG, SHGetKnownFolderPath,
 };
 use windows::core::{GUID, PWSTR};
 
@@ -25,6 +25,8 @@ use crate::error::WinError;
 pub enum KnownFolder {
     /// `C:\Windows`.
     Windows,
+    /// `C:\Windows\System32`, where Windows' own tools live.
+    System,
     /// `C:\Program Files`.
     ProgramFiles,
     /// `C:\Program Files (x86)`.
@@ -75,6 +77,7 @@ impl KnownFolder {
     fn id(self) -> GUID {
         match self {
             KnownFolder::Windows => FOLDERID_Windows,
+            KnownFolder::System => FOLDERID_System,
             KnownFolder::ProgramFiles => FOLDERID_ProgramFiles,
             KnownFolder::ProgramFilesX86 => FOLDERID_ProgramFilesX86,
             KnownFolder::ProgramData => FOLDERID_ProgramData,
@@ -145,6 +148,16 @@ mod tests {
         assert!(
             from_api.eq_ignore_ascii_case(&from_env),
             "{from_api} vs {from_env}"
+        );
+    }
+
+    #[test]
+    fn the_system_folder_is_system32_inside_the_windows_folder() {
+        let system = known_folder(KnownFolder::System).unwrap();
+        let windows = known_folder(KnownFolder::Windows).unwrap();
+        assert!(
+            system.eq_ignore_ascii_case(&format!("{windows}\\System32")),
+            "{system} vs {windows}"
         );
     }
 

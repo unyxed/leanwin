@@ -8,7 +8,8 @@
 
 use windows::Win32::Foundation::LPARAM;
 use windows::Win32::Globalization::{
-    CSTR_EQUAL, CompareStringOrdinal, LCMAP_UPPERCASE, LCMapStringEx, LOCALE_NAME_INVARIANT,
+    CP_OEMCP, CSTR_EQUAL, CompareStringOrdinal, LCMAP_UPPERCASE, LCMapStringEx,
+    LOCALE_NAME_INVARIANT, MB_PRECOMPOSED, MultiByteToWideChar,
 };
 
 use crate::error::WinError;
@@ -64,9 +65,64 @@ pub fn fold_upper(text: &str) -> Result<String, WinError> {
     String::from_utf16(&dest[..written]).map_err(|_| fail(0x8007_0057))
 }
 
+/// Turns the bytes a console program wrote into text, the way a console would show them: UTF-16
+/// when there is a byte-order mark, otherwise in the PC's OEM code page (what Windows tools use
+/// when their output is piped). Never fails; bytes that cannot be mapped become U+FFFD, and the
+/// parsers treat such text as unrecognised.
+#[must_use]
+pub fn decode_console(bytes: &[u8]) -> String {
+    if let Some(rest) = bytes.strip_prefix(&[0xFF, 0xFE]) {
+        let (pairs, _) = rest.as_chunks::<2>();
+        let wide: Vec<u16> = pairs.iter().map(|c| u16::from_le_bytes(*c)).collect();
+        return String::from_utf16_lossy(&wide);
+    }
+    if bytes.is_ascii() {
+        return String::from_utf8_lossy(bytes).into_owned();
+    }
+    // SAFETY: `bytes` is valid for its length and only read; the first call passes no output
+    // buffer and just asks for the size.
+    let needed = unsafe { MultiByteToWideChar(CP_OEMCP, MB_PRECOMPOSED, bytes, None) };
+    let Ok(len) = usize::try_from(needed) else {
+        return String::from_utf8_lossy(bytes).into_owned();
+    };
+    if len == 0 {
+        return String::from_utf8_lossy(bytes).into_owned();
+    }
+    let mut wide = vec![0u16; len];
+    // SAFETY: `wide` is writable for `len` units, exactly the size the first call reported for
+    // the same input.
+    let written = unsafe { MultiByteToWideChar(CP_OEMCP, MB_PRECOMPOSED, bytes, Some(&mut wide)) };
+    let written = usize::try_from(written).unwrap_or(0).min(wide.len());
+    String::from_utf16_lossy(&wide[..written])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn plain_ascii_output_is_unchanged() {
+        assert_eq!(
+            decode_console(b"Version: 10.0\r\nOK"),
+            "Version: 10.0\r\nOK"
+        );
+        assert_eq!(decode_console(b""), "");
+    }
+
+    #[test]
+    fn utf16_output_with_a_byte_order_mark_is_read() {
+        let mut bytes = vec![0xFF, 0xFE];
+        for unit in "Größe 1".encode_utf16() {
+            bytes.extend_from_slice(&unit.to_le_bytes());
+        }
+        assert_eq!(decode_console(&bytes), "Größe 1");
+    }
+
+    #[test]
+    fn odd_bytes_never_panic_and_keep_the_ascii_around_them() {
+        let text = decode_console(&[b'a', 0xFF, 0x80, 0x00, b'z']);
+        assert!(text.starts_with('a') && text.ends_with('z'));
+    }
 
     #[test]
     fn ascii_case_is_ignored() {

@@ -18,10 +18,13 @@ use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
-use crate::app::{App, Msg, Screen};
+use crate::app::{App, Msg, Overlay, Screen, SettingsRow};
 use crate::backend::{Backend, RunJob, SettingsChange};
 use crate::exec::Driver;
-use crate::model::{AnalyzeProgress, Library, Overview, RuleInfo};
+use crate::model::{
+    ActionState, AnalyzeProgress, Library, Overview, RuleInfo, SystemAction, SystemActionInfo,
+    SystemRow, SystemView,
+};
 use crate::theme::{ColorMode, Theme};
 use crate::views;
 
@@ -46,6 +49,8 @@ fn info(id: &str, name: &str, group: &str, tier: Tier, mode: Mode, allowed: &[Mo
         returns: "Yes, by itself.".into(),
         quarantines: tier != Tier::Safe,
         apps_closed: Vec::new(),
+        can_opt_in: false,
+        opted_in: false,
     }
 }
 
@@ -366,6 +371,8 @@ pub(crate) struct Fake {
     pub(crate) analyses: Mutex<Vec<String>>,
     /// The paths analyzer removals were planned for.
     pub(crate) deletes: Mutex<Vec<String>>,
+    /// The system cleanups the administrator window was started for.
+    pub(crate) system_starts: Mutex<Vec<SystemAction>>,
 }
 
 impl Fake {
@@ -380,6 +387,7 @@ impl Fake {
             purges: Mutex::new(Vec::new()),
             analyses: Mutex::new(Vec::new()),
             deletes: Mutex::new(Vec::new()),
+            system_starts: Mutex::new(Vec::new()),
             expired,
         }
     }
@@ -482,6 +490,13 @@ impl Backend for Fake {
         }
         Ok(Arc::new(analysis(path)))
     }
+    fn system(&self) -> Result<SystemView, String> {
+        Ok(system_view())
+    }
+    fn start_system_cleanup(&self, action: SystemAction) -> Result<String, String> {
+        self.system_starts.lock().unwrap().push(action);
+        Ok("The administrator window is opening.".to_string())
+    }
     fn change(&self, change: SettingsChange) -> Result<Overview, String> {
         let mut o = self.overview.lock().unwrap();
         match change {
@@ -490,12 +505,84 @@ impl Backend for Fake {
                     r.mode = mode;
                 }
             }
+            SettingsChange::OptIn { rule, on } => {
+                if let Some(r) = o.rules.iter_mut().find(|r| r.id == rule) {
+                    r.opted_in = on;
+                    r.mode = if on { Mode::Ask } else { Mode::Off };
+                }
+            }
             SettingsChange::Days(d) => o.quarantine_days = d,
             SettingsChange::Exclude(p) => o.exclusions.push(p),
             SettingsChange::Remember(p) => o.remembered.push(p),
             SettingsChange::Forget(p) => o.remembered.retain(|r| *r != p),
         }
         Ok(o.clone())
+    }
+}
+
+/// A made-up System screen: two cleanups ready, one switched off, one report only.
+fn system_view() -> SystemView {
+    let action = |action, state, commands: &[&str]| SystemActionInfo {
+        action,
+        what: "Old versions of Windows components that Windows keeps so updates can be undone."
+            .to_string(),
+        effect: "Windows removes superseded components. It can take ten minutes or more."
+            .to_string(),
+        returns: "Windows keeps what it still needs.".to_string(),
+        commands: commands.iter().map(|c| (*c).to_string()).collect(),
+        state,
+        unverified: true,
+    };
+    SystemView {
+        admin: false,
+        rows: vec![
+            SystemRow {
+                title: "Windows component store: clean up".to_string(),
+                summary: "Windows says 3 packages can go".to_string(),
+                lines: vec![
+                    "Explorer shows 9.2 GiB, but the real size is 6.1 GiB.".to_string(),
+                    "3 packages could be cleaned up. Windows recommends a cleanup.".to_string(),
+                ],
+                action: Some(action(
+                    SystemAction::StoreClean,
+                    ActionState::Ready,
+                    &[
+                        "C:\\Windows\\System32\\dism.exe /Online /English /Cleanup-Image /StartComponentCleanup",
+                    ],
+                )),
+            },
+            SystemRow {
+                title: "Old driver packages".to_string(),
+                summary: "20 older copies of 90 packages".to_string(),
+                lines: vec!["20 driver packages are older copies of a newer driver.".to_string()],
+                action: Some(action(
+                    SystemAction::OlderDrivers,
+                    ActionState::SwitchedOff,
+                    &[
+                        "C:\\Windows\\System32\\pnputil.exe /delete-driver oem12.inf (once per older copy)",
+                    ],
+                )),
+            },
+            SystemRow {
+                title: "Hibernation file".to_string(),
+                summary: "6.0 GiB".to_string(),
+                lines: vec!["hiberfil.sys uses 6.0 GiB.".to_string()],
+                action: Some(action(
+                    SystemAction::HibernationReduced,
+                    ActionState::Ready,
+                    &["C:\\Windows\\System32\\powercfg.exe /hibernate /type reduced"],
+                )),
+            },
+            SystemRow {
+                title: "Leftovers of a previous Windows".to_string(),
+                summary: "Windows.old 12.0 GiB".to_string(),
+                lines: vec![
+                    "Removing these would end your ability to go back. LeanWin only shows them."
+                        .to_string(),
+                ],
+                action: None,
+            },
+        ],
     }
 }
 
@@ -691,6 +778,91 @@ fn settings() {
 }
 
 #[test]
+fn system_screen() {
+    screens("system", &BOTH, |b, size| {
+        let mut d = driver(b, size, ColorMode::Basic16);
+        d.send(key('6'));
+        d
+    });
+}
+
+#[test]
+fn system_screen_detail() {
+    screens("system_detail", &[(100, 30)], |b, size| {
+        let mut d = driver(b, size, ColorMode::Basic16);
+        d.send(key('6'));
+        d.send(code(KeyCode::Enter));
+        d
+    });
+}
+
+fn detail_text(d: &Driver<'_>) -> String {
+    match &d.app.overlay {
+        Some(Overlay::Detail { body, .. }) => body.join("\n"),
+        other => panic!("a detail was expected, got {other:?}"),
+    }
+}
+
+#[test]
+fn a_cleanup_row_shows_the_report_first_then_the_action_and_the_exact_command() {
+    let backend = Fake::new();
+    let mut d = driver(&backend, (100, 30), ColorMode::Basic16);
+    d.send(key('6'));
+    d.send(code(KeyCode::Enter));
+    let text = detail_text(&d);
+    let report = text.find("Explorer shows").unwrap();
+    let action = text.find("What happens").unwrap();
+    let command = text.find("dism.exe /Online /English").unwrap();
+    assert!(report < action && action < command, "{text}");
+    assert!(text.contains("not yet verified on a real PC"), "{text}");
+    assert!(text.contains("restore point"), "{text}");
+}
+
+#[test]
+fn s_starts_the_administrator_window_only_for_a_switched_on_cleanup() {
+    let backend = Fake::new();
+    let mut d = driver(&backend, (100, 30), ColorMode::Basic16);
+    d.send(key('6'));
+    d.send(key('s')); // component store: ready
+    assert_eq!(
+        *backend.system_starts.lock().unwrap(),
+        [SystemAction::StoreClean]
+    );
+    assert!(
+        d.app
+            .toast
+            .as_deref()
+            .unwrap()
+            .contains("administrator window")
+    );
+
+    d.send(key('j'));
+    d.send(key('s')); // old drivers: switched off
+    assert_eq!(
+        backend.system_starts.lock().unwrap().len(),
+        1,
+        "nothing was started"
+    );
+    assert!(d.app.toast.as_deref().unwrap().contains("Settings"));
+
+    d.send(key('j'));
+    d.send(key('j'));
+    d.send(key('s')); // leftovers: report only
+    assert_eq!(backend.system_starts.lock().unwrap().len(), 1);
+    assert!(d.app.toast.as_deref().unwrap().contains("only"));
+}
+
+#[test]
+fn r_reads_the_reports_again() {
+    let backend = Fake::new();
+    let mut d = driver(&backend, (100, 30), ColorMode::Basic16);
+    d.send(key('6'));
+    assert!(d.app.system.ready().is_some());
+    d.send(key('r'));
+    assert!(d.app.system.ready().is_some());
+}
+
+#[test]
 fn too_small_window() {
     screens("too_small", &[(60, 20)], |b, size| {
         driver(b, size, ColorMode::Basic16)
@@ -870,6 +1042,96 @@ fn a_rule_with_one_mode_cannot_be_cycled() {
     assert!(d.app.toast.is_some());
 }
 
+/// A Windows cleanup that ships off because it has not been verified on a real PC.
+fn unverified_system_rule() -> RuleInfo {
+    let mut rule = info(
+        "system.component-store",
+        "Windows component store",
+        "Windows system storage",
+        Tier::System,
+        Mode::Off,
+        &[Mode::Off],
+    );
+    rule.enabled = false;
+    rule.admin = true;
+    rule.can_opt_in = true;
+    rule
+}
+
+/// Opens Settings with the cursor on the unverified rule (the last rule).
+fn settings_on_the_system_rule(d: &mut Driver<'_>) {
+    d.send(key('4'));
+    let last = d.app.overview.ready().unwrap().rules.len() - 1;
+    for _ in 0..40 {
+        if d.app.settings_rows().get(d.app.settings_cursor) == Some(&SettingsRow::Rule(last)) {
+            return;
+        }
+        d.send(key('j'));
+    }
+    panic!("the rule is not in the Settings list");
+}
+
+fn component_store(d: &Driver<'_>) -> RuleInfo {
+    d.app
+        .overview
+        .ready()
+        .unwrap()
+        .rules
+        .iter()
+        .find(|r| r.id == "system.component-store")
+        .unwrap()
+        .clone()
+}
+
+#[test]
+fn switching_on_an_unverified_cleanup_asks_first_and_says_it_is_not_verified() {
+    let backend = Fake::new();
+    backend
+        .overview
+        .lock()
+        .unwrap()
+        .rules
+        .push(unverified_system_rule());
+    let mut d = driver(&backend, (100, 30), ColorMode::Basic16);
+    settings_on_the_system_rule(&mut d);
+    d.send(key('m'));
+    let Some(Overlay::Confirm(question)) = &d.app.overlay else {
+        panic!("a question was expected, got {:?}", d.app.overlay)
+    };
+    let text = question.body.join(" ");
+    assert!(text.contains("not yet verified on a real PC"), "{text}");
+    assert!(text.contains("restore point"), "{text}");
+    assert!(
+        !component_store(&d).opted_in,
+        "nothing changes before the answer"
+    );
+    // No: nothing changes.
+    d.send(key('n'));
+    assert!(!component_store(&d).opted_in);
+    // Yes: it is switched on, to ask first, never to run by itself.
+    d.send(key('m'));
+    d.send(key('y'));
+    let rule = component_store(&d);
+    assert!(rule.opted_in);
+    assert_eq!(rule.mode, Mode::Ask);
+}
+
+#[test]
+fn switching_an_opted_in_cleanup_off_asks_nothing() {
+    let backend = Fake::new();
+    let mut rule = unverified_system_rule();
+    rule.opted_in = true;
+    rule.mode = Mode::Ask;
+    backend.overview.lock().unwrap().rules.push(rule);
+    let mut d = driver(&backend, (100, 30), ColorMode::Basic16);
+    settings_on_the_system_rule(&mut d);
+    d.send(key('m'));
+    assert!(d.app.overlay.is_none());
+    let rule = component_store(&d);
+    assert!(!rule.opted_in);
+    assert_eq!(rule.mode, Mode::Off);
+}
+
 #[test]
 fn keys_do_nothing_but_quit_on_a_tiny_window() {
     let backend = Fake::new();
@@ -1032,5 +1294,79 @@ fn a_manual_free_after_start_still_gets_its_message() {
     assert_eq!(
         d.app.toast.as_deref(),
         Some("Removed 2 item(s) from the undo store for good.")
+    );
+}
+
+#[test]
+fn deleting_an_old_restore_point_never_claims_that_a_new_one_is_made_first() {
+    let mut row = system_view().rows[0].clone();
+    let text = crate::strings::system_detail(&row).join("\n");
+    assert!(text.contains("A restore point is made first"), "{text}");
+
+    let Some(action) = &mut row.action else {
+        panic!()
+    };
+    action.action = SystemAction::OldRestorePoints;
+    let text = crate::strings::system_detail(&row).join("\n");
+    assert!(!text.contains("A restore point is made first"), "{text}");
+    assert!(text.contains("keeps the newest restore point"), "{text}");
+}
+
+// ---- every question shows how to answer it, fully inside its box --------------------------------
+
+/// The screen text without the style legend.
+fn screen_text(d: &Driver<'_>) -> String {
+    let all = render(&d.app);
+    all.split("--- styles ---").next().unwrap_or("").to_string()
+}
+
+#[test]
+fn the_opt_in_question_shows_how_to_answer_at_small_and_normal_sizes() {
+    for tier_is_system in [true, false] {
+        for size in [(80, 24), (100, 30), (160, 48)] {
+            let backend = Fake::new();
+            let mut rule = unverified_system_rule();
+            if !tier_is_system {
+                rule.tier = Tier::Safe;
+                rule.admin = false;
+            }
+            backend.overview.lock().unwrap().rules.push(rule);
+            let mut d = driver(&backend, size, ColorMode::Basic16);
+            settings_on_the_system_rule(&mut d);
+            d.send(key('m'));
+            assert!(matches!(d.app.overlay, Some(Overlay::Confirm(_))));
+            let text = screen_text(&d);
+            assert!(
+                text.contains("Press y to confirm, or Esc / n to cancel."),
+                "system={tier_is_system} size={size:?}: the answer line is not on screen:\n{text}"
+            );
+            assert!(
+                text.contains("again here at any time."),
+                "system={tier_is_system} size={size:?}: the question was cut off:\n{text}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_question_with_very_long_text_still_shows_its_answer_line() {
+    use crate::app::{Confirm, ConfirmAction};
+    let backend = Fake::new();
+    let mut d = driver(&backend, (80, 24), ColorMode::Basic16);
+    let long = "word ".repeat(60);
+    d.app.overlay = Some(Overlay::Confirm(Confirm {
+        title: "A question".to_string(),
+        body: vec![
+            long.clone(),
+            long.clone(),
+            "The very last sentence.".to_string(),
+        ],
+        action: ConfirmAction::PurgeAll,
+    }));
+    let text = screen_text(&d);
+    assert!(text.contains("The very last sentence."), "{text}");
+    assert!(
+        text.contains("Press y to confirm, or Esc / n to cancel."),
+        "{text}"
     );
 }

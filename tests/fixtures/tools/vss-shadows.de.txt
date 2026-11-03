@@ -1,0 +1,24 @@
+vssadmin 1.1 - Befehlszeilenverwaltungsprogramm des Volumeschattenkopie-Diensts
+(C) Copyright 2001-2013 Microsoft Corp.
+
+Inhalt der Schattenkopiesatz-ID: {00000001-0000-0000-0000-000000000000}
+   Enthielt 1 Schattenkopien bei der Erstellung um: 01.11.2026 23:47:10
+      Schattenkopie-ID: {00000002-0000-0000-0000-000000000000}
+         Ursprüngliches Volume: (C:)\\?\Volume{00000003-0000-0000-0000-000000000000}\
+         Schattenkopievolume: \\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy1
+         Ursprungscomputer: ???
+         Dienstcomputer: ???
+         Anbieter: 'Microsoft Software Shadow Copy provider 1.0'
+         Typ: ClientAccessibleWriters
+         Attribute: Persistent, Client-accessible, No auto release, Differential, Auto recovered
+
+Inhalt der Schattenkopiesatz-ID: {00000011-0000-0000-0000-000000000000}
+   Enthielt 1 Schattenkopien bei der Erstellung um: 02.11.2026 08:10:44
+      Schattenkopie-ID: {00000012-0000-0000-0000-000000000000}
+         Ursprüngliches Volume: (C:)\\?\Volume{00000003-0000-0000-0000-000000000000}\
+         Schattenkopievolume: \\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy2
+         Ursprungscomputer: ???
+         Dienstcomputer: ???
+         Anbieter: 'Microsoft Software Shadow Copy provider 1.0'
+         Typ: ClientAccessibleWriters
+         Attribute: Persistent, Client-accessible, No auto release, Differential, Auto recovered

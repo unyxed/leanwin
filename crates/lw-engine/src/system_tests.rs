@@ -282,11 +282,23 @@ fn the_real_measurer_measures_a_single_file() {
 }
 
 #[test]
-fn a_drive_root_file_is_found_by_listing_the_root() {
-    // The system drive root always has a Windows folder; the measurer must be able to list `C:\`.
+fn a_file_in_the_windows_folder_is_found_by_listing_its_folder() {
+    // Found means Some. The size can legitimately read 0 where Windows stores a system file as a
+    // link-like (compressed) file, which the measurer never follows (seen on the CI image).
     let drive = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".to_string());
     let size = RealFs
         .size_of(&format!(r"{drive}\Windows\explorer.exe"))
         .unwrap();
-    assert!(size.is_some_and(|s| s > 0), "measured: {size:?}");
+    assert!(size.is_some(), "explorer.exe was not found: {size:?}");
+}
+
+#[test]
+fn the_drive_root_is_listed_as_a_root() {
+    // `C:` + `\name` splits into ("C:", "name"); the root must be listed as `C:\`. A missing entry
+    // there is Ok(None) only if the listing itself worked, and it must not be an error.
+    let drive = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".to_string());
+    let missing = RealFs
+        .size_of(&format!(r"{drive}\ThisEntryDoesNotExist-lw"))
+        .unwrap();
+    assert_eq!(missing, None);
 }

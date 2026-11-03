@@ -288,5 +288,5 @@ fn a_drive_root_file_is_found_by_listing_the_root() {
     let size = RealFs
         .size_of(&format!(r"{drive}\Windows\explorer.exe"))
         .unwrap();
-    assert!(size.is_some_and(|s| s > 0));
+    assert!(size.is_some_and(|s| s > 0), "measured: {size:?}");
 }

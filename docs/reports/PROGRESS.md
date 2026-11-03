@@ -2,7 +2,7 @@
 
 Read this first at the start of every session. Update it at the end.
 
-## STATUS: M5 COMPLETION IN PROGRESS (branch `m5-system`, not pushed, not merged)
+## STATUS: M5 READY FOR OWNER ACCEPTANCE (branch `m5-system`, not pushed, not merged). Task list below is complete; STOP and wait for the owner. Do not start M6.
 
 Steps 1-7 of the first M5 pass are done and the full sandbox run passed (docs/reports/M5.md). The owner then asked to
 finish M5 completely before moving on (and wants ALL features, M6-M9, afterwards). Decisions: see D23. Do NOT merge or
@@ -25,7 +25,7 @@ Owner already ran step 1 of the acceptance checklist: `leanwin system` matches D
 6. [x] Elapsed-time ticker in the elevated window (no DISM output parsing).
 7. [x] different-admin case: 4 checks passed in the sandbox (2026-11-03, 103 checks overall, run takes ~53 min; harness timeout raised to 90).
    elevated copy as the sandbox admin, check the user can read the journal and History shows it). Never create users on the host.
-8. [ ] Full sandbox run (warn the owner first), rewrite M5.md, tick ROADMAP honestly, report "ready for acceptance", stop.
+8. [x] (2026-11-03: sandbox 103/103 passed, M5.md rewritten, ROADMAP ticked honestly) Full sandbox run (warn the owner first), rewrite M5.md, tick ROADMAP honestly, report "ready for acceptance", stop.
 M5's done-when still needs the owner to run component store + driver cleanup for real (checklist in M5.md).
 
 ## STATUS: M4 (Analyzer) ACCEPTED and merged into `main`; next is M5 (Windows system, admin, elevation handoff)

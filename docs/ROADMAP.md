@@ -84,11 +84,11 @@ Windows, and the MFT scan meets the `PRODUCT.md` §4.2 targets (measured numbers
 WinSxS shows its real (deduplicated) size with an explanation.
 
 ## M5: Windows system (admin)
-- [ ] (partly: built and sandbox-tested; the different-admin-account case is NOT tested, see docs/reports/M5.md) Elevation handoff (`SAFETY.md` §6) with the different-admin-account case tested.
+- [x] (sandbox-proven incl. a different standard user; a real consent prompt with another admin's password is not exercised, see docs/reports/M5.md) Elevation handoff (`SAFETY.md` §6) with the different-admin-account case tested.
 - [x] Restore point creation. (proven in the sandbox only)
-- [ ] (partly: see docs/reports/M5.md) Rules `windows.temp`, `windows.wer` (ProgramData), `windows.delivery-optimization`,
+- [ ] (partly: all built except Windows.old, reserved storage and installer orphans, which are report-only by decisions D21/D22; see docs/reports/M5.md) Rules `windows.temp`, `windows.wer` (ProgramData), `windows.delivery-optimization`,
       `windows.update-download`, `windows.cbs-old-logs`, `crash.kernel/minidump/livekernel`, and all of `CATALOG.md` §2.8.
-- [ ] (partly: non-English samples are synthetic, and the power tool's output is not parsed because hibernation uses the file size; see docs/reports/M5.md) Parsers with recorded fixtures (incl. non-English) for DISM, pnputil, vssadmin, powercfg.
+- [ ] (partly: non-English samples are synthetic by the owner's choice; the power tool has a real English fixture; see docs/reports/M5.md) Parsers with recorded fixtures (incl. non-English) for DISM, pnputil, vssadmin, powercfg.
 - [x] System screen. (built and snapshot-tested; real-PC use is the acceptance checklist)
 
 **Done when:** parsers pass all fixtures and fail closed on garbage; the sandbox e2e verifies command
